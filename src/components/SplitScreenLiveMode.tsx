@@ -98,8 +98,6 @@ export const SplitScreenLiveMode: React.FC<SplitScreenLiveModeProps> = ({
     })
     .reverse();
 
-  const primaryTheme = prediction ? STATE_THEMES[prediction.predictedState] : null;
-  const lastTheme = prediction ? STATE_THEMES[prediction.lastState] : null;
   const hasRangeSpread =
     prediction !== null &&
     Math.abs(prediction.rangeHigh - prediction.rangeLow) >= 0.005;
@@ -348,33 +346,59 @@ export const SplitScreenLiveMode: React.FC<SplitScreenLiveModeProps> = ({
                 </div>
               )}
 
-                  {/* Latest Self-Correction Verification Line */}
-                  {latestVerification && (
-                    <div className="text-[11px] text-slate-400 font-mono tabular-nums pt-1">
-                      Last check: Est ~{formatNumber(latestVerification.predictedValue)}x → Actual{' '}
-                      <span
-                        className={
-                          AVIATOR_COLOR_THEMES[
-                            classifyAviatorColor(latestVerification.actualValue)
-                          ].textClass
-                        }
-                      >
-                        {formatNumber(latestVerification.actualValue)}x
-                      </span>{' '}
-                      ·{' '}
-                      <span
-                        className={
-                          latestVerification.rangeHit
-                            ? 'text-emerald-400'
-                            : 'text-amber-300'
-                        }
-                      >
-                        {latestVerification.rangeHit
-                          ? 'Inside range'
-                          : 'Self-corrected'}
-                      </span>
-                    </div>
-                  )}
+                  {/* Honest Previous Prediction Verdict Line */}
+                  {latestVerification &&
+                    (() => {
+                      const prevPredColor =
+                        latestVerification.predictedColor ??
+                        classifyAviatorColor(latestVerification.predictedValue);
+                      const prevActColor =
+                        latestVerification.actualColor ??
+                        classifyAviatorColor(latestVerification.actualValue);
+                      const prevColorHit =
+                        latestVerification.colorHit ??
+                        prevPredColor === prevActColor;
+                      const prevDelta =
+                        latestVerification.errorDelta ??
+                        Number(
+                          (
+                            latestVerification.actualValue -
+                            latestVerification.predictedValue
+                          ).toFixed(2)
+                        );
+                      const isHit = latestVerification.rangeHit;
+                      const isPartial = !isHit && prevColorHit;
+
+                      return (
+                        <div
+                          className={`rounded-lg px-3 py-2 border text-[11px] font-mono tabular-nums ${
+                            isHit
+                              ? 'bg-emerald-500/10 border-emerald-500/25 text-emerald-200'
+                              : isPartial
+                                ? 'bg-amber-500/10 border-amber-500/30 text-amber-200'
+                                : 'bg-rose-500/12 border-rose-500/35 text-rose-200'
+                          }`}
+                        >
+                          <strong className="uppercase">
+                            {isHit
+                              ? 'HIT'
+                              : isPartial
+                                ? 'WRONG RANGE'
+                                : 'WRONG (Missed)'}
+                          </strong>
+                          {' · '}Est ~{formatNumber(latestVerification.predictedValue)}x ({prevPredColor},{' '}
+                          {formatNumber(latestVerification.rangeLow)}–
+                          {formatNumber(latestVerification.rangeHigh)}x) → Actual{' '}
+                          <span
+                            className={`font-semibold ${AVIATOR_COLOR_THEMES[prevActColor].textClass}`}
+                          >
+                            {formatNumber(latestVerification.actualValue)}x ({prevActColor})
+                          </span>{' '}
+                          ({prevDelta >= 0 ? '+' : ''}
+                          {formatNumber(prevDelta)}x)
+                        </div>
+                      );
+                    })()}
                 </>
               );
             })()

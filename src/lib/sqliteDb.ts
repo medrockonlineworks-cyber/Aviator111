@@ -156,7 +156,7 @@ class OfflineSqliteService {
     this.initPromise = (async () => {
       try {
         this.SQL = await initSqlJs({
-          locateFile: (file: string) => `/${file}`,
+          locateFile: () => '/sql-wasm.wasm',
         });
         const existingBytes = await loadSnapshotFromIdb();
         this.db = existingBytes

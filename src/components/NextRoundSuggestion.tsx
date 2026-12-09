@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Award, CheckCircle2 } from 'lucide-react';
+import { AlertTriangle, Award, CheckCircle2, XCircle } from 'lucide-react';
 import {
   AVIATOR_COLOR_ORDER,
   AVIATOR_COLOR_THEMES,
@@ -17,6 +17,7 @@ interface NextRoundSuggestionProps {
   learningEnabled: boolean;
   onRecordActual?: (actualValue: number) => void;
   latestVerification?: VerificationEntry | null;
+  verifications?: VerificationEntry[];
 }
 
 export const NextRoundSuggestion: React.FC<NextRoundSuggestionProps> = ({
@@ -24,6 +25,7 @@ export const NextRoundSuggestion: React.FC<NextRoundSuggestionProps> = ({
   learningEnabled,
   onRecordActual,
   latestVerification,
+  verifications = [],
 }) => {
   const [actualInput, setActualInput] = useState('');
 
@@ -73,12 +75,168 @@ export const NextRoundSuggestion: React.FC<NextRoundSuggestionProps> = ({
 
   const threeMethods = prediction.threeMethods;
 
+  // Honest grading of the previous prediction (explicitly admits WRONG / misses)
+  const verificationSummary = latestVerification
+    ? (() => {
+        const predColor =
+          latestVerification.predictedColor ??
+          classifyAviatorColor(latestVerification.predictedValue);
+        const actColor =
+          latestVerification.actualColor ??
+          classifyAviatorColor(latestVerification.actualValue);
+        const colorHit =
+          latestVerification.colorHit ?? predColor === actColor;
+        const delta =
+          latestVerification.errorDelta ??
+          Number(
+            (
+              latestVerification.actualValue -
+              latestVerification.predictedValue
+            ).toFixed(2)
+          );
+        const status: 'hit' | 'partial' | 'wrong' = latestVerification.rangeHit
+          ? 'hit'
+          : colorHit
+            ? 'partial'
+            : 'wrong';
+
+        const total = verifications.length;
+        const rangeHits = verifications.filter((v) => v.rangeHit).length;
+        const colorHits = verifications.filter(
+          (v) =>
+            v.colorHit ??
+            classifyAviatorColor(v.predictedValue) ===
+              classifyAviatorColor(v.actualValue)
+        ).length;
+
+        return {
+          predColor,
+          actColor,
+          colorHit,
+          delta,
+          status,
+          total,
+          rangeHits,
+          colorHits,
+        };
+      })()
+    : null;
+
   return (
     <section
       id="suggestion"
       aria-labelledby="suggestion-heading"
       className="bg-[#121722] border border-white/[0.08] rounded-xl overflow-hidden"
     >
+      {/* Honest Previous Prediction Verdict Banner (Explicitly Admits Misses) */}
+      {latestVerification && verificationSummary && (
+        <div
+          role="status"
+          aria-live="polite"
+          className={`px-5 py-3.5 border-b flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
+            verificationSummary.status === 'hit'
+              ? 'bg-emerald-500/10 border-emerald-500/25'
+              : verificationSummary.status === 'partial'
+                ? 'bg-amber-500/10 border-amber-500/30'
+                : 'bg-rose-500/12 border-rose-500/35'
+          }`}
+        >
+          <div className="flex items-start gap-2.5 min-w-0">
+            {verificationSummary.status === 'hit' ? (
+              <CheckCircle2
+                className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5"
+                aria-hidden="true"
+              />
+            ) : verificationSummary.status === 'partial' ? (
+              <AlertTriangle
+                className="w-4 h-4 text-amber-400 shrink-0 mt-0.5"
+                aria-hidden="true"
+              />
+            ) : (
+              <XCircle
+                className="w-4 h-4 text-rose-400 shrink-0 mt-0.5"
+                aria-hidden="true"
+              />
+            )}
+            <div className="min-w-0 space-y-0.5">
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                <span
+                  className={`text-xs font-bold uppercase tracking-wide ${
+                    verificationSummary.status === 'hit'
+                      ? 'text-emerald-300'
+                      : verificationSummary.status === 'partial'
+                        ? 'text-amber-300'
+                        : 'text-rose-300'
+                  }`}
+                >
+                  {verificationSummary.status === 'hit'
+                    ? 'Previous Prediction: HIT (Inside Range)'
+                    : verificationSummary.status === 'partial'
+                      ? 'Previous Prediction: WRONG RANGE (Right Color, Outside Band)'
+                      : 'Previous Prediction: WRONG (Missed)'}
+                </span>
+                <span className="text-[11px] font-mono text-slate-400">
+                  (
+                  {latestVerification.source === 'auto-overlap'
+                    ? 'auto-checked from upload'
+                    : 'verified'}
+                  )
+                </span>
+              </div>
+
+              <p className="text-xs text-slate-200 font-mono tabular-nums leading-relaxed">
+                Predicted{' '}
+                <span className="text-slate-100 font-semibold">
+                  ~{formatNumber(latestVerification.predictedValue)}x
+                </span>{' '}
+                <span
+                  className={
+                    AVIATOR_COLOR_THEMES[verificationSummary.predColor].textClass
+                  }
+                >
+                  ({verificationSummary.predColor}
+                </span>
+                , from {formatNumber(latestVerification.rangeLow)}x to{' '}
+                {formatNumber(latestVerification.rangeHigh)}x) · Actual was{' '}
+                <span
+                  className={`font-bold ${
+                    AVIATOR_COLOR_THEMES[verificationSummary.actColor].textClass
+                  }`}
+                >
+                  {formatNumber(latestVerification.actualValue)}x (
+                  {verificationSummary.actColor})
+                </span>{' '}
+                · Off by{' '}
+                <span className="text-slate-100">
+                  {verificationSummary.delta >= 0 ? '+' : ''}
+                  {formatNumber(verificationSummary.delta)}x
+                </span>
+                {verificationSummary.status !== 'hit' &&
+                  ' — logged as a miss & range/weights recalibrated.'}
+              </p>
+            </div>
+          </div>
+
+          {verificationSummary.total > 0 && (
+            <div className="sm:text-right shrink-0 pl-6 sm:pl-4 sm:border-l sm:border-white/[0.1] font-mono text-[11px] tabular-nums">
+              <div className="text-slate-400">
+                Verified Track Record ({verificationSummary.total})
+              </div>
+              <div className="text-slate-100 font-semibold mt-0.5">
+                {verificationSummary.rangeHits}/{verificationSummary.total} in
+                range (
+                {Math.round(
+                  (verificationSummary.rangeHits / verificationSummary.total) *
+                    100
+                )}
+                %) · {verificationSummary.colorHits}/{verificationSummary.total}{' '}
+                color
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
       {/* Top Row: Best Scenario Headline + Official Aviator Color Breakdown */}
       <div className="grid grid-cols-1 lg:grid-cols-12 divide-y lg:divide-y-0 lg:divide-x divide-white/[0.08]">
         {/* Left: Primary Best Scenario Output */}
@@ -101,93 +259,102 @@ export const NextRoundSuggestion: React.FC<NextRoundSuggestionProps> = ({
           </div>
 
           {/* Explicit Direct Callout Statement with Aviator Color + Range */}
-          <p className="text-sm sm:text-base text-slate-200 leading-relaxed">
-            After{' '}
-            <span
-              className={`font-mono font-semibold tabular-nums ${lastColorTheme.textClass}`}
-            >
-              {formatNumber(prediction.lastValue)}x
-            </span>{' '}
-            <span className={`text-xs font-medium ${lastColorTheme.textClass}`}>
-              ({lastColor})
-            </span>
-            , the best scenario projects{' '}
-            <span
-              className={`font-semibold ${predictedColorTheme.textClass}`}
-            >
-              {predictedColor}
-            </span>{' '}
-            around{' '}
-            <span
-              className={`font-mono font-semibold tabular-nums ${predictedColorTheme.textClass}`}
-            >
-              {formatNumber(prediction.pointEstimate)}x
-            </span>
-            {hasRangeSpread && (
-              <>
-                {' '}
-                or from{' '}
-                <span className="font-mono font-semibold text-slate-50 tabular-nums">
-                  {formatNumber(prediction.rangeLow)}x
-                </span>{' '}
-                to{' '}
-                <span className="font-mono font-semibold text-slate-50 tabular-nums">
-                  {formatNumber(prediction.rangeHigh)}x
-                </span>
-              </>
-            )}
-            .
-          </p>
-
-          <div className="flex flex-wrap items-baseline gap-x-8 gap-y-3 py-1">
-            <div>
-              <div className="text-xs text-slate-400">
-                After odd (#{prediction.nextRoundNumber - 1})
-              </div>
-              <div className="mt-1 flex items-baseline gap-2">
-                <span
-                  className={`font-mono text-2xl sm:text-3xl font-semibold tabular-nums tracking-tight ${lastColorTheme.textClass}`}
-                >
-                  {formatNumber(prediction.lastValue)}x
-                </span>
-                <span className="text-xs text-slate-400">{lastColor}</span>
-              </div>
-            </div>
-
-            <div className="sm:pl-8 sm:border-l sm:border-white/[0.08]">
-              <div className="text-xs text-slate-400">Best next-odd target</div>
-              <div className="mt-1 flex items-baseline gap-2.5">
-                <span className="font-mono text-3xl sm:text-4xl font-semibold text-slate-50 tabular-nums tracking-tight">
-                  ~{formatNumber(prediction.pointEstimate)}x
-                </span>
-                <span
-                  className={`text-sm font-semibold ${predictedColorTheme.textClass}`}
-                >
-                  {predictedColor}
-                </span>
-                <span className="font-mono text-xs text-slate-400 tabular-nums">
-                  {formatPercent(prediction.confidence)}
-                </span>
-              </div>
-            </div>
-
-            <div className="sm:pl-8 sm:border-l sm:border-white/[0.08]">
-              <div className="text-xs text-slate-400">Or from – to</div>
-              <div className="mt-1 font-mono text-xl sm:text-2xl font-semibold text-slate-200 tabular-nums">
-                {hasRangeSpread ? (
-                  <>
-                    <span className="text-slate-400 text-sm font-sans font-normal mr-1.5">
-                      from
-                    </span>
+          <div className="rounded-xl bg-[#0B0E14] border border-white/[0.1] p-4 space-y-3">
+            <p className="text-sm sm:text-base text-slate-200 leading-relaxed">
+              After{' '}
+              <span
+                className={`font-mono font-semibold tabular-nums ${lastColorTheme.textClass}`}
+              >
+                {formatNumber(prediction.lastValue)}x
+              </span>{' '}
+              <span className={`text-xs font-medium ${lastColorTheme.textClass}`}>
+                ({lastColor})
+              </span>
+              , all methods combined estimate{' '}
+              <span
+                className={`font-semibold ${predictedColorTheme.textClass}`}
+              >
+                {predictedColor}
+              </span>{' '}
+              at{' '}
+              <span
+                className={`font-mono font-bold tabular-nums ${predictedColorTheme.textClass}`}
+              >
+                {formatNumber(prediction.pointEstimate)}x
+              </span>
+              {hasRangeSpread && (
+                <>
+                  {' '}
+                  — from{' '}
+                  <span className="font-mono font-bold text-slate-50 tabular-nums">
                     {formatNumber(prediction.rangeLow)}x
-                    <span className="text-slate-400 text-sm font-sans font-normal mx-1.5">
-                      to
-                    </span>
+                  </span>{' '}
+                  to{' '}
+                  <span className="font-mono font-bold text-slate-50 tabular-nums">
                     {formatNumber(prediction.rangeHigh)}x
-                  </>
-                ) : (
-                  <span>{formatNumber(prediction.pointEstimate)}x</span>
-                )}
+                  </span>
+                </>
+              )}
+              .
+            </p>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2 border-t border-white/[0.07]">
+              <div>
+                <div className="text-[11px] text-slate-400">
+                  Last odd (#{prediction.nextRoundNumber - 1})
+                </div>
+                <div className="mt-1 flex items-baseline gap-2">
+                  <span
+                    className={`font-mono text-2xl font-semibold tabular-nums tracking-tight ${lastColorTheme.textClass}`}
+                  >
+                    {formatNumber(prediction.lastValue)}x
+                  </span>
+                  <span className="text-xs text-slate-400">{lastColor}</span>
+                </div>
+              </div>
+
+              <div className="sm:pl-4 sm:border-l sm:border-white/[0.08]">
+                <div className="text-[11px] text-slate-400">
+                  Prediction (All Methods)
+                </div>
+                <div className="mt-1 flex items-baseline gap-2">
+                  <span className="font-mono text-3xl font-bold text-slate-50 tabular-nums tracking-tight">
+                    {formatNumber(prediction.pointEstimate)}x
+                  </span>
+                  <span
+                    className={`text-sm font-semibold ${predictedColorTheme.textClass}`}
+                  >
+                    {predictedColor}
+                  </span>
+                </div>
+                <div className="font-mono text-[11px] text-slate-400 tabular-nums">
+                  {formatPercent(prediction.confidence)} model weight
+                </div>
+              </div>
+
+              <div className="sm:pl-4 sm:border-l sm:border-white/[0.08]">
+                <div className="text-[11px] text-slate-400">
+                  Estimated Range (From – To)
+                </div>
+                <div className="mt-1 font-mono text-xl sm:text-2xl font-bold text-emerald-300 tabular-nums">
+                  {hasRangeSpread ? (
+                    <>
+                      <span className="text-slate-400 text-xs font-sans font-normal mr-1">
+                        from
+                      </span>
+                      {formatNumber(prediction.rangeLow)}x
+                      <span className="text-slate-400 text-xs font-sans font-normal mx-1.5">
+                        to
+                      </span>
+                      {formatNumber(prediction.rangeHigh)}x
+                    </>
+                  ) : (
+                    <span>{formatNumber(prediction.pointEstimate)}x</span>
+                  )}
+                </div>
+                <div className="text-[10px] text-slate-500">
+                  Provably Fair SHA-512 RNG · probability band, not guaranteed
+                </div>
               </div>
             </div>
           </div>
@@ -202,7 +369,7 @@ export const NextRoundSuggestion: React.FC<NextRoundSuggestionProps> = ({
                 htmlFor="actual-outcome-input"
                 className="text-xs text-slate-400"
               >
-                Log actual Round #{prediction.nextRoundNumber} to self-correct:
+                Log actual Round #{prediction.nextRoundNumber} to grade hit/miss:
               </label>
               <div className="flex items-center gap-2">
                 <input
@@ -223,47 +390,10 @@ export const NextRoundSuggestion: React.FC<NextRoundSuggestionProps> = ({
                     className="w-3.5 h-3.5 text-slate-300"
                     aria-hidden="true"
                   />
-                  Record &amp; Learn
+                  Check &amp; Learn
                 </button>
               </div>
             </form>
-          )}
-
-          {latestVerification && (
-            <div className="text-xs text-slate-400 font-mono tabular-nums">
-              Last check (
-              {latestVerification.source === 'auto-overlap'
-                ? 'auto-detected from upload'
-                : 'recorded'}
-              ): predicted ~{formatNumber(latestVerification.predictedValue)}x,
-              actual{' '}
-              <span
-                className={
-                  AVIATOR_COLOR_THEMES[
-                    classifyAviatorColor(latestVerification.actualValue)
-                  ].textClass
-                }
-              >
-                {formatNumber(latestVerification.actualValue)}x (
-                {classifyAviatorColor(latestVerification.actualValue)})
-              </span>{' '}
-              ·{' '}
-              <span
-                className={
-                  latestVerification.rangeHit
-                    ? 'text-emerald-400'
-                    : latestVerification.stateHit
-                      ? 'text-sky-300'
-                      : 'text-amber-300'
-                }
-              >
-                {latestVerification.rangeHit
-                  ? 'Inside range'
-                  : latestVerification.stateHit
-                    ? 'Band matched'
-                    : 'Weights recalibrated'}
-              </span>
-            </div>
           )}
         </div>
 

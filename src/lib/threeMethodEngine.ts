@@ -129,9 +129,11 @@ function summarizeColorBand(
     return { pointEstimate: point, rangeLow: low, rangeHigh: high };
   }
 
+  // Cap sample slice to most recent 100 values for fast O(1) sorting on mobile
+  const bounded = positive.length > 100 ? positive.slice(-100) : positive;
   // Blend log-space quantiles with Pareto color anchor for stability
-  const logs = positive.map((v) => Math.log(v)).sort((a, b) => a - b);
-  const empWeight = positive.length / (positive.length + 4);
+  const logs = bounded.map((v) => Math.log(v)).sort((a, b) => a - b);
+  const empWeight = bounded.length / (bounded.length + 4);
   const logMed =
     quantile(logs, 0.5) * empWeight +
     Math.log(defaults.median) * (1 - empWeight);
@@ -174,6 +176,7 @@ export interface NumberMethodInput {
   walkForwardStateHits: number;
   walkForwardRangeHits: number;
   rationale: string;
+  recentRangeMissRate?: number;
 }
 
 /**
@@ -310,8 +313,10 @@ export function computeThreeMethodAnalysis(
     };
   };
 
-  // Helper for Method 2's walk-forward numeric momentum/local quantile baseline
   const recentWindowNums: number[] = [];
+  const totalLen = trainingSegments.reduce((sum, s) => sum + s.length, 0);
+  const evalStartGlobal = Math.max(0, totalLen - 260);
+  let globalStep = 0;
 
   for (const seg of trainingSegments) {
     if (seg.length === 0) continue;
@@ -324,7 +329,7 @@ export function computeThreeMethodAnalysis(
       const val = seg[i];
       const col = colors[i];
 
-      if (i >= 1 && totalColorSeen >= 6) {
+      if (i >= 1 && totalColorSeen >= 6 && globalStep >= evalStartGlobal) {
         const c1 = colors[i - 1];
         const c2 = i >= 2 ? colors[i - 2] : null;
         const c3 = i >= 3 ? colors[i - 3] : null;
@@ -424,6 +429,7 @@ export function computeThreeMethodAnalysis(
       totalColorSeen += 1;
       valuesByColor[col].push(val);
       recentWindowNums.push(val);
+      globalStep += 1;
 
       if (i === 0 || col !== streakCol) {
         streakCol = col;
@@ -467,7 +473,16 @@ export function computeThreeMethodAnalysis(
       : valuesByColorMarkov[c1][m1Color].length >= 3
         ? valuesByColorMarkov[c1][m1Color]
         : valuesByColor[m1Color];
-  const m1Band = summarizeColorBand(m1ColorSamples, m1Color);
+  const missRate = numberMethodInput.recentRangeMissRate ?? 0.45;
+  // Widen quantiles honestly when recent range misses are elevated
+  const adaptiveLowQ = missRate > 0.55 ? 0.12 : 0.16;
+  const adaptiveHighQ = missRate > 0.55 ? 0.88 : 0.84;
+  const m1Band = summarizeColorBand(
+    m1ColorSamples,
+    m1Color,
+    adaptiveLowQ,
+    adaptiveHighQ
+  );
   const m1Brier = colorSteps > 0 ? colorBrierSum / colorSteps : null;
   const m1Acc = colorSteps > 0 ? (colorHits / colorSteps) * 100 : null;
   const m1RangeAcc = colorSteps > 0 ? (colorRangeHits / colorSteps) * 100 : null;
@@ -550,7 +565,12 @@ export function computeThreeMethodAnalysis(
   // --- Final Forecast: Method 3 (Pareto 97% RTP & Volatility Regime) ---
   const finalParetoDist = getParetoShrinkageDist(activeColors.slice(-15));
   const m3Color = topColor(finalParetoDist);
-  const m3Band = summarizeColorBand(valuesByColor[m3Color], m3Color, 0.2, 0.78);
+  const m3Band = summarizeColorBand(
+    valuesByColor[m3Color],
+    m3Color,
+    adaptiveLowQ,
+    adaptiveHighQ
+  );
   const m3Brier = paretoSteps > 0 ? paretoBrierSum / paretoSteps : null;
   const m3Acc = paretoSteps > 0 ? (paretoHits / paretoSteps) * 100 : null;
   const m3RangeAcc =

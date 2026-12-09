@@ -140,10 +140,12 @@ async function extractNumbersWithRetry(
       const config = attempt.useLowThinking
         ? {
             thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+            maxOutputTokens: 320,
             responseMimeType: 'application/json',
             responseSchema: EXTRACTION_SCHEMA,
           }
         : {
+            maxOutputTokens: 320,
             responseMimeType: 'application/json',
             responseSchema: EXTRACTION_SCHEMA,
           };

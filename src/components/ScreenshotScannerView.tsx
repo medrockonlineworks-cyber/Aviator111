@@ -2,6 +2,7 @@ import React, { useRef, useState } from 'react';
 import {
   AlertCircle,
   ArrowLeftRight,
+  ArrowRight,
   Check,
   ImageUp,
   Loader2,
@@ -12,51 +13,59 @@ import {
 } from 'lucide-react';
 import {
   AVIATOR_COLOR_THEMES,
+  NextRoundPrediction,
   classifyAviatorColor,
   formatNumber,
 } from '../lib/analysis';
+import { VerificationEntry } from '../lib/learning';
+import { extractNumbersFromScreenshot } from '../lib/screenshotOcr';
 import { ImportMode, SequenceOrderMode } from './DataInputPanel';
+import { NextRoundSuggestion } from './NextRoundSuggestion';
 
 interface ScreenshotScannerViewProps {
   apiBaseUrl: string;
   orderMode: SequenceOrderMode;
+  prediction: NextRoundPrediction | null;
+  learningEnabled: boolean;
+  latestVerification: VerificationEntry | null;
+  verifications: VerificationEntry[];
+  onRecordActual: (value: number) => void;
   onConfirmNumbers: (values: number[], mode: ImportMode) => void;
+  onGoToDashboard: () => void;
 }
 
 interface PendingScanState {
   previewUrl: string;
   fileName: string;
   orderNote: string;
+  engineLabel: string;
   values: string[];
 }
 
 export const ScreenshotScannerView: React.FC<ScreenshotScannerViewProps> = ({
   apiBaseUrl,
   orderMode,
+  prediction,
+  learningEnabled,
+  latestVerification,
+  verifications,
+  onRecordActual,
   onConfirmNumbers,
+  onGoToDashboard,
 }) => {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [isDragging, setIsDragging] = useState(false);
   const [importMode, setImportMode] = useState<ImportMode>('merge');
+  const [autoPredict, setAutoPredict] = useState<boolean>(true);
   const [scanning, setScanning] = useState(false);
+  const [scanProgress, setScanProgress] = useState<string>(
+    'Reading multipliers from screenshot...'
+  );
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [pending, setPending] = useState<PendingScanState | null>(null);
   const [newChipInput, setNewChipInput] = useState('');
   const [savedNotice, setSavedNotice] = useState<string | null>(null);
   const lastFileRef = useRef<File | null>(null);
-
-  const readAsBase64 = (file: File): Promise<string> =>
-    new Promise((resolve, reject) => {
-      const reader = new FileReader();
-      reader.onload = () => {
-        const res = typeof reader.result === 'string' ? reader.result : '';
-        const idx = res.indexOf(',');
-        if (idx === -1) reject(new Error('Could not read image file.'));
-        else resolve(res.slice(idx + 1));
-      };
-      reader.onerror = () => reject(new Error('Failed to read image file.'));
-      reader.readAsDataURL(file);
-    });
 
   const scanFile = async (file: File) => {
     lastFileRef.current = file;
@@ -73,51 +82,39 @@ export const ScreenshotScannerView: React.FC<ScreenshotScannerViewProps> = ({
     }
     const previewUrl = URL.createObjectURL(file);
     setScanning(true);
+    setScanProgress('Reading multipliers from screenshot...');
 
     try {
-      const imageBase64 = await readAsBase64(file);
-      const response = await fetch(`${apiBaseUrl}/api/extract-numbers`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          imageBase64,
-          mimeType: file.type || 'image/png',
-        }),
-      });
+      const ocr = await extractNumbersFromScreenshot(
+        file,
+        apiBaseUrl,
+        (stage) => setScanProgress(stage)
+      );
 
-      const payload = (await response.json()) as {
-        numbers?: number[];
-        orderNote?: string;
-        error?: string;
-      };
+      const engineLabel =
+        ocr.engine === 'cloud-vision' ? 'Vision OCR' : 'On-Device APK OCR';
+      const speedLabel = `${(ocr.elapsedMs / 1000).toFixed(1)}s`;
 
-      if (!response.ok) {
-        throw new Error(
-          payload.error || 'Could not extract multipliers from screenshot.'
+      if (autoPredict) {
+        onConfirmNumbers(ocr.numbers, importMode);
+        setSavedNotice(
+          `Extracted ${ocr.numbers.length} multipliers in ${speedLabel} (${engineLabel}), saved to SQLite, and ran all analysis methods below.`
         );
-      }
-
-      const nums = Array.isArray(payload.numbers) ? payload.numbers : [];
-      if (nums.length === 0) {
-        URL.revokeObjectURL(previewUrl);
-        setErrorMsg(
-          'No multipliers detected in this screenshot. Crop closer to the round history values and retry.'
-        );
-        return;
       }
 
       setPending({
         previewUrl,
         fileName: file.name || 'clipboard-screenshot.png',
-        orderNote: payload.orderNote || 'Top-left (newest) to bottom-right',
-        values: nums.map((n) => n.toFixed(2)),
+        orderNote: ocr.orderNote,
+        engineLabel,
+        values: ocr.numbers.map((n) => n.toFixed(2)),
       });
     } catch (err: unknown) {
       URL.revokeObjectURL(previewUrl);
       setErrorMsg(
         err instanceof Error
           ? err.message
-          : 'Screenshot OCR failed. Check your connection or backend URL in Settings.'
+          : 'Screenshot OCR failed. Try cropping closer to the Round History numbers.'
       );
     } finally {
       setScanning(false);
@@ -190,8 +187,10 @@ export const ScreenshotScannerView: React.FC<ScreenshotScannerViewProps> = ({
     URL.revokeObjectURL(pending.previewUrl);
     setSavedNotice(
       `Confirmed and saved ${parsedConfirmedNumbers.length} multipliers (${
-        importMode === 'merge' ? 'merged with duplicate removal' : 'replaced active sequence'
-      }) into SQLite.`
+        importMode === 'merge'
+          ? 'merged with duplicate removal'
+          : 'replaced active sequence'
+      }) into SQLite — all methods updated below.`
     );
     setPending(null);
   };
@@ -210,39 +209,72 @@ export const ScreenshotScannerView: React.FC<ScreenshotScannerViewProps> = ({
         <div className="flex flex-wrap items-baseline justify-between gap-3">
           <div>
             <h2 className="text-base font-semibold text-slate-100">
-              Screenshot OCR Scanner with User Confirmation
+              Screenshot Upload &amp; Instant All-Method Prediction
             </h2>
             <p className="text-xs text-slate-400 mt-0.5">
-              Upload, drag-and-drop, or paste (Ctrl+V) an Aviator history screenshot. Review and edit every extracted value before saving to SQLite.
+              Upload, drop, or paste (Ctrl+V) an Aviator history screenshot. Runs online Vision OCR or on-device APK OCR, deduplicates, saves to SQLite, and computes the prediction &amp; range across all methods.
             </p>
           </div>
-          <div
-            className="inline-flex items-center p-0.5 bg-[#0B0E14] border border-white/[0.08] rounded-lg"
-            role="group"
-            aria-label="Commit mode"
-          >
-            <button
-              type="button"
-              onClick={() => setImportMode('merge')}
-              className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors cursor-pointer ${
-                importMode === 'merge'
-                  ? 'bg-white/[0.12] text-slate-100'
-                  : 'text-slate-400 hover:text-slate-200'
-              }`}
+
+          <div className="flex flex-wrap items-center gap-2">
+            {/* Auto-Predict vs Review First toggle */}
+            <div
+              className="inline-flex items-center p-0.5 bg-[#0B0E14] border border-white/[0.08] rounded-lg"
+              role="group"
+              aria-label="Scan behavior"
             >
-              Merge (Dedupe)
-            </button>
-            <button
-              type="button"
-              onClick={() => setImportMode('replace')}
-              className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors cursor-pointer ${
-                importMode === 'replace'
-                  ? 'bg-white/[0.12] text-slate-100'
-                  : 'text-slate-400 hover:text-slate-200'
-              }`}
+              <button
+                type="button"
+                onClick={() => setAutoPredict(true)}
+                className={`px-2.5 py-1.5 text-xs font-medium rounded-md transition-colors cursor-pointer ${
+                  autoPredict
+                    ? 'bg-white/[0.12] text-slate-100'
+                    : 'text-slate-400 hover:text-slate-200'
+                }`}
+              >
+                Auto-Predict
+              </button>
+              <button
+                type="button"
+                onClick={() => setAutoPredict(false)}
+                className={`px-2.5 py-1.5 text-xs font-medium rounded-md transition-colors cursor-pointer ${
+                  !autoPredict
+                    ? 'bg-white/[0.12] text-slate-100'
+                    : 'text-slate-400 hover:text-slate-200'
+                }`}
+              >
+                Review First
+              </button>
+            </div>
+
+            <div
+              className="inline-flex items-center p-0.5 bg-[#0B0E14] border border-white/[0.08] rounded-lg"
+              role="group"
+              aria-label="Commit mode"
             >
-              Replace All
-            </button>
+              <button
+                type="button"
+                onClick={() => setImportMode('merge')}
+                className={`px-2.5 py-1.5 text-xs font-medium rounded-md transition-colors cursor-pointer ${
+                  importMode === 'merge'
+                    ? 'bg-white/[0.12] text-slate-100'
+                    : 'text-slate-400 hover:text-slate-200'
+                }`}
+              >
+                Merge (Dedupe)
+              </button>
+              <button
+                type="button"
+                onClick={() => setImportMode('replace')}
+                className={`px-2.5 py-1.5 text-xs font-medium rounded-md transition-colors cursor-pointer ${
+                  importMode === 'replace'
+                    ? 'bg-white/[0.12] text-slate-100'
+                    : 'text-slate-400 hover:text-slate-200'
+                }`}
+              >
+                Replace All
+              </button>
+            </div>
           </div>
         </div>
 
@@ -271,11 +303,13 @@ export const ScreenshotScannerView: React.FC<ScreenshotScannerViewProps> = ({
             <div>
               <p className="text-sm font-medium text-slate-100">
                 {scanning
-                  ? 'Reading multipliers from screenshot...'
-                  : 'Drop an Aviator Round History screenshot or paste from clipboard'}
+                  ? scanProgress
+                  : 'Upload your Aviator Round History screenshot'}
               </p>
               <p className="text-xs text-slate-400 mt-0.5">
-                PNG, JPG, WebP · Nothing is saved until you verify and click Confirm
+                {autoPredict
+                  ? 'Instantly runs Color Pattern, Number Sequence, Pareto 97% RTP & Adaptive Ensemble'
+                  : 'Review and edit every extracted multiplier before saving to SQLite'}
               </p>
             </div>
           </div>
@@ -296,9 +330,9 @@ export const ScreenshotScannerView: React.FC<ScreenshotScannerViewProps> = ({
               type="button"
               disabled={scanning}
               onClick={() => fileInputRef.current?.click()}
-              className="px-4 py-2 text-xs font-semibold text-slate-950 bg-slate-100 hover:bg-white disabled:opacity-50 rounded-lg transition-colors cursor-pointer whitespace-nowrap"
+              className="min-h-[44px] px-5 py-2 text-xs font-semibold text-slate-950 bg-slate-100 hover:bg-white disabled:opacity-50 rounded-lg transition-colors cursor-pointer whitespace-nowrap"
             >
-              {scanning ? 'Scanning...' : 'Choose Screenshot'}
+              {scanning ? 'Scanning...' : 'Upload Screenshot'}
             </button>
           </div>
         </div>
@@ -325,23 +359,44 @@ export const ScreenshotScannerView: React.FC<ScreenshotScannerViewProps> = ({
         )}
 
         {savedNotice && (
-          <div className="rounded-lg bg-emerald-500/10 border border-emerald-500/30 px-4 py-3 text-xs text-emerald-200">
-            {savedNotice}
+          <div className="rounded-lg bg-emerald-500/10 border border-emerald-500/30 px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs text-emerald-200">
+            <span>{savedNotice}</span>
+            <button
+              type="button"
+              onClick={onGoToDashboard}
+              className="inline-flex items-center gap-1 text-emerald-100 font-semibold hover:underline cursor-pointer shrink-0"
+            >
+              Full Dashboard
+              <ArrowRight className="w-3.5 h-3.5" />
+            </button>
           </div>
         )}
       </section>
 
-      {/* Editable Confirmation Workbench */}
+      {/* Immediate All-Method Prediction Output right on the Scanner screen */}
+      <NextRoundSuggestion
+        prediction={prediction}
+        learningEnabled={learningEnabled}
+        onRecordActual={onRecordActual}
+        latestVerification={latestVerification}
+        verifications={verifications}
+      />
+
+      {/* Editable Confirmation / Correction Workbench */}
       {pending && (
         <section className="bg-[#121722] border border-white/[0.12] rounded-xl overflow-hidden">
           <div className="px-6 py-4 border-b border-white/[0.08] flex flex-wrap items-center justify-between gap-3">
             <div>
               <h3 className="text-sm font-semibold text-slate-100">
-                Confirm Extracted Multipliers ({parsedConfirmedNumbers.length} valid)
+                {autoPredict
+                  ? `Extracted Multipliers (${parsedConfirmedNumbers.length} detected · edit & re-apply if needed)`
+                  : `Confirm Extracted Multipliers (${parsedConfirmedNumbers.length} valid)`}
               </h3>
               <p className="text-xs text-slate-400 mt-0.5">
-                {pending.fileName} · {pending.orderNote} · Expected order:{' '}
-                {orderMode === 'newest-first' ? 'Newest first (#1 = latest)' : 'Oldest first'}
+                {pending.fileName} · {pending.engineLabel} · {pending.orderNote} ·{' '}
+                {orderMode === 'newest-first'
+                  ? 'Newest first (#1 = latest)'
+                  : 'Oldest first'}
               </p>
             </div>
             <div className="flex items-center gap-2">
@@ -359,7 +414,7 @@ export const ScreenshotScannerView: React.FC<ScreenshotScannerViewProps> = ({
                 className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-400 hover:text-slate-100 rounded-lg transition-colors cursor-pointer"
               >
                 <X className="w-3.5 h-3.5" />
-                Discard
+                Close
               </button>
             </div>
           </div>
@@ -374,7 +429,7 @@ export const ScreenshotScannerView: React.FC<ScreenshotScannerViewProps> = ({
                 className="max-h-80 w-auto rounded-lg border border-white/[0.08] object-contain"
               />
               <span className="text-[11px] text-slate-500">
-                Compare extracted numbers against your screenshot before saving
+                Verify extracted values against your screenshot
               </span>
             </div>
 
@@ -385,7 +440,7 @@ export const ScreenshotScannerView: React.FC<ScreenshotScannerViewProps> = ({
                 className="flex flex-wrap items-center justify-between gap-2"
               >
                 <span className="text-xs text-slate-400">
-                  Tap any box to correct a misread digit, or remove extra values:
+                  Tap any number to correct a misread digit, or remove extra items:
                 </span>
                 <div className="flex items-center gap-2">
                   <input
@@ -468,7 +523,9 @@ export const ScreenshotScannerView: React.FC<ScreenshotScannerViewProps> = ({
                   className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-slate-950 bg-emerald-400 hover:bg-emerald-300 disabled:opacity-40 rounded-lg transition-colors cursor-pointer"
                 >
                   <Check className="w-4 h-4" />
-                  Confirm &amp; Save {parsedConfirmedNumbers.length} Odds to SQLite
+                  {autoPredict
+                    ? `Apply Edits & Re-Run (${parsedConfirmedNumbers.length} Odds)`
+                    : `Confirm & Run All Methods (${parsedConfirmedNumbers.length} Odds)`}
                 </button>
               </div>
             </div>

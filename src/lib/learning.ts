@@ -1,10 +1,12 @@
 import {
+  AviatorColor,
   NextRoundPrediction,
   STATE_ORDER,
   StateCategory,
   StateEstimateScenario,
   Thresholds,
   analyzeSequence,
+  classifyAviatorColor,
   classifyValue,
   computeExpertInsights,
   computeNextRoundPrediction,
@@ -40,10 +42,14 @@ export interface VerificationEntry {
   rangeLow: number;
   rangeHigh: number;
   predictedState: StateCategory;
+  predictedColor?: AviatorColor;
   actualValue: number;
   actualState: StateCategory;
+  actualColor?: AviatorColor;
   stateHit: boolean;
+  colorHit?: boolean;
   rangeHit: boolean;
+  errorDelta?: number;
   source: 'manual' | 'auto-overlap';
 }
 
@@ -153,24 +159,35 @@ export function findSequenceOverlap(prev: number[], next: number[]): number {
 }
 
 /**
- * Checks if `next` contains `signature` (length >= 3) followed by at least one new value.
- * Returns the value immediately following the latest occurrence of `signature`.
+ * Checks if `next` contains `signature` followed by at least one new value.
+ * Tries full signature first (up to 5 values), then falls back to the last 3
+ * and last 2 values so consecutive screenshots reliably grade previous predictions.
  */
 function findValueAfterSignature(
   sequence: number[],
   signature: number[]
 ): number | null {
-  if (signature.length < 3 || sequence.length <= signature.length) return null;
-  for (let i = sequence.length - signature.length - 1; i >= 0; i--) {
-    let ok = true;
-    for (let j = 0; j < signature.length; j++) {
-      if (!approxEqual(sequence[i + j], signature[j])) {
-        ok = false;
-        break;
+  if (signature.length < 2 || sequence.length <= 2) return null;
+
+  const subLengths: number[] = [];
+  if (signature.length >= 3) subLengths.push(signature.length);
+  if (signature.length > 3) subLengths.push(3);
+  subLengths.push(2);
+
+  for (const subLen of subLengths) {
+    if (sequence.length <= subLen) continue;
+    const subSig = signature.slice(-subLen);
+    for (let i = sequence.length - subLen - 1; i >= 0; i--) {
+      let ok = true;
+      for (let j = 0; j < subLen; j++) {
+        if (!approxEqual(sequence[i + j], subSig[j])) {
+          ok = false;
+          break;
+        }
       }
-    }
-    if (ok) {
-      return sequence[i + signature.length];
+      if (ok) {
+        return sequence[i + subLen];
+      }
     }
   }
   return null;
@@ -212,7 +229,7 @@ export function ingestSequenceToMemory(
   // 1. Check if this new upload contains the true next round for our last pending prediction
   if (
     lastPendingPrediction &&
-    lastPendingPrediction.tailSignature.length >= 3
+    lastPendingPrediction.tailSignature.length >= 2
   ) {
     const actualNext = findValueAfterSignature(
       values,
@@ -220,7 +237,12 @@ export function ingestSequenceToMemory(
     );
     if (actualNext !== null) {
       const actualState = classifyValue(actualNext, thresholds);
+      const predictedColor = classifyAviatorColor(
+        lastPendingPrediction.predictedValue
+      );
+      const actualColor = classifyAviatorColor(actualNext);
       const stateHit = actualState === lastPendingPrediction.predictedState;
+      const colorHit = actualColor === predictedColor;
       const rangeHit =
         actualNext >= lastPendingPrediction.rangeLow - 1e-4 &&
         actualNext <= lastPendingPrediction.rangeHigh + 1e-4;
@@ -232,10 +254,14 @@ export function ingestSequenceToMemory(
         rangeLow: lastPendingPrediction.rangeLow,
         rangeHigh: lastPendingPrediction.rangeHigh,
         predictedState: lastPendingPrediction.predictedState,
+        predictedColor,
         actualValue: actualNext,
         actualState,
+        actualColor,
         stateHit,
+        colorHit,
         rangeHit,
+        errorDelta: actualNext - lastPendingPrediction.predictedValue,
         source: 'auto-overlap',
       };
       verifications = [autoVerified, ...verifications].slice(
@@ -345,7 +371,11 @@ export function recordManualVerification(
 ): { store: AdaptiveMemoryStore; entry: VerificationEntry } {
   const now = Date.now();
   const actualState = classifyValue(actualValue, thresholds);
+  const predictedColor =
+    prediction.predictedColor ?? classifyAviatorColor(prediction.pointEstimate);
+  const actualColor = classifyAviatorColor(actualValue);
   const stateHit = actualState === prediction.predictedState;
+  const colorHit = actualColor === predictedColor;
   const rangeHit =
     actualValue >= prediction.rangeLow - 1e-4 &&
     actualValue <= prediction.rangeHigh + 1e-4;
@@ -357,10 +387,14 @@ export function recordManualVerification(
     rangeLow: prediction.rangeLow,
     rangeHigh: prediction.rangeHigh,
     predictedState: prediction.predictedState,
+    predictedColor,
     actualValue,
     actualState,
+    actualColor,
     stateHit,
+    colorHit,
     rangeHit,
+    errorDelta: actualValue - prediction.pointEstimate,
     source: 'manual',
   };
 
@@ -669,6 +703,12 @@ export function computeAdaptivePrediction(
 
   const learningRate = 0.35; // Hedge step size for Multiplicative Weights
 
+  // Keep walk-forward scoring fast (<3ms on low-end Android) by capping quantile evaluation
+  // to the most recent 260 rounds across segments while still ingesting all counts
+  const totalTrainingLen = trainingSegments.reduce((s, seg) => s + seg.length, 0);
+  const evalStartGlobal = Math.max(0, totalTrainingLen - 260);
+  let globalIdx = 0;
+
   for (const seg of trainingSegments) {
     if (seg.length === 0) continue;
     const states = seg.map((v) => classifyValue(v, thresholds));
@@ -686,7 +726,7 @@ export function computeAdaptivePrediction(
         const s2 = i >= 2 ? states[i - 2] : null;
         const s3 = i >= 3 ? states[i - 3] : null;
 
-        if (tables.totalSeen >= 8) {
+        if (tables.totalSeen >= 8 && globalIdx >= evalStartGlobal) {
           const experts = getExpertDistributions(
             tables,
             thresholds,
@@ -698,7 +738,6 @@ export function computeAdaptivePrediction(
           );
           const combined = combineExperts(experts, weights);
 
-          // Determine predicted state before seeing actual `st`
           let predState: StateCategory = 'Low';
           let bestP = -1;
           for (const candidate of STATE_ORDER) {
@@ -713,10 +752,12 @@ export function computeAdaptivePrediction(
             walkForwardStateHits += 1;
           }
 
-          // Evaluate numeric estimate & range hit rate for self-calibration
+          // Bounded slice (last 80 samples) keeps sorting O(1) per step
           const catSamples = tables.valuesByState[predState];
           if (catSamples.length >= 3) {
-            const sorted = [...catSamples].sort((a, b) => a - b);
+            const recentCat =
+              catSamples.length > 80 ? catSamples.slice(-80) : catSamples;
+            const sorted = [...recentCat].sort((a, b) => a - b);
             const rawMedian = computeQuantile(sorted, 0.5) + biasByState[predState];
             const qLow = computeQuantile(sorted, lowerQuantile);
             const qHigh = computeQuantile(sorted, 1 - lowerQuantile);
@@ -726,23 +767,20 @@ export function computeAdaptivePrediction(
               walkForwardRangeHits += 1;
             }
 
-            // Self-correct quantile band width toward ~65% empirical coverage
             if (predState === st) {
               const residual = val - rawMedian;
-              // Clamped EWMA bias update
               const nextBias = biasByState[st] * 0.88 + residual * 0.12;
               const span = Math.max(0.1, qHigh - qLow);
               biasByState[st] = Math.max(-span * 0.35, Math.min(span * 0.35, nextBias));
 
               if (!hitRange) {
-                lowerQuantile = Math.max(0.12, lowerQuantile - 0.008);
+                lowerQuantile = Math.max(0.1, lowerQuantile - 0.01);
               } else {
-                lowerQuantile = Math.min(0.32, lowerQuantile + 0.004);
+                lowerQuantile = Math.min(0.28, lowerQuantile + 0.004);
               }
             }
           }
 
-          // Update each expert's weight via Multiplicative Weights (Hedge)
           const lPareto = brierLoss(experts.paretoRtp, st);
           const lM1 = brierLoss(experts.markov1, st);
           const lB2 = brierLoss(experts.bigram2, st);
@@ -757,6 +795,7 @@ export function computeAdaptivePrediction(
             streakGap: Math.max(0.05, weights.streakGap * Math.exp(-learningRate * lSG)),
           });
         }
+        globalIdx += 1;
 
         // Now record the real transition into online tables
         tables.markov1[s1][st] += 1;
@@ -955,6 +994,14 @@ export function computeAdaptivePrediction(
 
   const numberRationale = `${tables.totalSeen.toLocaleString()} rounds · ${totalTriMatches} 3-gram matches · ${totalMarkovTransitions} transitions after ${s1}`;
 
+  // Compute recent miss ratio so range calibration adapts honestly after misses
+  const recentVerifications = store.verifications.slice(0, 12);
+  const recentRangeMissRate =
+    recentVerifications.length >= 2
+      ? recentVerifications.filter((v) => !v.rangeHit).length /
+        recentVerifications.length
+      : 0.45;
+
   const threeMethods = computeThreeMethodAnalysis(
     trainingSegments,
     activeValues,
@@ -967,6 +1014,7 @@ export function computeAdaptivePrediction(
       walkForwardStateHits,
       walkForwardRangeHits,
       rationale: numberRationale,
+      recentRangeMissRate,
     }
   );
 

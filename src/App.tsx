@@ -1,16 +1,20 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Activity,
+  AlertCircle,
   ArrowUpCircle,
   BrainCircuit,
   Calculator,
   Camera,
   Database,
   Download,
+  ImageUp,
   LayoutDashboard,
+  Loader2,
   Menu,
   PlusCircle,
   Radio,
+  RotateCcw,
   Settings as SettingsIcon,
   ShieldCheck,
   TrendingUp,
@@ -37,11 +41,13 @@ import { SplitScreenLiveMode } from './components/SplitScreenLiveMode';
 import { StrategySimulatorView } from './components/StrategySimulatorView';
 import { SummaryDashboard } from './components/SummaryDashboard';
 import {
+  AVIATOR_COLOR_THEMES,
   DEFAULT_THRESHOLDS,
   SAMPLE_NUMBERS,
   StateCategory,
   Thresholds,
   analyzeSequence,
+  classifyAviatorColor,
   deduplicateRepeatedBlocks,
   matchThreeGram,
   mergeSequencesDeduplicated,
@@ -62,6 +68,7 @@ import {
   recordManualVerification,
   saveMemoryStore,
 } from './lib/learning';
+import { extractNumbersFromScreenshot } from './lib/screenshotOcr';
 import { RoundSource, sqliteDb } from './lib/sqliteDb';
 import {
   AppUpdateInfo,
@@ -189,23 +196,6 @@ function formatSequenceRows(values: number[], perRow = 10): string {
     rows.push(values.slice(i, i + perRow).join(', '));
   }
   return rows.join('\n');
-}
-
-function readFileAsBase64(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => {
-      const result = typeof reader.result === 'string' ? reader.result : '';
-      const commaIdx = result.indexOf(',');
-      if (commaIdx === -1) {
-        reject(new Error('Could not read image file.'));
-        return;
-      }
-      resolve(result.slice(commaIdx + 1));
-    };
-    reader.onerror = () => reject(new Error('Failed to read image file.'));
-    reader.readAsDataURL(file);
-  });
 }
 
 function toChronological(
@@ -362,9 +352,17 @@ export default function App() {
     null
   );
 
-  // Quick screenshot state (used inside AddResults DataInputPanel & SplitScreenLiveMode)
+  // Quick screenshot & typed-odd state (used on Dashboard, Live Tracker & Add Results)
   const [screenshotStatus, setScreenshotStatus] =
     useState<ScreenshotStatus | null>(null);
+  const [ocrProgressText, setOcrProgressText] = useState<string>(
+    'Reading screenshot & running all methods...'
+  );
+  const [dashboardQuickOdd, setDashboardQuickOdd] = useState<string>('');
+  const [dashboardQuickNotice, setDashboardQuickNotice] = useState<string | null>(
+    null
+  );
+  const dashboardFileRef = useRef<HTMLInputElement | null>(null);
   const previewUrlRef = useRef<string | null>(null);
   const lastUploadRef = useRef<{ file: File; mode: ImportMode } | null>(null);
 
@@ -562,7 +560,7 @@ export default function App() {
       const updatedStore: AdaptiveMemoryStore = {
         ...ingested.store,
         lastPendingPrediction:
-          freshAdaptive.prediction && chronologicalValues.length >= 3
+          freshAdaptive.prediction && chronologicalValues.length >= 2
             ? {
                 tailSignature: chronologicalValues.slice(
                   -Math.min(5, chronologicalValues.length)
@@ -984,41 +982,15 @@ export default function App() {
       fileName: file.name || 'clipboard-screenshot.png',
       state: 'extracting',
     });
+    setOcrProgressText('Reading screenshot & running all methods...');
 
     try {
-      const imageBase64 = await readFileAsBase64(file);
-      const response = await fetch(`${API_BASE}/api/extract-numbers`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          imageBase64,
-          mimeType: file.type || 'image/png',
-        }),
-      });
-
-      const payload = (await response.json()) as {
-        numbers?: number[];
-        orderNote?: string;
-        error?: string;
-      };
-
-      if (!response.ok) {
-        throw new Error(
-          payload.error || 'Could not extract numbers from the screenshot.'
-        );
-      }
-
-      const extracted = Array.isArray(payload.numbers) ? payload.numbers : [];
-      if (extracted.length === 0) {
-        setScreenshotStatus({
-          previewUrl,
-          fileName: file.name || 'clipboard-screenshot.png',
-          state: 'error',
-          errorMessage:
-            'No sequence numbers were detected in this screenshot. Try cropping closer to the history values.',
-        });
-        return;
-      }
+      const ocr = await extractNumbersFromScreenshot(
+        file,
+        API_BASE,
+        (stage) => setOcrProgressText(stage)
+      );
+      const extracted = ocr.numbers;
 
       const existingValues =
         mode === 'merge' && !isSampleData
@@ -1059,8 +1031,13 @@ export default function App() {
           `${mergedResult.removedDuplicates} replicated removed`
         );
       }
-      if (payload.orderNote) {
-        detailParts.push(payload.orderNote);
+      detailParts.push(
+        `${(ocr.elapsedMs / 1000).toFixed(1)}s · ${
+          ocr.engine === 'cloud-vision' ? 'Vision OCR' : 'On-Device APK OCR'
+        }`
+      );
+      if (ocr.orderNote) {
+        detailParts.push(ocr.orderNote);
       }
 
       setScreenshotStatus({
@@ -1350,11 +1327,191 @@ export default function App() {
           {/* 1. Dashboard */}
           {activeSection === 'dashboard' && (
             <div className="space-y-6">
+              {/* 1-Tap Screenshot Upload -> Automatic All-Method Prediction Bar */}
+              <section className="bg-[#121722] border border-white/[0.1] rounded-xl p-4 sm:p-5 space-y-3">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className="w-10 h-10 rounded-lg bg-[#0B0E14] border border-white/[0.08] flex items-center justify-center text-sky-400 shrink-0">
+                      {screenshotStatus?.state === 'extracting' ? (
+                        <Loader2 className="w-5 h-5 animate-spin" />
+                      ) : (
+                        <ImageUp className="w-5 h-5" />
+                      )}
+                    </div>
+                    <div className="min-w-0">
+                      <h2 className="text-sm font-semibold text-slate-100">
+                        Upload Screenshot or Type Odd(s) → Run All Methods
+                      </h2>
+                      <p className="text-xs text-slate-400 mt-0.5">
+                        {screenshotStatus?.state === 'extracting'
+                          ? ocrProgressText
+                          : 'Upload a Round History image or type one/multiple odds below to save to SQLite and compute the prediction & from–to range.'}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-2 shrink-0">
+                    <input
+                      ref={dashboardFileRef}
+                      type="file"
+                      accept="image/*"
+                      className="hidden"
+                      onChange={(e) => {
+                        const file = e.target.files?.[0];
+                        e.target.value = '';
+                        if (file) {
+                          setDashboardQuickNotice(null);
+                          void handleUploadScreenshot(file, 'merge');
+                        }
+                      }}
+                    />
+                    <button
+                      type="button"
+                      disabled={screenshotStatus?.state === 'extracting'}
+                      onClick={() => dashboardFileRef.current?.click()}
+                      className="min-h-[44px] inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-slate-950 bg-slate-100 hover:bg-white disabled:opacity-50 rounded-lg transition-colors cursor-pointer whitespace-nowrap"
+                    >
+                      <Camera className="w-4 h-4" />
+                      {screenshotStatus?.state === 'extracting'
+                        ? 'Analyzing...'
+                        : 'Upload Screenshot'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => selectSection('scanner')}
+                      className="min-h-[44px] px-3 py-2 text-xs font-medium text-slate-300 bg-[#0B0E14] hover:bg-white/[0.08] border border-white/[0.08] rounded-lg transition-colors cursor-pointer whitespace-nowrap"
+                    >
+                      Review / Edit
+                    </button>
+                  </div>
+                </div>
+
+                {/* Inline Type Odd(s) & Predict Form */}
+                {(() => {
+                  const parsed = parseNumberInput(dashboardQuickOdd).values.filter(
+                    (v) => v >= 1.0 && v <= 1000000
+                  );
+                  const singlePreviewColor =
+                    parsed.length === 1 ? classifyAviatorColor(parsed[0]) : null;
+                  return (
+                    <form
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        if (parsed.length === 0) return;
+                        if (parsed.length === 1) {
+                          handleAddSingleOdd(parsed[0], 'manual');
+                          setDashboardQuickNotice(
+                            `Added ${parsed[0].toFixed(2)}x to SQLite · all methods updated below.`
+                          );
+                        } else {
+                          handleConfirmBatchValues(parsed, 'merge', 'manual');
+                          setDashboardQuickNotice(
+                            `Added ${parsed.length} typed odds (duplicates removed) · all methods updated below.`
+                          );
+                        }
+                        setDashboardQuickOdd('');
+                      }}
+                      className="pt-3 border-t border-white/[0.07] flex flex-col sm:flex-row items-stretch sm:items-center gap-2"
+                    >
+                      <div className="relative flex-1">
+                        <input
+                          type="text"
+                          inputMode="decimal"
+                          value={dashboardQuickOdd}
+                          onChange={(e) => {
+                            setDashboardQuickOdd(e.target.value);
+                            if (dashboardQuickNotice) setDashboardQuickNotice(null);
+                          }}
+                          placeholder="Or type odd(s): e.g. 1.74 or 1.54, 1.30, 3.49"
+                          aria-label="Type one or more Aviator odds"
+                          className="w-full h-11 bg-[#0B0E14] border border-white/[0.1] focus:border-slate-400 rounded-lg px-3.5 pr-20 font-mono text-xs sm:text-sm text-slate-100 placeholder:text-slate-600 tabular-nums focus:outline-none"
+                        />
+                        {singlePreviewColor ? (
+                          <span
+                            className={`absolute right-3 top-1/2 -translate-y-1/2 font-mono text-xs font-semibold ${AVIATOR_COLOR_THEMES[singlePreviewColor].textClass}`}
+                          >
+                            {singlePreviewColor}
+                          </span>
+                        ) : parsed.length > 1 ? (
+                          <span className="absolute right-3 top-1/2 -translate-y-1/2 font-mono text-[11px] text-slate-400 tabular-nums">
+                            {parsed.length} odds
+                          </span>
+                        ) : null}
+                      </div>
+                      <button
+                        type="submit"
+                        disabled={parsed.length === 0}
+                        className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-semibold text-slate-100 bg-white/[0.1] hover:bg-white/[0.16] border border-white/[0.1] disabled:opacity-40 rounded-lg transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                      >
+                        <PlusCircle className="w-4 h-4" />
+                        {parsed.length > 1
+                          ? `Add ${parsed.length} Odds & Predict`
+                          : 'Add Odd & Predict'}
+                      </button>
+                    </form>
+                  );
+                })()}
+
+                {dashboardQuickNotice && (
+                  <div className="rounded-lg bg-emerald-500/10 border border-emerald-500/25 px-3.5 py-2 flex items-center justify-between gap-2 text-xs text-emerald-200">
+                    <span>{dashboardQuickNotice}</span>
+                    <button
+                      type="button"
+                      onClick={() => setDashboardQuickNotice(null)}
+                      aria-label="Dismiss message"
+                      className="text-emerald-200/70 hover:text-emerald-100 cursor-pointer"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                )}
+
+                {screenshotStatus?.state === 'success' && (
+                  <div className="rounded-lg bg-emerald-500/10 border border-emerald-500/25 px-3.5 py-2 flex flex-wrap items-center justify-between gap-2 text-xs text-emerald-200">
+                    <span>
+                      Extracted{' '}
+                      <strong className="font-mono">
+                        {screenshotStatus.extractedCount}
+                      </strong>{' '}
+                      odds · {screenshotStatus.orderNote} · All methods updated below.
+                    </span>
+                    <button
+                      type="button"
+                      onClick={handleDismissScreenshot}
+                      aria-label="Dismiss scan summary"
+                      className="text-emerald-200/70 hover:text-emerald-100 cursor-pointer"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                )}
+
+                {screenshotStatus?.state === 'error' && (
+                  <div className="rounded-lg bg-rose-500/10 border border-rose-500/25 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-rose-200">
+                    <div className="flex items-center gap-2">
+                      <AlertCircle className="w-4 h-4 text-rose-400 shrink-0" />
+                      <span>{screenshotStatus.errorMessage}</span>
+                    </div>
+                    {lastUploadRef.current && (
+                      <button
+                        type="button"
+                        onClick={handleRetryScreenshot}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-white/[0.08] hover:bg-white/[0.14] text-slate-100 cursor-pointer"
+                      >
+                        <RotateCcw className="w-3 h-3" />
+                        Retry
+                      </button>
+                    )}
+                  </div>
+                )}
+              </section>
+
               <NextRoundSuggestion
                 prediction={adaptiveResult.prediction}
                 learningEnabled={memoryStore.enabled}
                 onRecordActual={(v) => handleRecordActual(v, 'manual')}
                 latestVerification={latestVerification}
+                verifications={memoryStore.verifications}
               />
 
               <SummaryDashboard analysis={analysis} />
@@ -1429,9 +1586,15 @@ export default function App() {
             <ScreenshotScannerView
               apiBaseUrl={API_BASE}
               orderMode={orderMode}
+              prediction={adaptiveResult.prediction}
+              learningEnabled={memoryStore.enabled}
+              latestVerification={latestVerification}
+              verifications={memoryStore.verifications}
+              onRecordActual={(v) => handleRecordActual(v, 'manual')}
               onConfirmNumbers={(vals, mode) =>
                 handleConfirmBatchValues(vals, mode, 'screenshot')
               }
+              onGoToDashboard={() => selectSection('dashboard')}
             />
           )}
 
