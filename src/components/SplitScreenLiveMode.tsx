@@ -293,6 +293,39 @@ export const SplitScreenLiveMode: React.FC<SplitScreenLiveModeProps> = ({
                 })}
               </div>
 
+              {/* Compact Pareto 97% RTP Survival Targets & Regime */}
+              {prediction.expertInsights && (
+                <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 pt-2 border-t border-white/[0.06] text-[11px] font-mono tabular-nums">
+                  <span
+                    className={
+                      prediction.expertInsights.regime === 'low-cluster'
+                        ? 'text-rose-300'
+                        : prediction.expertInsights.regime === 'high-variance'
+                          ? 'text-amber-300'
+                          : 'text-emerald-300'
+                    }
+                  >
+                    {prediction.expertInsights.regimeLabel}
+                  </span>
+                  <div className="flex items-center gap-3 text-slate-400">
+                    <span>
+                      Safe{' '}
+                      <strong className="text-emerald-300">
+                        {formatNumber(prediction.expertInsights.safeExitTarget)}x
+                      </strong>{' '}
+                      ({formatPercent(prediction.expertInsights.safeExitSurvivalPct, 0)})
+                    </span>
+                    <span>
+                      Med{' '}
+                      <strong className="text-violet-300">
+                        {formatNumber(prediction.expertInsights.balancedExitTarget)}x
+                      </strong>{' '}
+                      ({formatPercent(prediction.expertInsights.balancedExitSurvivalPct, 0)})
+                    </span>
+                  </div>
+                </div>
+              )}
+
               {/* Latest Self-Correction Verification Line */}
               {latestVerification && (
                 <div className="text-[11px] text-slate-400 font-mono tabular-nums pt-1">

@@ -383,6 +383,145 @@ export function matchThreeGram(
   };
 }
 
+export const AVIATOR_RTP = 0.97;
+
+export function paretoSurvivalProb(
+  multiplier: number,
+  rtp: number = AVIATOR_RTP
+): number {
+  if (multiplier <= 1) return rtp;
+  return Math.max(0, Math.min(1, rtp / multiplier));
+}
+
+export function getParetoStateProbs(
+  thresholds: Thresholds,
+  rtp: number = AVIATOR_RTP
+): Record<StateCategory, number> {
+  const pAtLeastLow = paretoSurvivalProb(thresholds.lowMax, rtp);
+  const pAtLeastHigh = paretoSurvivalProb(thresholds.highMin, rtp);
+  const pLow = Math.max(0.01, 1 - pAtLeastLow);
+  const pHigh = Math.max(0.01, pAtLeastHigh);
+  const pMedium = Math.max(0.01, pAtLeastLow - pAtLeastHigh);
+  const sum = pLow + pMedium + pHigh;
+  return {
+    Low: pLow / sum,
+    Medium: pMedium / sum,
+    High: pHigh / sum,
+  };
+}
+
+export interface TargetSurvivalMetric {
+  multiplier: number;
+  label: string;
+  theoreticalPct: number;
+  blendedPct: number;
+  empiricalPct: number;
+}
+
+export interface ExpertInsights {
+  regime: 'low-cluster' | 'balanced' | 'high-variance';
+  regimeLabel: string;
+  regimeSummary: string;
+  safeExitTarget: number;
+  safeExitSurvivalPct: number;
+  balancedExitTarget: number;
+  balancedExitSurvivalPct: number;
+  targets: TargetSurvivalMetric[];
+  recentWindowCount: number;
+  recentLowRatePct: number;
+  recentHighRatePct: number;
+}
+
+export function computeExpertInsights(
+  archiveValues: number[],
+  activeValues: number[],
+  thresholds: Thresholds
+): ExpertInsights {
+  const pool = archiveValues.length > 0 ? archiveValues : activeValues;
+  const total = pool.length;
+  const priorStrength = 20; // Empirical-Bayes pseudo-rounds anchored to 97% RTP Pareto
+
+  const checkpoints: Array<{ multiplier: number; label: string }> = [
+    { multiplier: 1.25, label: 'Conservative' },
+    { multiplier: 1.5, label: 'Low Cutoff' },
+    { multiplier: 2.0, label: 'Median Zone' },
+    { multiplier: 3.0, label: 'High Cutoff' },
+    { multiplier: 10.0, label: 'Tail Spike' },
+  ];
+
+  const targets: TargetSurvivalMetric[] = checkpoints.map(({ multiplier, label }) => {
+    const theory = paretoSurvivalProb(multiplier);
+    const hits = pool.reduce((acc, v) => acc + (v >= multiplier ? 1 : 0), 0);
+    const empirical = total > 0 ? hits / total : theory;
+    const blended = (hits + priorStrength * theory) / (total + priorStrength);
+    return {
+      multiplier,
+      label,
+      theoreticalPct: theory * 100,
+      blendedPct: blended * 100,
+      empiricalPct: empirical * 100,
+    };
+  });
+
+  // Recent 20-round volatility regime diagnostic
+  const recentWindow = activeValues.slice(-20);
+  const recentCount = recentWindow.length;
+  const recentLows = recentWindow.filter((v) => v < thresholds.lowMax).length;
+  const recentHighs = recentWindow.filter((v) => v > thresholds.highMin).length;
+  const hasRecentTailSpike = recentWindow.some((v) => v >= 10);
+
+  const recentLowRate = recentCount > 0 ? recentLows / recentCount : 0.353;
+  const recentHighRate = recentCount > 0 ? recentHighs / recentCount : 0.323;
+
+  let regime: ExpertInsights['regime'] = 'balanced';
+  let regimeLabel = 'Balanced Regime';
+  let regimeSummary =
+    'Recent rounds track near the 97% RTP Pareto baseline (1.94x theoretical median). Rounds remain cryptographically independent.';
+
+  if (recentCount >= 6 && recentLowRate >= 0.5) {
+    regime = 'low-cluster';
+    regimeLabel = 'Low-Cluster Variance';
+    regimeSummary = `Last ${recentCount} rounds show ${(recentLowRate * 100).toFixed(0)}% Low busts (vs 35% baseline). Avoid Martingale doubling — past busts do not force an immediate spike.`;
+  } else if (
+    recentCount >= 6 &&
+    (recentHighRate >= 0.45 || hasRecentTailSpike)
+  ) {
+    regime = 'high-variance';
+    regimeLabel = 'Elevated Tail Variance';
+    regimeSummary = `Last ${recentCount} rounds include ${(recentHighRate * 100).toFixed(0)}% High outcomes${
+      hasRecentTailSpike ? ' with a 10x+ Pareto tail spike' : ''
+    }. Expect heavy-tailed swings rather than smooth streaks.`;
+  }
+
+  // Dual-tier disciplined exit targets grounded in Pareto quantiles + empirical shrinkage
+  // Conservative target aims for ~70-75% blended survival; balanced target centers near 1.94x median
+  const safeExitTarget = regime === 'low-cluster' ? 1.25 : 1.35;
+  const safeHits = pool.reduce((acc, v) => acc + (v >= safeExitTarget ? 1 : 0), 0);
+  const safeTheory = paretoSurvivalProb(safeExitTarget);
+  const safeExitSurvivalPct =
+    ((safeHits + priorStrength * safeTheory) / (total + priorStrength)) * 100;
+
+  const balancedExitTarget = 1.94; // Exact 97% RTP Pareto 50th percentile (0.97 / 0.50)
+  const balHits = pool.reduce((acc, v) => acc + (v >= balancedExitTarget ? 1 : 0), 0);
+  const balTheory = paretoSurvivalProb(balancedExitTarget);
+  const balancedExitSurvivalPct =
+    ((balHits + priorStrength * balTheory) / (total + priorStrength)) * 100;
+
+  return {
+    regime,
+    regimeLabel,
+    regimeSummary,
+    safeExitTarget,
+    safeExitSurvivalPct,
+    balancedExitTarget,
+    balancedExitSurvivalPct,
+    targets,
+    recentWindowCount: recentCount,
+    recentLowRatePct: recentLowRate * 100,
+    recentHighRatePct: recentHighRate * 100,
+  };
+}
+
 export interface StateEstimateScenario {
   state: StateCategory;
   probability: number;
@@ -405,6 +544,7 @@ export interface NextRoundPrediction {
   basisSummary: string;
   threeGramMatches: number;
   markovTransitions: number;
+  expertInsights?: ExpertInsights;
 }
 
 function computeQuantile(sorted: number[], q: number): number {
@@ -579,6 +719,7 @@ export function computeNextRoundPrediction(
     basisSummary,
     threeGramMatches,
     markovTransitions: markovRow.rowTotal,
+    expertInsights: computeExpertInsights(values, values, analysis.thresholds),
   };
 }
 

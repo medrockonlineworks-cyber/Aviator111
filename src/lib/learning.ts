@@ -4,9 +4,11 @@ import {
   StateCategory,
   StateEstimateScenario,
   Thresholds,
-  classifyValue,
-  computeNextRoundPrediction,
   analyzeSequence,
+  classifyValue,
+  computeExpertInsights,
+  computeNextRoundPrediction,
+  getParetoStateProbs,
 } from './analysis';
 
 const STORAGE_KEY = 'sequencelab_adaptive_memory_v1';
@@ -23,6 +25,7 @@ export interface SequenceSegment {
 }
 
 export interface ExpertWeights {
+  paretoRtp: number;
   markov1: number;
   bigram2: number;
   trigram3: number;
@@ -77,10 +80,11 @@ export interface AdaptivePredictionResult {
 }
 
 const DEFAULT_WEIGHTS: ExpertWeights = {
-  markov1: 0.3,
-  bigram2: 0.25,
-  trigram3: 0.25,
-  streakGap: 0.2,
+  paretoRtp: 0.25,
+  markov1: 0.22,
+  bigram2: 0.18,
+  trigram3: 0.2,
+  streakGap: 0.15,
 };
 
 export function createEmptyMemoryStore(): AdaptiveMemoryStore {
@@ -445,53 +449,61 @@ function createOnlineTables(): OnlineTables {
   };
 }
 
-function getPrior(tables: OnlineTables): ProbDist {
+function getPrior(tables: OnlineTables, thresholds: Thresholds): ProbDist {
+  const paretoPrior = getParetoStateProbs(thresholds);
+  const priorStrength = 6.0; // Anchor small samples to 97% RTP Pareto distribution
   if (tables.totalSeen === 0) {
-    return { Low: 1 / 3, Medium: 1 / 3, High: 1 / 3 };
+    return paretoPrior;
   }
+  const denom = tables.totalSeen + priorStrength;
   return {
-    Low: (tables.overallCounts.Low + 0.5) / (tables.totalSeen + 1.5),
-    Medium: (tables.overallCounts.Medium + 0.5) / (tables.totalSeen + 1.5),
-    High: (tables.overallCounts.High + 0.5) / (tables.totalSeen + 1.5),
+    Low: (tables.overallCounts.Low + paretoPrior.Low * priorStrength) / denom,
+    Medium:
+      (tables.overallCounts.Medium + paretoPrior.Medium * priorStrength) / denom,
+    High: (tables.overallCounts.High + paretoPrior.High * priorStrength) / denom,
   };
 }
 
 function getExpertDistributions(
   tables: OnlineTables,
+  thresholds: Thresholds,
   s1: StateCategory,
   s2: StateCategory | null,
   s3: StateCategory | null,
   lowStreak: number,
   roundsSinceHigh: number
 ): {
+  paretoRtp: ProbDist;
   markov1: ProbDist;
   bigram2: ProbDist;
   trigram3: ProbDist;
   streakGap: ProbDist;
 } {
-  const prior = getPrior(tables);
+  const paretoRtp = getParetoStateProbs(thresholds);
+  const prior = getPrior(tables, thresholds);
 
-  const m1 = normalizeProbs(tables.markov1[s1], prior, 2.0);
+  const m1 = normalizeProbs(tables.markov1[s1], prior, 2.5);
 
   const biKey = s2 ? `${s2}>${s1}` : '';
   const biCounts = biKey ? tables.bigram2.get(biKey) : undefined;
-  const b2 = biCounts ? normalizeProbs(biCounts, m1, 2.0) : m1;
+  const b2 = biCounts ? normalizeProbs(biCounts, m1, 2.5) : m1;
 
   const triKey = s3 && s2 ? `${s3}>${s2}>${s1}` : '';
   const triCounts = triKey ? tables.trigram3.get(triKey) : undefined;
-  const t3 = triCounts ? normalizeProbs(triCounts, b2, 2.0) : b2;
+  const t3 = triCounts ? normalizeProbs(triCounts, b2, 2.5) : b2;
 
   const sgKey = streakGapBucket(lowStreak, roundsSinceHigh);
   const sgCounts = tables.streakGap.get(sgKey);
-  const sg = sgCounts ? normalizeProbs(sgCounts, prior, 2.5) : prior;
+  const sg = sgCounts ? normalizeProbs(sgCounts, prior, 3.0) : prior;
 
-  return { markov1: m1, bigram2: b2, trigram3: t3, streakGap: sg };
+  return { paretoRtp, markov1: m1, bigram2: b2, trigram3: t3, streakGap: sg };
 }
 
 function normalizeWeights(w: ExpertWeights): ExpertWeights {
-  const sum = w.markov1 + w.bigram2 + w.trigram3 + w.streakGap;
+  const sum = w.paretoRtp + w.markov1 + w.bigram2 + w.trigram3 + w.streakGap;
   if (sum <= 0) return { ...DEFAULT_WEIGHTS };
   return {
+    paretoRtp: w.paretoRtp / sum,
     markov1: w.markov1 / sum,
     bigram2: w.bigram2 / sum,
     trigram3: w.trigram3 / sum,
@@ -501,6 +513,7 @@ function normalizeWeights(w: ExpertWeights): ExpertWeights {
 
 function combineExperts(
   experts: {
+    paretoRtp: ProbDist;
     markov1: ProbDist;
     bigram2: ProbDist;
     trigram3: ProbDist;
@@ -511,6 +524,7 @@ function combineExperts(
   const out: ProbDist = { Low: 0, Medium: 0, High: 0 };
   for (const s of STATE_ORDER) {
     out[s] =
+      experts.paretoRtp[s] * weights.paretoRtp +
       experts.markov1[s] * weights.markov1 +
       experts.bigram2[s] * weights.bigram2 +
       experts.trigram3[s] * weights.trigram3 +
@@ -634,6 +648,7 @@ export function computeAdaptivePrediction(
         if (tables.totalSeen >= 8) {
           const experts = getExpertDistributions(
             tables,
+            thresholds,
             s1,
             s2,
             s3,
@@ -687,12 +702,14 @@ export function computeAdaptivePrediction(
           }
 
           // Update each expert's weight via Multiplicative Weights (Hedge)
+          const lPareto = brierLoss(experts.paretoRtp, st);
           const lM1 = brierLoss(experts.markov1, st);
           const lB2 = brierLoss(experts.bigram2, st);
           const lT3 = brierLoss(experts.trigram3, st);
           const lSG = brierLoss(experts.streakGap, st);
 
           weights = normalizeWeights({
+            paretoRtp: Math.max(0.05, weights.paretoRtp * Math.exp(-learningRate * lPareto)),
             markov1: Math.max(0.05, weights.markov1 * Math.exp(-learningRate * lM1)),
             bigram2: Math.max(0.05, weights.bigram2 * Math.exp(-learningRate * lB2)),
             trigram3: Math.max(0.05, weights.trigram3 * Math.exp(-learningRate * lT3)),
@@ -799,6 +816,7 @@ export function computeAdaptivePrediction(
 
   const experts = getExpertDistributions(
     tables,
+    thresholds,
     s1,
     s2,
     s3,
@@ -887,9 +905,16 @@ export function computeAdaptivePrediction(
   const rangeLow = top.rangeLow ?? pointEstimate;
   const rangeHigh = top.rangeHigh ?? pointEstimate;
 
-  const basisSummary = `Self-calibrated across ${tables.totalSeen.toLocaleString()} background rounds (${
+  const allArchiveValues = trainingSegments.flat();
+  const expertInsights = computeExpertInsights(
+    allArchiveValues,
+    activeValues,
+    thresholds
+  );
+
+  const basisSummary = `5-expert Pareto 97% RTP + adaptive model across ${tables.totalSeen.toLocaleString()} rounds (${
     store.segments.length
-  } ${store.segments.length === 1 ? 'session' : 'sessions'}) · ${totalTriMatches} 3-gram matches · ${totalMarkovTransitions} transitions after ${s1}`;
+  } ${store.segments.length === 1 ? 'session' : 'sessions'}) · ${totalTriMatches} 3-gram matches`;
 
   return {
     prediction: {
@@ -905,6 +930,7 @@ export function computeAdaptivePrediction(
       basisSummary,
       threeGramMatches: totalTriMatches,
       markovTransitions: totalMarkovTransitions,
+      expertInsights,
     },
     calibration,
     backgroundRoundCount: tables.totalSeen,

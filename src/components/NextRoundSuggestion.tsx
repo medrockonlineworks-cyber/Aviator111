@@ -273,6 +273,77 @@ export const NextRoundSuggestion: React.FC<NextRoundSuggestionProps> = ({
           </div>
         </div>
       </div>
+
+      {/* Bottom Band: Aviator 97% RTP Pareto Survival Odds & Expert Risk Framework */}
+      {prediction.expertInsights && (
+        <div className="border-t border-white/[0.08] bg-[#0E131D] px-6 py-5 space-y-4">
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <div>
+              <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-300">
+                Aviator Pareto (97% RTP) Survival Odds &amp; Risk Discipline
+              </h3>
+              <p className="text-xs text-slate-400 mt-1 leading-relaxed max-w-3xl">
+                <span
+                  className={
+                    prediction.expertInsights.regime === 'low-cluster'
+                      ? 'font-medium text-rose-300'
+                      : prediction.expertInsights.regime === 'high-variance'
+                        ? 'font-medium text-amber-300'
+                        : 'font-medium text-emerald-300'
+                  }
+                >
+                  {prediction.expertInsights.regimeLabel}:
+                </span>{' '}
+                {prediction.expertInsights.regimeSummary}
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-4 font-mono text-xs tabular-nums shrink-0">
+              <div>
+                <span className="text-slate-500">Conservative target </span>
+                <span className="font-semibold text-emerald-300">
+                  {formatNumber(prediction.expertInsights.safeExitTarget)}x
+                </span>
+                <span className="text-slate-400 ml-1">
+                  ({formatPercent(prediction.expertInsights.safeExitSurvivalPct)})
+                </span>
+              </div>
+              <div className="sm:pl-4 sm:border-l sm:border-white/[0.08]">
+                <span className="text-slate-500">Pareto median </span>
+                <span className="font-semibold text-violet-300">
+                  {formatNumber(prediction.expertInsights.balancedExitTarget)}x
+                </span>
+                <span className="text-slate-400 ml-1">
+                  ({formatPercent(prediction.expertInsights.balancedExitSurvivalPct)})
+                </span>
+              </div>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
+            {prediction.expertInsights.targets.map((target) => (
+              <div
+                key={target.multiplier}
+                className="rounded-lg bg-[#121722] border border-white/[0.07] px-3 py-2.5 space-y-1"
+              >
+                <div className="flex items-baseline justify-between gap-1">
+                  <span className="font-mono text-xs font-semibold text-slate-100 tabular-nums">
+                    ≥ {formatNumber(target.multiplier)}x
+                  </span>
+                  <span className="text-[11px] text-slate-500 truncate">
+                    {target.label}
+                  </span>
+                </div>
+                <div className="font-mono text-base font-semibold text-slate-50 tabular-nums">
+                  {formatPercent(target.blendedPct)}
+                </div>
+                <div className="font-mono text-[11px] text-slate-500 tabular-nums">
+                  Theory {formatPercent(target.theoreticalPct)}
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
     </section>
   );
 };

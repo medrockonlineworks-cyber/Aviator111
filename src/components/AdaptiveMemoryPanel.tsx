@@ -20,6 +20,11 @@ const EXPERT_LABELS: Array<{
   description: string;
 }> = [
   {
+    key: 'paretoRtp',
+    label: 'Pareto 97% RTP Baseline',
+    description: 'Heavy-tailed P(X ≥ m) = 0.97 / m anchor',
+  },
+  {
     key: 'markov1',
     label: '1st-Order Markov',
     description: 'Single-step transition odds',
