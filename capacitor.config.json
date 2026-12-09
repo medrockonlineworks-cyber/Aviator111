@@ -2,7 +2,6 @@
   "appId": "com.aviatorpredict.app",
   "appName": "Aviator Predict",
   "webDir": "dist",
-  "bundledWebRuntime": false,
   "server": {
     "androidScheme": "https"
   }
