@@ -1,0 +1,387 @@
+import React, { useRef, useState } from 'react';
+import {
+  AlertCircle,
+  ImageUp,
+  Loader2,
+  Plus,
+  Undo2,
+  X,
+} from 'lucide-react';
+import {
+  NextRoundPrediction,
+  STATE_ORDER,
+  STATE_THEMES,
+  SequenceAnalysis,
+  formatNumber,
+  formatPercent,
+} from '../lib/analysis';
+import { VerificationEntry } from '../lib/learning';
+import { ImportMode, ScreenshotStatus } from './DataInputPanel';
+
+interface SplitScreenLiveModeProps {
+  analysis: SequenceAnalysis;
+  prediction: NextRoundPrediction | null;
+  latestVerification: VerificationEntry | null;
+  backgroundRoundCount: number;
+  learningEnabled: boolean;
+  onAddOdd: (value: number) => void;
+  onUndoLast: () => void;
+  canUndo: boolean;
+  onUploadScreenshot: (file: File, mode: ImportMode) => void;
+  screenshotStatus: ScreenshotStatus | null;
+  onDismissScreenshot: () => void;
+  onSwitchToFull: () => void;
+}
+
+export const SplitScreenLiveMode: React.FC<SplitScreenLiveModeProps> = ({
+  analysis,
+  prediction,
+  latestVerification,
+  backgroundRoundCount,
+  learningEnabled,
+  onAddOdd,
+  onUndoLast,
+  canUndo,
+  onUploadScreenshot,
+  screenshotStatus,
+  onDismissScreenshot,
+  onSwitchToFull,
+}) => {
+  const [oddInput, setOddInput] = useState('');
+  const inputRef = useRef<HTMLInputElement | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  const cleaned = oddInput.trim().replace(/[xX]$/, '');
+  const parsed = Number(cleaned);
+  const isValidOdd = cleaned.length > 0 && Number.isFinite(parsed);
+  const isExtracting = screenshotStatus?.state === 'extracting';
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!isValidOdd || isExtracting) return;
+    onAddOdd(parsed);
+    setOddInput('');
+    inputRef.current?.focus();
+  };
+
+  const handlePaste = (e: React.ClipboardEvent) => {
+    const items = Array.from(e.clipboardData.items);
+    const imageItem = items.find((item) => item.type.startsWith('image/'));
+    if (imageItem) {
+      const file = imageItem.getAsFile();
+      if (file) {
+        e.preventDefault();
+        onUploadScreenshot(file, 'merge');
+      }
+    }
+  };
+
+  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (file) {
+      onUploadScreenshot(file, 'merge');
+    }
+    e.target.value = '';
+  };
+
+  // Recent rounds displayed newest-first (left-to-right) for rapid glance
+  const recentItems = analysis.values
+    .slice(-12)
+    .map((val, idx) => {
+      const realIdx = analysis.values.length - Math.min(12, analysis.values.length) + idx;
+      return {
+        round: realIdx + 1,
+        value: val,
+        state: analysis.states[realIdx],
+      };
+    })
+    .reverse();
+
+  const primaryTheme = prediction ? STATE_THEMES[prediction.predictedState] : null;
+  const lastTheme = prediction ? STATE_THEMES[prediction.lastState] : null;
+  const hasRangeSpread =
+    prediction !== null &&
+    Math.abs(prediction.rangeHigh - prediction.rangeLow) >= 0.005;
+
+  return (
+    <section
+      aria-label="Split-Screen Live Tracker"
+      onPaste={handlePaste}
+      className="max-w-2xl mx-auto space-y-3"
+    >
+      {/* Main Compact Live Card */}
+      <div className="bg-[#121722] border border-white/[0.08] rounded-xl overflow-hidden divide-y divide-white/[0.08]">
+        {/* Zone 1: Rapid 1-Tap Entry Bar */}
+        <div className="p-4 space-y-3">
+          <form onSubmit={handleSubmit} className="flex items-center gap-2">
+            <label htmlFor="live-odd-input" className="sr-only">
+              Enter latest odd
+            </label>
+            <input
+              ref={inputRef}
+              id="live-odd-input"
+              type="text"
+              inputMode="decimal"
+              autoComplete="off"
+              value={oddInput}
+              onChange={(e) => setOddInput(e.target.value)}
+              placeholder="Type new odd (e.g. 1.42)"
+              className="flex-1 min-w-0 h-11 bg-[#0B0E14] border border-white/[0.12] focus:border-slate-400 rounded-lg px-3.5 font-mono text-base text-slate-50 placeholder:text-slate-600 tabular-nums focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-400/40"
+            />
+            <button
+              type="submit"
+              disabled={!isValidOdd || isExtracting}
+              className="h-11 px-4 inline-flex items-center justify-center gap-1.5 text-sm font-semibold text-slate-950 bg-slate-100 hover:bg-white active:scale-[0.98] disabled:opacity-40 disabled:pointer-events-none rounded-lg transition-all whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-300"
+            >
+              <Plus className="w-4 h-4" aria-hidden="true" />
+              Add
+            </button>
+
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept="image/png,image/jpeg,image/webp,image/gif"
+              onChange={handleFileChange}
+              className="hidden"
+              aria-label="Upload screenshot in live mode"
+            />
+            <button
+              type="button"
+              onClick={() => fileInputRef.current?.click()}
+              disabled={isExtracting}
+              title="Upload screenshot (or Ctrl+V to paste)"
+              aria-label="Upload screenshot"
+              className="h-11 w-11 inline-flex items-center justify-center text-slate-200 bg-white/[0.06] hover:bg-white/[0.12] disabled:opacity-40 border border-white/[0.09] rounded-lg transition-colors shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400"
+            >
+              {isExtracting ? (
+                <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
+              ) : (
+                <ImageUp className="w-4 h-4" aria-hidden="true" />
+              )}
+            </button>
+
+            <button
+              type="button"
+              onClick={onUndoLast}
+              disabled={!canUndo || isExtracting}
+              title="Undo latest added odd"
+              aria-label="Undo latest added odd"
+              className="h-11 w-11 inline-flex items-center justify-center text-slate-400 hover:text-slate-100 hover:bg-white/[0.06] disabled:opacity-35 disabled:pointer-events-none border border-white/[0.08] rounded-lg transition-colors shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400"
+            >
+              <Undo2 className="w-4 h-4" aria-hidden="true" />
+            </button>
+          </form>
+
+          {/* Compact Screenshot Feedback */}
+          {screenshotStatus && (
+            <div
+              className={`flex items-center justify-between gap-2 px-3 py-2 rounded-lg text-xs border ${
+                screenshotStatus.state === 'error'
+                  ? 'bg-rose-500/10 border-rose-500/25 text-rose-200'
+                  : 'bg-[#0B0E14] border-white/[0.08] text-slate-300'
+              }`}
+            >
+              <div className="flex items-center gap-2 min-w-0">
+                {screenshotStatus.state === 'extracting' && (
+                  <>
+                    <Loader2 className="w-3.5 h-3.5 animate-spin text-slate-400 shrink-0" aria-hidden="true" />
+                    <span className="truncate">Reading screenshot…</span>
+                  </>
+                )}
+                {screenshotStatus.state === 'success' && (
+                  <span className="font-mono tabular-nums truncate">
+                    Synced {screenshotStatus.extractedCount ?? 0} odds from screenshot
+                  </span>
+                )}
+                {screenshotStatus.state === 'error' && (
+                  <>
+                    <AlertCircle className="w-3.5 h-3.5 text-rose-400 shrink-0" aria-hidden="true" />
+                    <span>{screenshotStatus.errorMessage}</span>
+                  </>
+                )}
+              </div>
+              {screenshotStatus.state !== 'extracting' && (
+                <button
+                  type="button"
+                  onClick={onDismissScreenshot}
+                  aria-label="Dismiss status"
+                  className="p-0.5 text-slate-400 hover:text-slate-100 cursor-pointer shrink-0"
+                >
+                  <X className="w-3.5 h-3.5" aria-hidden="true" />
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+
+        {/* Zone 2: Live Next-Odd Projection */}
+        <div className="p-4 space-y-3">
+          {prediction && primaryTheme && lastTheme ? (
+            <>
+              <p className="text-sm text-slate-200 leading-snug">
+                After{' '}
+                <span className={`font-mono font-semibold tabular-nums ${lastTheme.textClass}`}>
+                  {formatNumber(prediction.lastValue)}
+                </span>{' '}
+                <span className="text-xs text-slate-400">({prediction.lastState})</span>, next odd:
+              </p>
+
+              <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-2">
+                <div className="flex items-baseline gap-2.5">
+                  <span className="font-mono text-3xl font-semibold text-slate-50 tabular-nums tracking-tight">
+                    ~{formatNumber(prediction.pointEstimate)}
+                  </span>
+                  <span className={`text-sm font-semibold ${primaryTheme.textClass}`}>
+                    {prediction.predictedState}
+                  </span>
+                  <span className="font-mono text-xs text-slate-400 tabular-nums">
+                    {formatPercent(prediction.confidence)}
+                  </span>
+                </div>
+
+                <div className="font-mono text-lg font-semibold text-slate-200 tabular-nums">
+                  {hasRangeSpread ? (
+                    <>
+                      <span className="text-xs font-sans font-normal text-slate-400 mr-1.5">
+                        from
+                      </span>
+                      {formatNumber(prediction.rangeLow)}
+                      <span className="text-xs font-sans font-normal text-slate-400 mx-1.5">
+                        to
+                      </span>
+                      {formatNumber(prediction.rangeHigh)}
+                    </>
+                  ) : (
+                    formatNumber(prediction.pointEstimate)
+                  )}
+                </div>
+              </div>
+
+              {/* Tight 3-Column Category Bands */}
+              <div className="grid grid-cols-3 gap-2 pt-2 border-t border-white/[0.06]">
+                {STATE_ORDER.map((state) => {
+                  const sc = prediction.scenarios[state];
+                  const theme = STATE_THEMES[state];
+                  const isTop = state === prediction.predictedState;
+                  const band =
+                    sc.rangeLow !== null && sc.rangeHigh !== null
+                      ? Math.abs(sc.rangeHigh - sc.rangeLow) >= 0.005
+                        ? `${formatNumber(sc.rangeLow)}–${formatNumber(sc.rangeHigh)}`
+                        : formatNumber(sc.rangeLow)
+                      : '—';
+
+                  return (
+                    <div
+                      key={state}
+                      className={`rounded-lg px-2.5 py-2 bg-[#0B0E14] ${
+                        isTop ? 'ring-1 ring-white/20' : 'opacity-80'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-1 text-[11px]">
+                        <span className={`font-semibold ${theme.textClass}`}>
+                          {state === 'Medium' ? 'Med' : state}
+                        </span>
+                        <span className="font-mono text-slate-200 tabular-nums">
+                          {formatPercent(sc.probability, 0)}
+                        </span>
+                      </div>
+                      <div className="mt-0.5 font-mono text-xs text-slate-300 tabular-nums truncate">
+                        {band}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+
+              {/* Latest Self-Correction Verification Line */}
+              {latestVerification && (
+                <div className="text-[11px] text-slate-400 font-mono tabular-nums pt-1">
+                  Last check: Est ~{formatNumber(latestVerification.predictedValue)} → Actual{' '}
+                  <span className={STATE_THEMES[latestVerification.actualState].textClass}>
+                    {formatNumber(latestVerification.actualValue)}
+                  </span>{' '}
+                  ·{' '}
+                  <span
+                    className={
+                      latestVerification.stateHit ? 'text-emerald-400' : 'text-amber-300'
+                    }
+                  >
+                    {latestVerification.stateHit ? 'Hit' : 'Self-corrected'}
+                  </span>
+                </div>
+              )}
+            </>
+          ) : (
+            <p className="text-xs text-slate-400 py-2">
+              Enter at least 2 odds above (or upload a screenshot) to start live next-odd suggestions.
+            </p>
+          )}
+        </div>
+
+        {/* Zone 3: Recent Odds Tape (Newest Left) + Streak/Gap Metadata */}
+        <div className="p-4 space-y-2.5 bg-[#0E131D]">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-400 font-mono tabular-nums">
+            <span>Recent odds (newest left)</span>
+            <div className="flex items-center gap-2">
+              {analysis.currentStreak.state && (
+                <span>
+                  Streak:{' '}
+                  <span className={STATE_THEMES[analysis.currentStreak.state].textClass}>
+                    {analysis.currentStreak.state} ×{analysis.currentStreak.length}
+                  </span>
+                </span>
+              )}
+              {analysis.highGapStats.roundsSinceLastHigh !== null && (
+                <>
+                  <span aria-hidden="true" className="text-slate-600">·</span>
+                  <span>{analysis.highGapStats.roundsSinceLastHigh} since High</span>
+                </>
+              )}
+            </div>
+          </div>
+
+          {recentItems.length > 0 ? (
+            <div className="flex items-center gap-2 overflow-x-auto pb-1 font-mono tabular-nums">
+              {recentItems.map((item, idx) => {
+                const theme = STATE_THEMES[item.state];
+                return (
+                  <div
+                    key={item.round}
+                    className={`shrink-0 px-2.5 py-1.5 rounded-md bg-[#121722] border text-xs ${
+                      idx === 0
+                        ? 'border-white/25 text-slate-50'
+                        : 'border-white/[0.06] text-slate-300'
+                    }`}
+                  >
+                    <span className={`font-semibold ${theme.textClass}`}>
+                      {formatNumber(item.value)}
+                    </span>
+                    <span className="ml-1 text-[10px] text-slate-500">
+                      {theme.shortLabel}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+          ) : (
+            <p className="text-xs text-slate-500">No odds logged yet.</p>
+          )}
+
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-[11px] text-slate-500">
+            <span className="font-mono tabular-nums">
+              {analysis.total} active · {backgroundRoundCount.toLocaleString()} background ·{' '}
+              {learningEnabled ? 'Learning On' : 'Paused'}
+            </span>
+            <button
+              type="button"
+              onClick={onSwitchToFull}
+              className="text-slate-300 hover:text-white underline underline-offset-2 transition-colors cursor-pointer"
+            >
+              Open Full Analysis
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+};

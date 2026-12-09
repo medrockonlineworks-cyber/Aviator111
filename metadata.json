@@ -1,0 +1,6 @@
+{
+  "name": "SequenceLab",
+  "description": "Historical sequence and pattern analysis tool with Markov chain transition matrices, 3-gram next-step matching, streak metrics, and interactive sequence visualization.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
