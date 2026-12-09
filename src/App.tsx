@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { Download } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ArrowUpCircle, Download, X } from 'lucide-react';
 import { AdaptiveMemoryPanel } from './components/AdaptiveMemoryPanel';
 import { ApkDownloadModal } from './components/ApkDownloadModal';
 import {
@@ -35,6 +35,14 @@ import {
   recordManualVerification,
   saveMemoryStore,
 } from './lib/learning';
+import {
+  AppUpdateInfo,
+  CURRENT_APP_VERSION,
+  checkForGithubUpdate,
+  loadSavedGithubRepo,
+  parseGithubRepoSlug,
+  saveGithubRepo,
+} from './lib/updates';
 
 function formatSequenceRows(values: number[], perRow = 10): string {
   const rows: string[] = [];
@@ -166,6 +174,16 @@ export default function App() {
   const [viewMode, setViewMode] = useState<'full' | 'live'>('full');
   const [showApkModal, setShowApkModal] = useState<boolean>(false);
 
+  // GitHub APK update state (auto-detects updates without wiping memory)
+  const [githubRepoInput, setGithubRepoInput] = useState<string>(() =>
+    loadSavedGithubRepo()
+  );
+  const [updateInfo, setUpdateInfo] = useState<AppUpdateInfo | null>(null);
+  const [checkingUpdate, setCheckingUpdate] = useState<boolean>(false);
+  const [updateError, setUpdateError] = useState<string | null>(null);
+  const [dismissedUpdateBanner, setDismissedUpdateBanner] =
+    useState<boolean>(false);
+
   // Draft form inputs (persisted to localStorage once user pastes/uploads/edits)
   const [rawInput, setRawInput] = useState<string>(initial.initialText);
   const [orderMode, setOrderMode] = useState<SequenceOrderMode>(
@@ -205,6 +223,59 @@ export default function App() {
     return () => {
       revokePreviewUrl();
     };
+  }, []);
+
+  const handleGithubRepoChange = (value: string) => {
+    setGithubRepoInput(value);
+    saveGithubRepo(value);
+    setUpdateError(null);
+  };
+
+  const runUpdateCheck = useCallback(
+    async (silent: boolean) => {
+      const slug = parseGithubRepoSlug(githubRepoInput);
+      if (!slug) {
+        if (!silent) {
+          setUpdateError(
+            'Enter a valid GitHub repository (e.g. username/aviator-predict) first.'
+          );
+        }
+        return;
+      }
+
+      setCheckingUpdate(true);
+      if (!silent) {
+        setUpdateError(null);
+      }
+      try {
+        const info = await checkForGithubUpdate(slug);
+        setUpdateInfo(info);
+        setUpdateError(null);
+        if (info.hasUpdate) {
+          setDismissedUpdateBanner(false);
+        }
+      } catch (err: unknown) {
+        if (!silent) {
+          setUpdateError(
+            err instanceof Error
+              ? err.message
+              : 'Could not check GitHub releases.'
+          );
+        }
+      } finally {
+        setCheckingUpdate(false);
+      }
+    },
+    [githubRepoInput]
+  );
+
+  // Silently check for newer GitHub APK releases once on startup if a repo is configured
+  useEffect(() => {
+    if (parseGithubRepoSlug(githubRepoInput)) {
+      void runUpdateCheck(true);
+    }
+    // Only run automatic check once on initial mount
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const draftPreview = useMemo(() => parseNumberInput(rawInput), [rawInput]);
@@ -503,6 +574,38 @@ export default function App() {
     setLatestVerification(null);
   };
 
+  const handleRestoreBackup = (payload: {
+    memoryStore: AdaptiveMemoryStore;
+    savedInput: { text: string; orderMode: SequenceOrderMode } | null;
+  }) => {
+    persistStore(payload.memoryStore);
+    setLatestVerification(payload.memoryStore.verifications[0] ?? null);
+
+    if (payload.savedInput && payload.savedInput.text.trim().length > 0) {
+      setOrderMode(payload.savedInput.orderMode);
+      updateUserInput(payload.savedInput.text, payload.savedInput.orderMode);
+      runAnalysis(payload.savedInput.text, DEFAULT_THRESHOLDS, {
+        source: 'manual',
+        recordInBackground: false,
+        baseStore: payload.memoryStore,
+        overrideOrderMode: payload.savedInput.orderMode,
+      });
+    } else {
+      const latestSeg =
+        payload.memoryStore.segments[payload.memoryStore.segments.length - 1];
+      if (latestSeg && latestSeg.values.length > 0) {
+        const displayVals = fromChronological(latestSeg.values, orderMode);
+        const restoredText = formatSequenceRows(displayVals);
+        updateUserInput(restoredText, orderMode);
+        runAnalysis(restoredText, DEFAULT_THRESHOLDS, {
+          source: 'manual',
+          recordInBackground: false,
+          baseStore: payload.memoryStore,
+        });
+      }
+    }
+  };
+
   const handleDismissScreenshot = () => {
     revokePreviewUrl();
     lastUploadRef.current = null;
@@ -716,6 +819,47 @@ export default function App() {
           viewMode === 'live' ? 'py-4 space-y-4' : 'py-8 space-y-6'
         }`}
       >
+        {/* In-App APK Update Banner (only shown when a newer GitHub release exists) */}
+        {updateInfo?.hasUpdate && !dismissedUpdateBanner && (
+          <div className="rounded-xl bg-emerald-500/10 border border-emerald-500/30 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5 text-xs sm:text-sm text-emerald-100">
+              <ArrowUpCircle className="h-4 w-4 text-emerald-400 shrink-0" />
+              <span>
+                <span className="font-semibold">
+                  Aviator Predict v{updateInfo.latestVersion}
+                </span>{' '}
+                is available — install directly over your app to keep all saved memory.
+              </span>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              <a
+                href={updateInfo.downloadUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-400 hover:bg-emerald-300 text-slate-950 font-semibold text-xs px-3 py-1.5 transition-colors"
+              >
+                <Download className="h-3.5 w-3.5" />
+                <span>Install Update</span>
+              </a>
+              <button
+                type="button"
+                onClick={() => setShowApkModal(true)}
+                className="rounded-lg bg-white/[0.06] hover:bg-white/[0.12] text-emerald-100 text-xs font-medium px-2.5 py-1.5 transition-colors cursor-pointer"
+              >
+                Details
+              </button>
+              <button
+                type="button"
+                onClick={() => setDismissedUpdateBanner(true)}
+                aria-label="Dismiss update notification"
+                className="rounded-lg p-1 text-emerald-200/70 hover:text-emerald-100 hover:bg-white/[0.06] transition-colors cursor-pointer"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+          </div>
+        )}
+
         {/* Page Heading + Workspace Mode Switch */}
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div className="space-y-1">
@@ -849,15 +993,28 @@ export default function App() {
       <footer className="border-t border-white/[0.06] mt-8">
         <div className="max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-8 py-5 flex flex-wrap items-center justify-between gap-3 text-xs text-slate-500">
           <span>
-            SequenceLab · Background memory &amp; self-correction weights are stored locally
+            Aviator Predict · v{CURRENT_APP_VERSION} · Background memory &amp; self-correction weights are stored locally
           </span>
           <button
             type="button"
             onClick={() => setShowApkModal(true)}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-[#121722] hover:bg-[#1A202E] border border-white/[0.08] px-3 py-1.5 text-xs font-medium text-slate-200 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400"
+            className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400 ${
+              updateInfo?.hasUpdate
+                ? 'bg-emerald-500/15 hover:bg-emerald-500/25 border-emerald-500/40 text-emerald-200'
+                : 'bg-[#121722] hover:bg-[#1A202E] border-white/[0.08] text-slate-200'
+            }`}
           >
-            <Download className="h-3.5 w-3.5 text-slate-400" />
-            <span>Download Aviator Predict APK</span>
+            {updateInfo?.hasUpdate ? (
+              <>
+                <ArrowUpCircle className="h-3.5 w-3.5 text-emerald-400" />
+                <span>Update Available (v{updateInfo.latestVersion})</span>
+              </>
+            ) : (
+              <>
+                <Download className="h-3.5 w-3.5 text-slate-400" />
+                <span>Aviator Predict APK &amp; Updates</span>
+              </>
+            )}
           </button>
         </div>
       </footer>
@@ -865,6 +1022,19 @@ export default function App() {
       <ApkDownloadModal
         isOpen={showApkModal}
         onClose={() => setShowApkModal(false)}
+        repoInput={githubRepoInput}
+        onRepoInputChange={handleGithubRepoChange}
+        updateInfo={updateInfo}
+        checkingUpdate={checkingUpdate}
+        updateError={updateError}
+        onCheckForUpdate={() => {
+          void runUpdateCheck(false);
+        }}
+        memoryStore={memoryStore}
+        rawInput={rawInput}
+        orderMode={orderMode}
+        savedRoundCount={savedBackgroundRounds}
+        onRestoreBackup={handleRestoreBackup}
       />
     </div>
   );

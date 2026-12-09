@@ -1,56 +1,64 @@
-import React, { useEffect, useState } from 'react';
-import { Download, ExternalLink, Smartphone, X } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import {
+  CheckCircle2,
+  Download,
+  ExternalLink,
+  HardDriveDownload,
+  RefreshCw,
+  ShieldCheck,
+  Smartphone,
+  Upload,
+  X,
+} from 'lucide-react';
+import { AdaptiveMemoryStore } from '../lib/learning';
+import {
+  AppUpdateInfo,
+  CURRENT_APP_VERSION,
+  buildMemoryBackupJson,
+  parseGithubRepoSlug,
+  parseMemoryBackupJson,
+} from '../lib/updates';
+import { SequenceOrderMode } from './DataInputPanel';
 
 interface ApkDownloadModalProps {
   isOpen: boolean;
   onClose: () => void;
-}
-
-const GITHUB_REPO_STORAGE_KEY = 'sequencelab_github_repo_v1';
-
-/**
- * Extracts and validates an `owner/repo` slug from either a GitHub URL
- * or a direct `owner/repo` string. Returns null if invalid.
- */
-function parseGithubRepoSlug(raw: string): string | null {
-  const trimmed = raw.trim();
-  if (!trimmed) return null;
-
-  let candidate = trimmed
-    .replace(/^https?:\/\/(www\.)?github\.com\//i, '')
-    .replace(/^github\.com\//i, '')
-    .replace(/\.git$/i, '')
-    .replace(/^\/+|\/+$/g, '');
-
-  const parts = candidate.split('/').filter(Boolean);
-  if (parts.length < 2) return null;
-  candidate = `${parts[0]}/${parts[1]}`;
-
-  if (!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(candidate)) {
-    return null;
-  }
-  return candidate;
+  repoInput: string;
+  onRepoInputChange: (value: string) => void;
+  updateInfo: AppUpdateInfo | null;
+  checkingUpdate: boolean;
+  updateError: string | null;
+  onCheckForUpdate: () => void;
+  memoryStore: AdaptiveMemoryStore;
+  rawInput: string;
+  orderMode: SequenceOrderMode;
+  savedRoundCount: number;
+  onRestoreBackup: (payload: {
+    memoryStore: AdaptiveMemoryStore;
+    savedInput: { text: string; orderMode: SequenceOrderMode } | null;
+  }) => void;
 }
 
 export const ApkDownloadModal: React.FC<ApkDownloadModalProps> = ({
   isOpen,
   onClose,
+  repoInput,
+  onRepoInputChange,
+  updateInfo,
+  checkingUpdate,
+  updateError,
+  onCheckForUpdate,
+  memoryStore,
+  rawInput,
+  orderMode,
+  savedRoundCount,
+  onRestoreBackup,
 }) => {
-  const [repoInput, setRepoInput] = useState<string>(() => {
-    try {
-      return window.localStorage.getItem(GITHUB_REPO_STORAGE_KEY) ?? '';
-    } catch {
-      return '';
-    }
-  });
-
-  useEffect(() => {
-    try {
-      window.localStorage.setItem(GITHUB_REPO_STORAGE_KEY, repoInput);
-    } catch {
-      // Ignore storage quota / private mode errors
-    }
-  }, [repoInput]);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const [backupFeedback, setBackupFeedback] = useState<{
+    type: 'success' | 'error';
+    message: string;
+  } | null>(null);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -67,15 +75,72 @@ export const ApkDownloadModal: React.FC<ApkDownloadModalProps> = ({
 
   const repoSlug = parseGithubRepoSlug(repoInput);
   const hasInput = repoInput.trim().length > 0;
-  const latestApkUrl = repoSlug
-    ? `https://github.com/${repoSlug}/releases/latest/download/Aviator-Predict.apk`
-    : null;
+  const latestApkUrl =
+    updateInfo?.downloadUrl ??
+    (repoSlug
+      ? `https://github.com/${repoSlug}/releases/latest/download/Aviator-Predict.apk`
+      : null);
   const actionsUrl = repoSlug
     ? `https://github.com/${repoSlug}/actions/workflows/build-android-apk.yml`
     : null;
   const releasesUrl = repoSlug
     ? `https://github.com/${repoSlug}/releases`
     : null;
+
+  const handleExportBackup = () => {
+    try {
+      const json = buildMemoryBackupJson(memoryStore, rawInput, orderMode);
+      const blob = new Blob([json], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const dateStr = new Date().toISOString().slice(0, 10);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `aviator-predict-memory-${dateStr}.json`;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      URL.revokeObjectURL(url);
+      setBackupFeedback({
+        type: 'success',
+        message: `Exported memory backup (${savedRoundCount} stored rounds & saved sequence).`,
+      });
+    } catch {
+      setBackupFeedback({
+        type: 'error',
+        message: 'Could not export memory backup.',
+      });
+    }
+  };
+
+  const handleImportBackupFile = async (
+    event: React.ChangeEvent<HTMLInputElement>
+  ) => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+
+    try {
+      const text = await file.text();
+      const restored = parseMemoryBackupJson(text);
+      onRestoreBackup(restored);
+      const totalRounds = restored.memoryStore.segments.reduce(
+        (sum, seg) => sum + seg.values.length,
+        0
+      );
+      setBackupFeedback({
+        type: 'success',
+        message: `Restored ${totalRounds} stored rounds and saved sequence without losing history.`,
+      });
+    } catch (err: unknown) {
+      setBackupFeedback({
+        type: 'error',
+        message:
+          err instanceof Error
+            ? err.message
+            : 'Could not read backup file.',
+      });
+    }
+  };
 
   return (
     <div
@@ -86,7 +151,7 @@ export const ApkDownloadModal: React.FC<ApkDownloadModalProps> = ({
       onClick={onClose}
     >
       <div
-        className="w-full max-w-lg rounded-xl bg-[#121722] border border-white/[0.1] shadow-2xl overflow-hidden"
+        className="w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-xl bg-[#121722] border border-white/[0.1] shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
@@ -100,10 +165,10 @@ export const ApkDownloadModal: React.FC<ApkDownloadModalProps> = ({
                 id="apk-modal-title"
                 className="text-base font-semibold text-white tracking-tight"
               >
-                Download Aviator Predict APK (GitHub)
+                Aviator Predict APK &amp; Updates
               </h2>
-              <p className="text-xs text-slate-400 mt-0.5">
-                Automated GitHub Actions build publishes Aviator-Predict.apk to Releases
+              <p className="text-xs text-slate-400 mt-0.5 font-mono tabular-nums">
+                Installed version v{CURRENT_APP_VERSION} · In-place updates keep your memory
               </p>
             </div>
           </div>
@@ -111,7 +176,7 @@ export const ApkDownloadModal: React.FC<ApkDownloadModalProps> = ({
             type="button"
             onClick={onClose}
             aria-label="Close dialog"
-            className="rounded-lg p-1.5 text-slate-400 hover:text-white hover:bg-white/[0.06] transition-colors"
+            className="rounded-lg p-1.5 text-slate-400 hover:text-white hover:bg-white/[0.06] transition-colors cursor-pointer"
           >
             <X className="h-4 w-4" />
           </button>
@@ -119,30 +184,96 @@ export const ApkDownloadModal: React.FC<ApkDownloadModalProps> = ({
 
         {/* Body */}
         <div className="px-5 py-5 space-y-5">
-          {/* Repo input */}
+          {/* Repo input + Check for Updates */}
           <div className="space-y-2">
-            <label
-              htmlFor="github-repo-input"
-              className="block text-xs font-medium text-slate-300"
-            >
-              Your GitHub Repository URL or owner/repo
-            </label>
+            <div className="flex items-center justify-between gap-2">
+              <label
+                htmlFor="github-repo-input"
+                className="block text-xs font-medium text-slate-300"
+              >
+                GitHub Repository (owner/repo or URL)
+              </label>
+              {repoSlug && (
+                <button
+                  type="button"
+                  onClick={onCheckForUpdate}
+                  disabled={checkingUpdate}
+                  className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-300 hover:text-white disabled:opacity-50 transition-colors cursor-pointer"
+                >
+                  <RefreshCw
+                    className={`h-3.5 w-3.5 ${
+                      checkingUpdate ? 'animate-spin' : ''
+                    }`}
+                  />
+                  <span>
+                    {checkingUpdate ? 'Checking...' : 'Check for Updates'}
+                  </span>
+                </button>
+              )}
+            </div>
             <input
               id="github-repo-input"
               type="text"
               value={repoInput}
-              onChange={(e) => setRepoInput(e.target.value)}
-              placeholder="e.g. username/sequencelab or https://github.com/username/sequencelab"
+              onChange={(e) => onRepoInputChange(e.target.value)}
+              placeholder="e.g. username/aviator-predict or https://github.com/username/aviator-predict"
               className="w-full rounded-lg bg-[#0B0E14] border border-white/[0.1] px-3.5 py-2.5 text-sm font-mono text-slate-100 placeholder:text-slate-600 focus:outline-none focus:border-slate-400 transition-colors"
               autoComplete="off"
               spellCheck={false}
             />
             {hasInput && !repoSlug && (
               <p className="text-xs text-rose-400">
-                Enter a valid GitHub repository like username/sequencelab.
+                Enter a valid GitHub repository like username/aviator-predict.
               </p>
             )}
           </div>
+
+          {/* Live Update Status */}
+          {updateInfo && (
+            <div
+              className={`rounded-lg border px-3.5 py-3 text-xs ${
+                updateInfo.hasUpdate
+                  ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-200'
+                  : 'bg-[#0B0E14] border-white/[0.08] text-slate-300'
+              }`}
+            >
+              <div className="flex items-start gap-2.5">
+                <CheckCircle2
+                  className={`h-4 w-4 shrink-0 mt-0.5 ${
+                    updateInfo.hasUpdate
+                      ? 'text-emerald-400'
+                      : 'text-slate-400'
+                  }`}
+                />
+                <div className="space-y-1">
+                  {updateInfo.hasUpdate ? (
+                    <>
+                      <p className="font-semibold text-emerald-100">
+                        Update available: v{updateInfo.latestVersion}
+                      </p>
+                      <p className="text-emerald-200/80 leading-relaxed">
+                        Download and install the new APK directly over your current app — do not uninstall first so all previous history and learned weights remain untouched.
+                      </p>
+                    </>
+                  ) : (
+                    <p>
+                      You are on the latest release (
+                      <span className="font-mono text-slate-100">
+                        v{updateInfo.latestVersion}
+                      </span>
+                      ).
+                    </p>
+                  )}
+                </div>
+              </div>
+            </div>
+          )}
+
+          {updateError && (
+            <div className="rounded-lg bg-rose-500/10 border border-rose-500/25 px-3.5 py-2.5 text-xs text-rose-200 leading-relaxed">
+              {updateError}
+            </div>
+          )}
 
           {/* Direct Download Actions */}
           <div className="space-y-2.5">
@@ -155,7 +286,11 @@ export const ApkDownloadModal: React.FC<ApkDownloadModalProps> = ({
                   className="w-full inline-flex items-center justify-center gap-2 rounded-lg bg-slate-100 hover:bg-white text-slate-950 font-semibold text-sm px-4 py-2.5 transition-colors"
                 >
                   <Download className="h-4 w-4" />
-                  Download Latest Aviator-Predict.apk
+                  <span>
+                    {updateInfo?.hasUpdate
+                      ? `Download & Install v${updateInfo.latestVersion} (Keeps Memory)`
+                      : 'Download Latest Aviator-Predict.apk'}
+                  </span>
                 </a>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                   <a
@@ -180,29 +315,82 @@ export const ApkDownloadModal: React.FC<ApkDownloadModalProps> = ({
               </>
             ) : (
               <div className="rounded-lg bg-[#0B0E14] border border-white/[0.06] px-4 py-3 text-xs text-slate-400">
-                Paste your GitHub repository above after exporting this project to generate direct APK download and Actions build links.
+                Paste your GitHub repository above after exporting this project to enable update checks and direct APK downloads. Once built by GitHub Actions, future APK builds automatically remember your repository.
               </div>
             )}
           </div>
 
-          {/* 3-Step Setup Guide */}
-          <div className="border-t border-white/[0.08] pt-4 space-y-2.5">
+          {/* Memory Preservation & Backup Safety Net */}
+          <div className="border-t border-white/[0.08] pt-4 space-y-3">
+            <div className="flex items-start gap-2.5">
+              <ShieldCheck className="h-4 w-4 text-emerald-400 shrink-0 mt-0.5" />
+              <div className="space-y-1">
+                <h3 className="text-xs font-semibold text-slate-200">
+                  Memory-Safe Updates &amp; Backup
+                </h3>
+                <p className="text-xs text-slate-400 leading-relaxed">
+                  Every GitHub build increments the Android version and reuses a consistent signing key so updates install right over your previous APK without erasing saved sequences or learned weights.
+                </p>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <button
+                type="button"
+                onClick={handleExportBackup}
+                className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#1A202E] hover:bg-[#222A3C] border border-white/[0.08] text-slate-200 font-medium text-xs px-3 py-2 transition-colors cursor-pointer"
+              >
+                <HardDriveDownload className="h-3.5 w-3.5 text-slate-400" />
+                <span>Export Memory Backup</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#1A202E] hover:bg-[#222A3C] border border-white/[0.08] text-slate-200 font-medium text-xs px-3 py-2 transition-colors cursor-pointer"
+              >
+                <Upload className="h-3.5 w-3.5 text-slate-400" />
+                <span>Restore Memory Backup</span>
+              </button>
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept="application/json,.json"
+                className="hidden"
+                onChange={handleImportBackupFile}
+              />
+            </div>
+
+            {backupFeedback && (
+              <p
+                className={`text-xs leading-relaxed ${
+                  backupFeedback.type === 'success'
+                    ? 'text-emerald-300'
+                    : 'text-rose-400'
+                }`}
+              >
+                {backupFeedback.message}
+              </p>
+            )}
+          </div>
+
+          {/* Permanent Signing Note */}
+          <div className="border-t border-white/[0.08] pt-4 space-y-1.5">
             <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-400">
-              How to Build &amp; Install
+              How Updates Work
             </h3>
-            <ol className="space-y-2 text-xs text-slate-300 leading-relaxed list-decimal list-inside">
+            <ol className="space-y-1.5 text-xs text-slate-300 leading-relaxed list-decimal list-inside">
               <li>
-                Save or push this project to your GitHub repository.
+                Push new changes to your GitHub <span className="font-mono text-slate-200">main</span> branch to automatically publish a versioned <span className="font-mono text-slate-200">Aviator-Predict.apk</span> release.
               </li>
               <li>
-                GitHub automatically runs the <span className="font-mono text-slate-200">Build Android APK</span> workflow on every push to <span className="font-mono text-slate-200">main</span> (or trigger it manually in the Actions tab).
+                Aviator Predict automatically checks GitHub for newer releases and prompts you inside the app.
               </li>
               <li>
-                Download <span className="font-mono text-slate-200">Aviator-Predict.apk</span> using the button above or from your repo&apos;s Releases tab, then open it on your Android device to install <span className="font-medium text-slate-200">Aviator Predict</span>.
+                Tap <span className="font-medium text-slate-100">Download &amp; Install</span> and choose <span className="font-medium text-slate-100">Update</span> on Android (never uninstall first) to keep all existing memory.
               </li>
             </ol>
             <p className="text-[11px] text-slate-500 pt-1 leading-relaxed">
-              Sequence analysis, adaptive learning, saved history, and Split-Screen Live Mode work fully offline inside the APK. For screenshot OCR inside the APK, optionally set a GitHub repository variable named <span className="font-mono text-slate-400">API_BASE_URL</span> to your hosted SequenceLab URL before building.
+              Tip: For permanent key stability across months of inactivity, you can optionally add your own base64 keystore as a GitHub Secret named <span className="font-mono text-slate-400">ANDROID_KEYSTORE_BASE64</span>.
             </p>
           </div>
         </div>

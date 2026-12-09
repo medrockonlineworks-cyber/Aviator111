@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
     inputs:
       api_base_url:
-        description: "Optional hosted SequenceLab URL for screenshot OCR inside the APK"
+        description: "Optional hosted backend URL for screenshot OCR inside the APK"
         required: false
         default: ""
 
@@ -18,6 +18,10 @@ permissions:
 jobs:
   build-apk:
     runs-on: ubuntu-latest
+
+    env:
+      APP_BUILD_NUMBER: ${{ github.run_number }}
+      APP_VERSION: 1.0.${{ github.run_number }}
 
     steps:
       - name: Checkout repository
@@ -45,6 +49,9 @@ jobs:
       - name: Build web bundle
         env:
           VITE_API_BASE_URL: ${{ github.event.inputs.api_base_url || vars.API_BASE_URL || '' }}
+          VITE_GITHUB_REPO: ${{ github.repository }}
+          VITE_APP_VERSION: ${{ env.APP_VERSION }}
+          VITE_APP_BUILD_NUMBER: ${{ env.APP_BUILD_NUMBER }}
         run: npm run build
 
       - name: Install Capacitor Android tooling
@@ -57,29 +64,98 @@ jobs:
           fi
           npx cap sync android
 
-      - name: Build debug APK
+      - name: Set incrementing Android versionCode and versionName
+        run: |
+          sed -i "s/versionCode [0-9]\+/versionCode ${APP_BUILD_NUMBER}/" android/app/build.gradle
+          sed -i "s/versionName \"[^\"]*\"/versionName \"${APP_VERSION}\"/" android/app/build.gradle
+
+      - name: Detect signing keystore mode
+        id: signing_mode
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$ANDROID_KEYSTORE_BASE64" ]; then
+            echo "has_custom_keystore=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "has_custom_keystore=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Cache fallback Android signing keystore
+        if: steps.signing_mode.outputs.has_custom_keystore != 'true'
+        uses: actions/cache@v4
+        with:
+          path: ~/.android/aviator-predict.keystore
+          key: aviator-predict-signing-keystore-v1
+
+      - name: Prepare consistent APK signing keystore
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          mkdir -p ~/.android
+          KEYSTORE_PATH="$HOME/.android/aviator-predict.keystore"
+          if [ -n "$ANDROID_KEYSTORE_BASE64" ]; then
+            echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_PATH"
+            echo "KEY_ALIAS=${ANDROID_KEY_ALIAS:-aviatorpredict}" >> "$GITHUB_ENV"
+            echo "KEYSTORE_PASS=${ANDROID_KEYSTORE_PASSWORD:-aviatorpredict123}" >> "$GITHUB_ENV"
+            echo "KEY_PASS=${ANDROID_KEY_PASSWORD:-${ANDROID_KEYSTORE_PASSWORD:-aviatorpredict123}}" >> "$GITHUB_ENV"
+          else
+            if [ ! -f "$KEYSTORE_PATH" ]; then
+              keytool -genkeypair -v \
+                -keystore "$KEYSTORE_PATH" \
+                -storepass "aviatorpredict123" \
+                -alias "aviatorpredict" \
+                -keypass "aviatorpredict123" \
+                -keyalg RSA \
+                -keysize 2048 \
+                -validity 10000 \
+                -dname "CN=Aviator Predict, OU=Mobile, O=AviatorPredict, L=Unknown, S=Unknown, C=US"
+            fi
+            echo "KEY_ALIAS=aviatorpredict" >> "$GITHUB_ENV"
+            echo "KEYSTORE_PASS=aviatorpredict123" >> "$GITHUB_ENV"
+            echo "KEY_PASS=aviatorpredict123" >> "$GITHUB_ENV"
+          fi
+          echo "KEYSTORE_PATH=$KEYSTORE_PATH" >> "$GITHUB_ENV"
+
+      - name: Build unsigned release APK
         working-directory: android
         run: |
           chmod +x gradlew
-          ./gradlew assembleDebug
+          ./gradlew assembleRelease
 
-      - name: Package APK
-        run: cp android/app/build/outputs/apk/debug/app-debug.apk Aviator-Predict.apk
+      - name: Align and sign APK with consistent key
+        run: |
+          SDK_ROOT="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          BUILD_TOOLS_DIR=$(ls -d "$SDK_ROOT"/build-tools/* | sort -V | tail -n 1)
+          UNSIGNED_APK="android/app/build/outputs/apk/release/app-release-unsigned.apk"
+          ALIGNED_APK="android/app/build/outputs/apk/release/app-release-aligned.apk"
+          "$BUILD_TOOLS_DIR/zipalign" -v -p 4 "$UNSIGNED_APK" "$ALIGNED_APK"
+          "$BUILD_TOOLS_DIR/apksigner" sign \
+            --ks "$KEYSTORE_PATH" \
+            --ks-key-alias "$KEY_ALIAS" \
+            --ks-pass "pass:$KEYSTORE_PASS" \
+            --key-pass "pass:$KEY_PASS" \
+            --out Aviator-Predict.apk \
+            "$ALIGNED_APK"
+          "$BUILD_TOOLS_DIR/apksigner" verify Aviator-Predict.apk
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Aviator-Predict-APK
+          name: Aviator-Predict-APK-v${{ env.APP_VERSION }}
           path: Aviator-Predict.apk
           retention-days: 30
 
-      - name: Publish latest APK release
+      - name: Publish versioned APK release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: latest-apk
-          name: Aviator Predict Android APK (Latest)
+          tag_name: v${{ env.APP_VERSION }}
+          name: Aviator Predict v${{ env.APP_VERSION }}
           body: |
-            Automated Android APK build for Aviator Predict.
-            Download `Aviator-Predict.apk` below to install on Android.
+            Automated Android APK release for **Aviator Predict** (`v${{ env.APP_VERSION }}`).
+
+            Download `Aviator-Predict.apk` below and install it directly over your existing Aviator Predict app to update **without clearing your saved history or learned memory**.
           files: Aviator-Predict.apk
           make_latest: true
