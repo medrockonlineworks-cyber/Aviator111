@@ -41,21 +41,23 @@ function colorBrierLoss(dist: ColorDist, actual: AviatorColor): number {
 }
 
 function topColor(dist: ColorDist): AviatorColor {
-  let best: AviatorColor = 'Blue';
-  let bestP = -1;
-  for (const c of AVIATOR_COLOR_ORDER) {
-    if (dist[c] > bestP) {
-      bestP = dist[c];
-      best = c;
+  // Compare < 2.00x (Blue) vs >= 2.00x (Purple + Pink) so splitting >= 2x across
+  // two buckets does not unfairly force Blue when >= 2.00x is actually > 50%.
+  const nonBlue = dist.Purple + dist.Pink;
+  if (nonBlue > dist.Blue) {
+    if (dist.Pink >= 0.25 && dist.Pink >= dist.Purple * 0.6) {
+      return 'Pink';
     }
+    return 'Purple';
   }
-  return best;
+  return 'Blue';
 }
 
 function quantile(sorted: number[], q: number): number {
   if (sorted.length === 0) return 0;
   if (sorted.length === 1) return sorted[0];
-  const pos = (sorted.length - 1) * q;
+  const clampedQ = Math.max(0, Math.min(1, q));
+  const pos = (sorted.length - 1) * clampedQ;
   const base = Math.floor(pos);
   const rest = pos - base;
   if (sorted[base + 1] !== undefined) {
@@ -65,94 +67,95 @@ function quantile(sorted: number[], q: number): number {
 }
 
 /**
- * Exact theoretical conditional medians & interquartile bands for Aviator's
- * 97% RTP Pareto distribution inside each official color tier:
- *   Blue:   1.00x – 1.99x  (median ~1.34x, IQR 1.14x – 1.66x)
- *   Purple: 2.00x – 9.99x  (median ~3.33x, IQR 2.40x – 5.20x)
- *   Pink:   10.00x+        (median ~19.40x, IQR 13.00x – 34.00x)
+ * Exact theoretical conditional inverse CDF for Aviator's 97% RTP Pareto
+ * distribution inside each official color tier:
+ *   Blue:   1.00x – 1.99x  (P = 51.5%)
+ *   Purple: 2.00x – 9.99x  (P = 38.8%)
+ *   Pink:   10.00x+        (P = 9.7%)
  */
-const PARETO_COLOR_DEFAULTS: Record<
-  AviatorColor,
-  { median: number; low: number; high: number }
-> = {
-  Blue: { median: 1.34, low: 1.14, high: 1.66 },
-  Purple: { median: 3.33, low: 2.4, high: 5.2 },
-  Pink: { median: 19.4, low: 13.0, high: 34.0 },
-};
+function paretoColorConditionalQuantile(color: AviatorColor, u: number): number {
+  const cu = Math.max(0, Math.min(0.995, u));
+  if (color === 'Blue') {
+    const val = AVIATOR_RTP / Math.max(0.485, 1 - 0.515 * cu);
+    return Math.max(1.0, Math.min(1.99, val));
+  }
+  if (color === 'Purple') {
+    const val = AVIATOR_RTP / Math.max(0.097, 0.485 - 0.388 * cu);
+    return Math.max(2.0, Math.min(9.99, val));
+  }
+  const val = 10.0 / Math.max(0.05, 1 - cu);
+  return Math.max(10.0, Math.min(60.0, val));
+}
 
 function clampToAviatorColor(value: number, color: AviatorColor): number {
   if (color === 'Blue') return Math.max(1.0, Math.min(1.99, value));
   if (color === 'Purple') return Math.max(2.0, Math.min(9.99, value));
-  return Math.max(10.0, value);
+  return Math.max(10.0, Math.min(60.0, value));
+}
+
+function conditionalColorQuantile(
+  samples: number[],
+  color: AviatorColor,
+  u: number
+): number {
+  const theo = paretoColorConditionalQuantile(color, u);
+  if (samples.length === 0) return theo;
+
+  const bounded = samples.length > 100 ? samples.slice(-100) : samples;
+  const logs = bounded
+    .filter((v) => v >= 1.0)
+    .map((v) => Math.log(v))
+    .sort((a, b) => a - b);
+  if (logs.length === 0) return theo;
+
+  const empWeight = logs.length / (logs.length + 5);
+  const blendedLog =
+    quantile(logs, u) * empWeight + Math.log(theo) * (1 - empWeight);
+  return clampToAviatorColor(Math.exp(blendedLog), color);
 }
 
 /**
- * Summarizes a numeric band in log-space so heavy right-tail outliers (e.g. 420x)
- * never pull the median or range upward unrealistically.
+ * Computes exact full-distribution mixture CDF quantiles across Blue, Purple,
+ * and Pink weighted by `dist`. This prevents artificial trapping below 1.50x
+ * or hard-clamping at 1.99x when Purple/Pink hold substantial probability mass.
  */
-function summarizeColorBand(
-  samples: number[],
-  color: AviatorColor,
-  lowerQ = 0.22,
-  upperQ = 0.78
+function summarizeColorMixture(
+  dist: ColorDist,
+  samplesByColor: Record<AviatorColor, number[]>,
+  lowerQ = 0.18,
+  upperQ = 0.82
 ): { pointEstimate: number; rangeLow: number; rangeHigh: number } {
-  const defaults = PARETO_COLOR_DEFAULTS[color];
-  if (samples.length === 0) {
-    return {
-      pointEstimate: defaults.median,
-      rangeLow: defaults.low,
-      rangeHigh: defaults.high,
-    };
-  }
+  const total = dist.Blue + dist.Purple + dist.Pink || 1;
+  const pB = Math.max(0.001, dist.Blue / total);
+  const pP = Math.max(0.001, dist.Purple / total);
+  const pK = Math.max(0.001, dist.Pink / total);
+  const norm = pB + pP + pK;
+  const b = pB / norm;
+  const p = pP / norm;
+  const k = pK / norm;
 
-  const positive = samples.filter((v) => v >= 1.0);
-  if (positive.length < 3) {
-    const sorted = [...positive].sort((a, b) => a - b);
-    const empMed = quantile(sorted, 0.5);
-    const weight = positive.length / (positive.length + 3);
-    const point = clampToAviatorColor(
-      empMed * weight + defaults.median * (1 - weight),
-      color
+  const evalMixtureQuantile = (q: number): number => {
+    const cq = Math.max(0.01, Math.min(0.99, q));
+    if (cq <= b) {
+      return conditionalColorQuantile(samplesByColor.Blue, 'Blue', cq / b);
+    }
+    if (cq <= b + p) {
+      return conditionalColorQuantile(
+        samplesByColor.Purple,
+        'Purple',
+        (cq - b) / p
+      );
+    }
+    return conditionalColorQuantile(
+      samplesByColor.Pink,
+      'Pink',
+      (cq - b - p) / k
     );
-    const low = clampToAviatorColor(
-      Math.min(point, (sorted[0] ?? defaults.low) * weight + defaults.low * (1 - weight)),
-      color
-    );
-    const high = clampToAviatorColor(
-      Math.max(
-        point,
-        (sorted[sorted.length - 1] ?? defaults.high) * weight +
-          defaults.high * (1 - weight)
-      ),
-      color
-    );
-    return { pointEstimate: point, rangeLow: low, rangeHigh: high };
-  }
+  };
 
-  // Cap sample slice to most recent 100 values for fast O(1) sorting on mobile
-  const bounded = positive.length > 100 ? positive.slice(-100) : positive;
-  // Blend log-space quantiles with Pareto color anchor for stability
-  const logs = bounded.map((v) => Math.log(v)).sort((a, b) => a - b);
-  const empWeight = bounded.length / (bounded.length + 4);
-  const logMed =
-    quantile(logs, 0.5) * empWeight +
-    Math.log(defaults.median) * (1 - empWeight);
-  const logLow =
-    quantile(logs, lowerQ) * empWeight +
-    Math.log(defaults.low) * (1 - empWeight);
-  const logHigh =
-    quantile(logs, upperQ) * empWeight +
-    Math.log(defaults.high) * (1 - empWeight);
-
-  const pointEstimate = clampToAviatorColor(Math.exp(logMed), color);
-  const rangeLow = clampToAviatorColor(
-    Math.min(pointEstimate, Math.exp(logLow)),
-    color
-  );
-  const rangeHigh = clampToAviatorColor(
-    Math.max(pointEstimate, Math.exp(logHigh)),
-    color
-  );
+  const pointEstimate = evalMixtureQuantile(0.5);
+  const rangeLow = Math.min(pointEstimate, evalMixtureQuantile(lowerQ));
+  const rangeHigh = Math.max(pointEstimate, evalMixtureQuantile(upperQ));
 
   return { pointEstimate, rangeLow, rangeHigh };
 }
@@ -247,26 +250,26 @@ export function computeThreeMethodAnalysis(
     curStreakLen: number,
     roundsSincePink: number
   ): { dist: ColorDist; patternLabel: string; patternMatches: number } => {
-    const basePrior = smoothColorProbs(overallColorCounts, paretoPrior, 8);
-    const m1 = smoothColorProbs(colorMarkov1[c1], basePrior, 4);
+    const basePrior = smoothColorProbs(overallColorCounts, paretoPrior, 4);
+    const m1 = smoothColorProbs(colorMarkov1[c1], basePrior, 2);
 
     const biKey = c2 ? `${c2}>${c1}` : '';
     const biCounts = biKey ? colorBigram.get(biKey) : undefined;
-    const b2 = biCounts ? smoothColorProbs(biCounts, m1, 4) : m1;
+    const b2 = biCounts ? smoothColorProbs(biCounts, m1, 2) : m1;
 
     const triKey = c3 && c2 ? `${c3}>${c2}>${c1}` : '';
     const triCounts = triKey ? colorTrigram.get(triKey) : undefined;
     const triTotal = triCounts
       ? triCounts.Blue + triCounts.Purple + triCounts.Pink
       : 0;
-    const t3 = triCounts ? smoothColorProbs(triCounts, b2, 4) : b2;
+    const t3 = triCounts ? smoothColorProbs(triCounts, b2, 2) : b2;
 
     const sKey = streakKey(curStreakColor, curStreakLen, roundsSincePink);
     const sCounts = colorStreakTable.get(sKey);
-    const sDist = sCounts ? smoothColorProbs(sCounts, basePrior, 5) : basePrior;
+    const sDist = sCounts ? smoothColorProbs(sCounts, basePrior, 3) : basePrior;
 
     // Blend color sub-signals: heavier trigram weight when exact 3-color pattern has real matches
-    const wTri = triTotal >= 3 ? 0.36 : triTotal >= 1 ? 0.22 : 0.1;
+    const wTri = triTotal >= 3 ? 0.38 : triTotal >= 1 ? 0.24 : 0.1;
     const wBi = 0.24;
     const wM1 = 0.24;
     const wStreak = 1 - (wTri + wBi + wM1);
@@ -296,20 +299,19 @@ export function computeThreeMethodAnalysis(
 
   // Helper to get Method 3 (Pareto 97% RTP + Empirical-Bayes Shrinkage) distribution
   const getParetoShrinkageDist = (recentColors: AviatorColor[]): ColorDist => {
-    // Strong 97% RTP anchor (24 pseudo-rounds) blended with empirical counts
-    const shrunk = smoothColorProbs(overallColorCounts, paretoPrior, 24);
-    // Subtle regime variance check (does NOT fall for Gambler's Fallacy)
-    const recentBlueRate =
+    // 97% RTP anchor blended with observed empirical counts
+    const shrunk = smoothColorProbs(overallColorCounts, paretoPrior, 10);
+    // Recent local window influence so sequences leaning >= 2x are reflected
+    const recentCounts = emptyColorCounts();
+    for (const rc of recentColors) recentCounts[rc] += 1;
+    const recentDist =
       recentColors.length >= 6
-        ? recentColors.filter((c) => c === 'Blue').length / recentColors.length
-        : paretoPrior.Blue;
-    // Slight damping toward true Pareto baseline when short-term variance spikes
-    const anchorPull = Math.abs(recentBlueRate - paretoPrior.Blue) > 0.2 ? 0.25 : 0.1;
+        ? smoothColorProbs(recentCounts, shrunk, 6)
+        : shrunk;
     return {
-      Blue: shrunk.Blue * (1 - anchorPull) + paretoPrior.Blue * anchorPull,
-      Purple:
-        shrunk.Purple * (1 - anchorPull) + paretoPrior.Purple * anchorPull,
-      Pink: shrunk.Pink * (1 - anchorPull) + paretoPrior.Pink * anchorPull,
+      Blue: shrunk.Blue * 0.65 + recentDist.Blue * 0.35,
+      Purple: shrunk.Purple * 0.65 + recentDist.Purple * 0.35,
+      Pink: shrunk.Pink * 0.65 + recentDist.Pink * 0.35,
     };
   };
 
@@ -344,12 +346,21 @@ export function computeThreeMethodAnalysis(
           sincePink
         );
         const predC1 = topColor(cDist);
-        const band1 = summarizeColorBand(
-          valuesByColorMarkov[c1][predC1].length >= 3
-            ? valuesByColorMarkov[c1][predC1]
-            : valuesByColor[predC1],
-          predC1
-        );
+        const m1WalkSamples: Record<AviatorColor, number[]> = {
+          Blue:
+            valuesByColorMarkov[c1].Blue.length >= 3
+              ? valuesByColorMarkov[c1].Blue
+              : valuesByColor.Blue,
+          Purple:
+            valuesByColorMarkov[c1].Purple.length >= 3
+              ? valuesByColorMarkov[c1].Purple
+              : valuesByColor.Purple,
+          Pink:
+            valuesByColorMarkov[c1].Pink.length >= 3
+              ? valuesByColorMarkov[c1].Pink
+              : valuesByColor.Pink,
+        };
+        const band1 = summarizeColorMixture(cDist, m1WalkSamples);
         colorSteps += 1;
         if (predC1 === col) colorHits += 1;
         if (val >= band1.rangeLow - 1e-4 && val <= band1.rangeHigh + 1e-4) {
@@ -361,13 +372,19 @@ export function computeThreeMethodAnalysis(
         if (recentWindowNums.length >= 6) {
           const win = recentWindowNums.slice(-24);
           const winCounts = emptyColorCounts();
-          for (const wv of win) winCounts[classifyAviatorColor(wv)] += 1;
-          const numDist = smoothColorProbs(winCounts, paretoPrior, 6);
+          const winSamples: Record<AviatorColor, number[]> = {
+            Blue: [],
+            Purple: [],
+            Pink: [],
+          };
+          for (const wv of win) {
+            const wc = classifyAviatorColor(wv);
+            winCounts[wc] += 1;
+            winSamples[wc].push(wv);
+          }
+          const numDist = smoothColorProbs(winCounts, paretoPrior, 4);
           const predC2 = topColor(numDist);
-          const band2 = summarizeColorBand(
-            win.filter((wv) => classifyAviatorColor(wv) === predC2),
-            predC2
-          );
+          const band2 = summarizeColorMixture(numDist, winSamples);
           numberColorSteps += 1;
           if (predC2 === col) numberColorHits += 1;
           if (val >= band2.rangeLow - 1e-4 && val <= band2.rangeHigh + 1e-4) {
@@ -380,7 +397,7 @@ export function computeThreeMethodAnalysis(
         const recentCols = colors.slice(Math.max(0, i - 15), i);
         const pDist = getParetoShrinkageDist(recentCols);
         const predC3 = topColor(pDist);
-        const band3 = summarizeColorBand(valuesByColor[predC3], predC3);
+        const band3 = summarizeColorMixture(pDist, valuesByColor);
         paretoSteps += 1;
         if (predC3 === col) paretoHits += 1;
         if (val >= band3.rangeLow - 1e-4 && val <= band3.rangeHigh + 1e-4) {
@@ -462,27 +479,32 @@ export function computeThreeMethodAnalysis(
   // --- Final Forecast: Method 1 (Aviator Color Pattern) ---
   const { dist: finalColorDist, patternLabel, patternMatches } =
     getColorPatternDist(c1, c2, c3, c1, curStreakLen, curRoundsSincePink);
-  const m1Color = topColor(finalColorDist);
   const triKeyNow = c3 && c2 ? `${c3}>${c2}>${c1}` : '';
-  const triColorSamples = triKeyNow
-    ? valuesByColorTrigram.get(triKeyNow)?.[m1Color] ?? []
-    : [];
-  const m1ColorSamples =
-    triColorSamples.length >= 3
-      ? triColorSamples
-      : valuesByColorMarkov[c1][m1Color].length >= 3
-        ? valuesByColorMarkov[c1][m1Color]
-        : valuesByColor[m1Color];
+  const triBucketsNow = triKeyNow ? valuesByColorTrigram.get(triKeyNow) : undefined;
+  const pickSamplesFor = (col: AviatorColor): number[] => {
+    const triList = triBucketsNow?.[col] ?? [];
+    if (triList.length >= 3) return triList;
+    if (valuesByColorMarkov[c1][col].length >= 3) {
+      return valuesByColorMarkov[c1][col];
+    }
+    return valuesByColor[col];
+  };
+  const m1SamplesByColor: Record<AviatorColor, number[]> = {
+    Blue: pickSamplesFor('Blue'),
+    Purple: pickSamplesFor('Purple'),
+    Pink: pickSamplesFor('Pink'),
+  };
   const missRate = numberMethodInput.recentRangeMissRate ?? 0.45;
   // Widen quantiles honestly when recent range misses are elevated
-  const adaptiveLowQ = missRate > 0.55 ? 0.12 : 0.16;
-  const adaptiveHighQ = missRate > 0.55 ? 0.88 : 0.84;
-  const m1Band = summarizeColorBand(
-    m1ColorSamples,
-    m1Color,
+  const adaptiveLowQ = missRate > 0.5 ? 0.14 : 0.18;
+  const adaptiveHighQ = missRate > 0.5 ? 0.86 : 0.82;
+  const m1Band = summarizeColorMixture(
+    finalColorDist,
+    m1SamplesByColor,
     adaptiveLowQ,
     adaptiveHighQ
   );
+  const m1Color = classifyAviatorColor(m1Band.pointEstimate);
   const m1Brier = colorSteps > 0 ? colorBrierSum / colorSteps : null;
   const m1Acc = colorSteps > 0 ? (colorHits / colorSteps) * 100 : null;
   const m1RangeAcc = colorSteps > 0 ? (colorRangeHits / colorSteps) * 100 : null;
@@ -564,13 +586,13 @@ export function computeThreeMethodAnalysis(
 
   // --- Final Forecast: Method 3 (Pareto 97% RTP & Volatility Regime) ---
   const finalParetoDist = getParetoShrinkageDist(activeColors.slice(-15));
-  const m3Color = topColor(finalParetoDist);
-  const m3Band = summarizeColorBand(
-    valuesByColor[m3Color],
-    m3Color,
+  const m3Band = summarizeColorMixture(
+    finalParetoDist,
+    valuesByColor,
     adaptiveLowQ,
     adaptiveHighQ
   );
+  const m3Color = classifyAviatorColor(m3Band.pointEstimate);
   const m3Brier = paretoSteps > 0 ? paretoBrierSum / paretoSteps : null;
   const m3Acc = paretoSteps > 0 ? (paretoHits / paretoSteps) * 100 : null;
   const m3RangeAcc =
@@ -684,15 +706,13 @@ export function computeThreeMethodAnalysis(
     confSum += m.confidence * w;
   }
 
-  const bestPointEstimate = clampToAviatorColor(Math.exp(logPointSum), bestColor);
-  const bestRangeLow = clampToAviatorColor(
-    Math.min(bestPointEstimate, Math.exp(logLowSum)),
-    bestColor
+  const bestPointEstimate = Math.max(1.0, Math.exp(logPointSum));
+  const bestRangeLow = Math.max(
+    1.0,
+    Math.min(bestPointEstimate, Math.exp(logLowSum))
   );
-  const bestRangeHigh = clampToAviatorColor(
-    Math.max(bestPointEstimate, Math.exp(logHighSum)),
-    bestColor
-  );
+  const bestRangeHigh = Math.max(bestPointEstimate, Math.exp(logHighSum));
+  bestColor = classifyAviatorColor(bestPointEstimate);
   const bestConfidence = Math.min(82, Math.max(15, confSum));
 
   // Build recent color strip (newest first, up to 14 rounds)

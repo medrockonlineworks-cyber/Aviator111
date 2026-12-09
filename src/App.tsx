@@ -6,6 +6,8 @@ import {
   BrainCircuit,
   Calculator,
   Camera,
+  ChevronDown,
+  ChevronUp,
   Database,
   Download,
   ImageUp,
@@ -30,6 +32,7 @@ import {
 } from './components/DataInputPanel';
 import { FairnessCheckerView } from './components/FairnessCheckerView';
 import { HistoryView } from './components/HistoryView';
+import { LossProtectionCard } from './components/LossProtectionCard';
 import { MarkovMatrix } from './components/MarkovMatrix';
 import { NGramMatcher } from './components/NGramMatcher';
 import { NextRoundSuggestion } from './components/NextRoundSuggestion';
@@ -37,6 +40,7 @@ import { ProbabilityCalculatorView } from './components/ProbabilityCalculatorVie
 import { ScreenshotScannerView } from './components/ScreenshotScannerView';
 import { SequenceChart } from './components/SequenceChart';
 import { SettingsView } from './components/SettingsView';
+import { SimplePredictionBox } from './components/SimplePredictionBox';
 import { SplitScreenLiveMode } from './components/SplitScreenLiveMode';
 import { StrategySimulatorView } from './components/StrategySimulatorView';
 import { SummaryDashboard } from './components/SummaryDashboard';
@@ -68,6 +72,11 @@ import {
   recordManualVerification,
   saveMemoryStore,
 } from './lib/learning';
+import {
+  SessionGuardState,
+  loadSessionGuard,
+  saveSessionGuard,
+} from './lib/lossProtection';
 import { extractNumbersFromScreenshot } from './lib/screenshotOcr';
 import { RoundSource, sqliteDb } from './lib/sqliteDb';
 import {
@@ -309,6 +318,15 @@ export default function App() {
   // Active section & mobile sidebar drawer
   const [activeSection, setActiveSection] = useState<SectionId>('dashboard');
   const [mobileMenuOpen, setMobileMenuOpen] = useState<boolean>(false);
+  const [showFullDashboard, setShowFullDashboard] = useState<boolean>(false);
+  const [sessionGuard, setSessionGuard] = useState<SessionGuardState>(() =>
+    loadSessionGuard()
+  );
+
+  const handleUpdateSessionGuard = (next: SessionGuardState) => {
+    setSessionGuard(next);
+    saveSessionGuard(next);
+  };
 
   // Offline SQLite reactivity counter
   const [dbVersion, setDbVersion] = useState<number>(0);
@@ -359,9 +377,6 @@ export default function App() {
     'Reading screenshot & running all methods...'
   );
   const [dashboardQuickOdd, setDashboardQuickOdd] = useState<string>('');
-  const [dashboardQuickNotice, setDashboardQuickNotice] = useState<string | null>(
-    null
-  );
   const dashboardFileRef = useRef<HTMLInputElement | null>(null);
   const previewUrlRef = useRef<string | null>(null);
   const lastUploadRef = useRef<{ file: File; mode: ImportMode } | null>(null);
@@ -1294,58 +1309,50 @@ export default function App() {
             </div>
           )}
 
-          {/* Section Title Header (compact for Live Tracker) */}
-          <div className="flex flex-wrap items-end justify-between gap-3">
-            <div className="space-y-1">
-              <h1
-                className={`font-semibold tracking-tight text-slate-50 [text-wrap:balance] ${
-                  activeSection === 'live'
-                    ? 'text-lg sm:text-xl'
-                    : 'text-xl sm:text-2xl'
-                }`}
-              >
-                {currentNav.label}
-              </h1>
-              {activeSection !== 'live' && (
-                <p className="text-xs sm:text-sm text-slate-400 max-w-3xl">
-                  {currentNav.description}
-                </p>
-              )}
+          {/* Section Title Header (hidden on simple Dashboard & compact on Live Tracker) */}
+          {activeSection !== 'dashboard' && (
+            <div className="flex flex-wrap items-end justify-between gap-3">
+              <div className="space-y-1">
+                <h1
+                  className={`font-semibold tracking-tight text-slate-50 [text-wrap:balance] ${
+                    activeSection === 'live'
+                      ? 'text-lg sm:text-xl'
+                      : 'text-xl sm:text-2xl'
+                  }`}
+                >
+                  {currentNav.label}
+                </h1>
+                {activeSection !== 'live' && (
+                  <p className="text-xs sm:text-sm text-slate-400 max-w-3xl">
+                    {currentNav.description}
+                  </p>
+                )}
+              </div>
             </div>
+          )}
 
-            {isSampleData && activeSection === 'dashboard' && (
-              <button
-                type="button"
-                onClick={() => selectSection('add')}
-                className="text-xs font-mono text-amber-300 hover:text-amber-200 underline underline-offset-4 cursor-pointer"
-              >
-                Viewing sample sequence · Import your real rounds →
-              </button>
-            )}
-          </div>
-
-          {/* 1. Dashboard */}
+          {/* 1. Dashboard (Simple & Fast: Upload / Add Odd -> Immediate Prediction Right Below) */}
           {activeSection === 'dashboard' && (
-            <div className="space-y-6">
-              {/* 1-Tap Screenshot Upload -> Automatic All-Method Prediction Bar */}
-              <section className="bg-[#121722] border border-white/[0.1] rounded-xl p-4 sm:p-5 space-y-3">
+            <div className="space-y-5">
+              <section className="max-w-3xl mx-auto bg-[#121722] border border-white/[0.1] rounded-xl p-4 sm:p-5 space-y-4">
+                {/* Step 1: Upload Screenshot */}
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                  <div className="flex items-center gap-3 min-w-0">
-                    <div className="w-10 h-10 rounded-lg bg-[#0B0E14] border border-white/[0.08] flex items-center justify-center text-sky-400 shrink-0">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <div className="w-9 h-9 rounded-lg bg-[#0B0E14] border border-white/[0.08] flex items-center justify-center text-sky-400 shrink-0">
                       {screenshotStatus?.state === 'extracting' ? (
-                        <Loader2 className="w-5 h-5 animate-spin" />
+                        <Loader2 className="w-4 h-4 animate-spin" />
                       ) : (
-                        <ImageUp className="w-5 h-5" />
+                        <ImageUp className="w-4 h-4" />
                       )}
                     </div>
                     <div className="min-w-0">
-                      <h2 className="text-sm font-semibold text-slate-100">
-                        Upload Screenshot or Type Odd(s) → Run All Methods
-                      </h2>
-                      <p className="text-xs text-slate-400 mt-0.5">
+                      <h1 className="text-sm sm:text-base font-semibold text-slate-100 leading-tight">
+                        Aviator Predict
+                      </h1>
+                      <p className="text-xs text-slate-400 truncate">
                         {screenshotStatus?.state === 'extracting'
                           ? ocrProgressText
-                          : 'Upload a Round History image or type one/multiple odds below to save to SQLite and compute the prediction & from–to range.'}
+                          : 'Upload screenshot or type odd'}
                       </p>
                     </div>
                   </div>
@@ -1360,7 +1367,6 @@ export default function App() {
                         const file = e.target.files?.[0];
                         e.target.value = '';
                         if (file) {
-                          setDashboardQuickNotice(null);
                           void handleUploadScreenshot(file, 'merge');
                         }
                       }}
@@ -1369,24 +1375,17 @@ export default function App() {
                       type="button"
                       disabled={screenshotStatus?.state === 'extracting'}
                       onClick={() => dashboardFileRef.current?.click()}
-                      className="min-h-[44px] inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-slate-950 bg-slate-100 hover:bg-white disabled:opacity-50 rounded-lg transition-colors cursor-pointer whitespace-nowrap"
+                      className="flex-1 sm:flex-none min-h-[44px] inline-flex items-center justify-center gap-2 px-4 py-2 text-xs font-semibold text-slate-950 bg-slate-100 hover:bg-white disabled:opacity-50 rounded-lg transition-colors cursor-pointer whitespace-nowrap"
                     >
                       <Camera className="w-4 h-4" />
                       {screenshotStatus?.state === 'extracting'
                         ? 'Analyzing...'
                         : 'Upload Screenshot'}
                     </button>
-                    <button
-                      type="button"
-                      onClick={() => selectSection('scanner')}
-                      className="min-h-[44px] px-3 py-2 text-xs font-medium text-slate-300 bg-[#0B0E14] hover:bg-white/[0.08] border border-white/[0.08] rounded-lg transition-colors cursor-pointer whitespace-nowrap"
-                    >
-                      Review / Edit
-                    </button>
                   </div>
                 </div>
 
-                {/* Inline Type Odd(s) & Predict Form */}
+                {/* Step 2: Type Odd(s) + Add Odd Button */}
                 {(() => {
                   const parsed = parseNumberInput(dashboardQuickOdd).values.filter(
                     (v) => v >= 1.0 && v <= 1000000
@@ -1400,18 +1399,12 @@ export default function App() {
                         if (parsed.length === 0) return;
                         if (parsed.length === 1) {
                           handleAddSingleOdd(parsed[0], 'manual');
-                          setDashboardQuickNotice(
-                            `Added ${parsed[0].toFixed(2)}x to SQLite · all methods updated below.`
-                          );
                         } else {
                           handleConfirmBatchValues(parsed, 'merge', 'manual');
-                          setDashboardQuickNotice(
-                            `Added ${parsed.length} typed odds (duplicates removed) · all methods updated below.`
-                          );
                         }
                         setDashboardQuickOdd('');
                       }}
-                      className="pt-3 border-t border-white/[0.07] flex flex-col sm:flex-row items-stretch sm:items-center gap-2"
+                      className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2"
                     >
                       <div className="relative flex-1">
                         <input
@@ -1420,11 +1413,10 @@ export default function App() {
                           value={dashboardQuickOdd}
                           onChange={(e) => {
                             setDashboardQuickOdd(e.target.value);
-                            if (dashboardQuickNotice) setDashboardQuickNotice(null);
                           }}
-                          placeholder="Or type odd(s): e.g. 1.74 or 1.54, 1.30, 3.49"
+                          placeholder="Type odd (e.g. 1.74 or 1.54, 1.30)"
                           aria-label="Type one or more Aviator odds"
-                          className="w-full h-11 bg-[#0B0E14] border border-white/[0.1] focus:border-slate-400 rounded-lg px-3.5 pr-20 font-mono text-xs sm:text-sm text-slate-100 placeholder:text-slate-600 tabular-nums focus:outline-none"
+                          className="w-full h-11 bg-[#0B0E14] border border-white/[0.12] focus:border-slate-400 rounded-lg px-3.5 pr-20 font-mono text-sm text-slate-100 placeholder:text-slate-600 tabular-nums focus:outline-none"
                         />
                         {singlePreviewColor ? (
                           <span
@@ -1441,51 +1433,18 @@ export default function App() {
                       <button
                         type="submit"
                         disabled={parsed.length === 0}
-                        className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-semibold text-slate-100 bg-white/[0.1] hover:bg-white/[0.16] border border-white/[0.1] disabled:opacity-40 rounded-lg transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                        className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-5 py-2 text-xs font-semibold text-slate-950 bg-emerald-400 hover:bg-emerald-300 disabled:opacity-40 disabled:bg-white/[0.1] disabled:text-slate-300 rounded-lg transition-colors cursor-pointer whitespace-nowrap shrink-0"
                       >
                         <PlusCircle className="w-4 h-4" />
                         {parsed.length > 1
-                          ? `Add ${parsed.length} Odds & Predict`
-                          : 'Add Odd & Predict'}
+                          ? `Add ${parsed.length} Odds`
+                          : 'Add Odd'}
                       </button>
                     </form>
                   );
                 })()}
 
-                {dashboardQuickNotice && (
-                  <div className="rounded-lg bg-emerald-500/10 border border-emerald-500/25 px-3.5 py-2 flex items-center justify-between gap-2 text-xs text-emerald-200">
-                    <span>{dashboardQuickNotice}</span>
-                    <button
-                      type="button"
-                      onClick={() => setDashboardQuickNotice(null)}
-                      aria-label="Dismiss message"
-                      className="text-emerald-200/70 hover:text-emerald-100 cursor-pointer"
-                    >
-                      <X className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-                )}
-
-                {screenshotStatus?.state === 'success' && (
-                  <div className="rounded-lg bg-emerald-500/10 border border-emerald-500/25 px-3.5 py-2 flex flex-wrap items-center justify-between gap-2 text-xs text-emerald-200">
-                    <span>
-                      Extracted{' '}
-                      <strong className="font-mono">
-                        {screenshotStatus.extractedCount}
-                      </strong>{' '}
-                      odds · {screenshotStatus.orderNote} · All methods updated below.
-                    </span>
-                    <button
-                      type="button"
-                      onClick={handleDismissScreenshot}
-                      aria-label="Dismiss scan summary"
-                      className="text-emerald-200/70 hover:text-emerald-100 cursor-pointer"
-                    >
-                      <X className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-                )}
-
+                {/* Compact Upload / Error Notice */}
                 {screenshotStatus?.state === 'error' && (
                   <div className="rounded-lg bg-rose-500/10 border border-rose-500/25 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-rose-200">
                     <div className="flex items-center gap-2">
@@ -1504,33 +1463,99 @@ export default function App() {
                     )}
                   </div>
                 )}
+
+                {screenshotStatus?.state === 'success' && (
+                  <div className="flex items-center justify-between gap-2 text-[11px] font-mono text-emerald-300 px-1">
+                    <span className="truncate">
+                      Read {screenshotStatus.extractedCount} odds · {screenshotStatus.orderNote}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={handleDismissScreenshot}
+                      aria-label="Dismiss scan summary"
+                      className="text-emerald-300/70 hover:text-emerald-200 cursor-pointer shrink-0"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                )}
+
+                {/* Step 3: IMMEDIATE Prediction Directly Below Add Odd Button */}
+                <SimplePredictionBox
+                  prediction={adaptiveResult.prediction}
+                  latestVerification={latestVerification}
+                  verifications={memoryStore.verifications}
+                  recentValues={analysis.values}
+                  isSampleData={isSampleData}
+                  roundCount={analysis.values.length}
+                />
+
+                {/* Step 4: Loss-Protection Shield (Psychology, House Reality & Bankroll Stop-Loss) */}
+                <LossProtectionCard
+                  chronologicalValues={analysis.values}
+                  guard={sessionGuard}
+                  onUpdateGuard={handleUpdateSessionGuard}
+                />
+
+                {/* Clean Toggle to Expand Full Details if Wanted */}
+                <div className="pt-1 flex items-center justify-between gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setShowFullDashboard((prev) => !prev)}
+                    className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-400 hover:text-slate-100 transition-colors cursor-pointer"
+                  >
+                    {showFullDashboard ? (
+                      <>
+                        <ChevronUp className="w-4 h-4" />
+                        Hide Full Analysis &amp; Charts
+                      </>
+                    ) : (
+                      <>
+                        <ChevronDown className="w-4 h-4" />
+                        Show Full Analysis &amp; Charts
+                      </>
+                    )}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => selectSection('scanner')}
+                    className="text-xs text-slate-500 hover:text-slate-200 transition-colors cursor-pointer"
+                  >
+                    Edit Scanned Numbers
+                  </button>
+                </div>
               </section>
 
-              <NextRoundSuggestion
-                prediction={adaptiveResult.prediction}
-                learningEnabled={memoryStore.enabled}
-                onRecordActual={(v) => handleRecordActual(v, 'manual')}
-                latestVerification={latestVerification}
-                verifications={memoryStore.verifications}
-              />
+              {/* Full Detailed Analysis & Charts (Collapsed by Default for Simplicity) */}
+              {showFullDashboard && (
+                <div className="space-y-6">
+                  <NextRoundSuggestion
+                    prediction={adaptiveResult.prediction}
+                    learningEnabled={memoryStore.enabled}
+                    onRecordActual={(v) => handleRecordActual(v, 'manual')}
+                    latestVerification={latestVerification}
+                    verifications={memoryStore.verifications}
+                  />
 
-              <SummaryDashboard analysis={analysis} />
+                  <SummaryDashboard analysis={analysis} />
 
-              <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-stretch">
-                <MarkovMatrix analysis={analysis} />
-                <NGramMatcher
-                  analysis={analysis}
-                  selectedPattern={selectedPattern}
-                  onPatternChange={setSelectedPattern}
-                  matchResult={matchResult}
-                  onHighlightRounds={setHighlightedRounds}
-                />
-              </div>
+                  <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-stretch">
+                    <MarkovMatrix analysis={analysis} />
+                    <NGramMatcher
+                      analysis={analysis}
+                      selectedPattern={selectedPattern}
+                      onPatternChange={setSelectedPattern}
+                      matchResult={matchResult}
+                      onHighlightRounds={setHighlightedRounds}
+                    />
+                  </div>
 
-              <SequenceChart
-                analysis={analysis}
-                highlightedRounds={highlightedRounds}
-              />
+                  <SequenceChart
+                    analysis={analysis}
+                    highlightedRounds={highlightedRounds}
+                  />
+                </div>
+              )}
             </div>
           )}
 
@@ -1578,6 +1603,10 @@ export default function App() {
               }
               onExportCsv={handleExportCsv}
               totalSqliteRounds={dbStats.roundCount}
+              prediction={adaptiveResult.prediction}
+              latestVerification={latestVerification}
+              verifications={memoryStore.verifications}
+              recentValues={analysis.values}
             />
           )}
 

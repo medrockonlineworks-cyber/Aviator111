@@ -969,21 +969,74 @@ export function computeAdaptivePrediction(
     };
   }
 
-  let predictedState: StateCategory = 'Low';
-  let bestScore = -1;
+  // Compute exact mixture CDF quantiles across Low, Medium, and High weighted by
+  // finalProbs so Method 2 is not trapped in Low (< 1.50x) when Medium + High > 50%.
+  const stateSorted: Record<StateCategory, number[]> = {
+    Low: [],
+    Medium: [],
+    High: [],
+  };
   for (const s of STATE_ORDER) {
-    if (scenarios[s].pointEstimate === null) continue;
-    if (scenarios[s].probability > bestScore) {
-      bestScore = scenarios[s].probability;
-      predictedState = s;
-    }
+    const triSamples = triValBuckets ? triValBuckets[s] : [];
+    const m1Samples = tables.valuesByMarkov1[s1][s];
+    const allSamples = tables.valuesByState[s];
+    const chosen =
+      triSamples.length >= 3
+        ? triSamples
+        : m1Samples.length >= 3
+          ? m1Samples
+          : allSamples;
+    const bounded = chosen.length > 100 ? chosen.slice(-100) : chosen;
+    stateSorted[s] = [...bounded].sort((a, b) => a - b);
   }
 
-  const top = scenarios[predictedState];
+  const evalStateMixtureQuantile = (q: number): number | null => {
+    const pL = Math.max(0, finalProbs.Low);
+    const pM = Math.max(0, finalProbs.Medium);
+    const pH = Math.max(0, finalProbs.High);
+    const totalP = pL + pM + pH || 1;
+    const nL = pL / totalP;
+    const nM = pM / totalP;
+    const nH = pH / totalP;
+    const cq = Math.max(0.01, Math.min(0.99, q));
+
+    const stateDefault = (s: StateCategory, u: number): number => {
+      if (s === 'Low') return 1.0 + u * Math.max(0.1, thresholds.lowMax - 1.0);
+      if (s === 'Medium') {
+        return (
+          thresholds.lowMax +
+          u * Math.max(0.2, thresholds.highMin - thresholds.lowMax)
+        );
+      }
+      return thresholds.highMin / Math.max(0.12, 1 - u * 0.85);
+    };
+
+    const pick = (s: StateCategory, u: number): number => {
+      const arr = stateSorted[s];
+      if (arr.length === 0) return stateDefault(s, u);
+      return computeQuantile(arr, u);
+    };
+
+    if (cq <= nL && nL > 0) return pick('Low', cq / nL);
+    if (cq <= nL + nM && nM > 0) return pick('Medium', (cq - nL) / nM);
+    return pick('High', nH > 0 ? (cq - nL - nM) / nH : 0.5);
+  };
+
   const fallbackVal = activeValues[n - 1];
-  const pointEstimate = top.pointEstimate ?? fallbackVal;
-  const rangeLow = top.rangeLow ?? pointEstimate;
-  const rangeHigh = top.rangeHigh ?? pointEstimate;
+  const pointEstimate = Math.max(
+    1.0,
+    evalStateMixtureQuantile(0.5) ?? fallbackVal
+  );
+  const rangeLow = Math.max(
+    1.0,
+    Math.min(pointEstimate, evalStateMixtureQuantile(lowerQuantile) ?? pointEstimate)
+  );
+  const rangeHigh = Math.max(
+    pointEstimate,
+    evalStateMixtureQuantile(1 - lowerQuantile) ?? pointEstimate
+  );
+  const predictedState: StateCategory = classifyValue(pointEstimate, thresholds);
+  const top = scenarios[predictedState];
 
   const allArchiveValues = trainingSegments.flat();
   const expertInsights = computeExpertInsights(

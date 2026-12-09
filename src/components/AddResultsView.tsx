@@ -2,16 +2,18 @@ import React, { useRef, useState } from 'react';
 import { Download, FileSpreadsheet, Plus, Upload } from 'lucide-react';
 import {
   AVIATOR_COLOR_THEMES,
+  NextRoundPrediction,
   classifyAviatorColor,
-  formatNumber,
 } from '../lib/analysis';
 import { parseMultipliersFromCsv } from '../lib/csvTools';
+import { VerificationEntry } from '../lib/learning';
 import {
   DataInputPanel,
   ImportMode,
   ScreenshotStatus,
   SequenceOrderMode,
 } from './DataInputPanel';
+import { SimplePredictionBox } from './SimplePredictionBox';
 
 interface AddResultsViewProps {
   rawInput: string;
@@ -33,6 +35,10 @@ interface AddResultsViewProps {
   onImportCsvValues: (values: number[], mode: ImportMode) => void;
   onExportCsv: () => void;
   totalSqliteRounds: number;
+  prediction?: NextRoundPrediction | null;
+  latestVerification?: VerificationEntry | null;
+  verifications?: VerificationEntry[];
+  recentValues?: number[];
 }
 
 export const AddResultsView: React.FC<AddResultsViewProps> = ({
@@ -40,6 +46,10 @@ export const AddResultsView: React.FC<AddResultsViewProps> = ({
   onImportCsvValues,
   onExportCsv,
   totalSqliteRounds,
+  prediction = null,
+  latestVerification = null,
+  verifications = [],
+  recentValues = [],
   ...panelProps
 }) => {
   const [singleValue, setSingleValue] = useState('');
@@ -130,29 +140,21 @@ export const AddResultsView: React.FC<AddResultsViewProps> = ({
             <button
               type="submit"
               disabled={!singleValid}
-              className="h-11 px-4 inline-flex items-center gap-1.5 text-xs font-semibold text-slate-950 bg-slate-100 hover:bg-white disabled:opacity-40 rounded-lg transition-colors cursor-pointer shrink-0"
+              className="h-11 px-4 inline-flex items-center gap-1.5 text-xs font-semibold text-slate-950 bg-emerald-400 hover:bg-emerald-300 disabled:opacity-40 disabled:bg-white/[0.1] disabled:text-slate-300 rounded-lg transition-colors cursor-pointer shrink-0"
             >
               <Plus className="w-4 h-4" />
-              Save Round
+              Add Odd
             </button>
           </form>
 
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] font-mono text-slate-500">
-            <span>
-              <span className="text-sky-400">Blue</span> &lt; 2.00x
-            </span>
-            <span>
-              <span className="text-purple-400">Purple</span> 2.00x–9.99x
-            </span>
-            <span>
-              <span className="text-pink-400">Pink</span> ≥ 10.00x
-            </span>
-            {singleValid && (
-              <span className="text-slate-300 ml-auto">
-                Ready: {formatNumber(parsedSingle)}x
-              </span>
-            )}
-          </div>
+          {/* Immediate Prediction right below Add Odd button */}
+          <SimplePredictionBox
+            prediction={prediction}
+            latestVerification={latestVerification}
+            verifications={verifications}
+            recentValues={recentValues}
+            roundCount={recentValues.length}
+          />
         </section>
 
         <section className="bg-[#121722] border border-white/[0.08] rounded-xl p-6 space-y-4">
