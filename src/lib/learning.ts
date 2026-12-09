@@ -10,6 +10,7 @@ import {
   computeNextRoundPrediction,
   getParetoStateProbs,
 } from './analysis';
+import { computeThreeMethodAnalysis } from './threeMethodEngine';
 
 const STORAGE_KEY = 'sequencelab_adaptive_memory_v1';
 const MAX_SEGMENTS = 60;
@@ -581,11 +582,51 @@ export function computeAdaptivePrediction(
     0
   );
 
-  // If background learning is disabled, fall back cleanly to single-sequence prediction
+  // If background learning is disabled, fall back cleanly to single-sequence 3-method prediction
   if (!store.enabled) {
     const singleAnalysis = analyzeSequence(activeValues, thresholds);
+    const basePred = computeNextRoundPrediction(singleAnalysis);
+    if (!basePred) {
+      return {
+        prediction: null,
+        calibration: {
+          weights: { ...DEFAULT_WEIGHTS },
+          biasByState: { Low: 0, Medium: 0, High: 0 },
+          lowerQuantile: 0.25,
+          walkForwardSteps: 0,
+          walkForwardStateHits: 0,
+          walkForwardRangeHits: 0,
+        },
+        backgroundRoundCount,
+        segmentCount: store.segments.length,
+      };
+    }
+
+    const threeMethods = computeThreeMethodAnalysis([activeValues], activeValues, {
+      pointEstimate: basePred.pointEstimate,
+      rangeLow: basePred.rangeLow,
+      rangeHigh: basePred.rangeHigh,
+      confidence: basePred.confidence,
+      walkForwardSteps: 0,
+      walkForwardStateHits: 0,
+      walkForwardRangeHits: 0,
+      rationale: basePred.basisSummary,
+    });
+
+    const bestState = classifyValue(threeMethods.bestPointEstimate, thresholds);
+
     return {
-      prediction: computeNextRoundPrediction(singleAnalysis),
+      prediction: {
+        ...basePred,
+        predictedState: bestState,
+        predictedColor: threeMethods.bestColor,
+        pointEstimate: threeMethods.bestPointEstimate,
+        rangeLow: threeMethods.bestRangeLow,
+        rangeHigh: threeMethods.bestRangeHigh,
+        confidence: threeMethods.bestConfidence,
+        basisSummary: `Best of 3 methods (${threeMethods.selectionReason})`,
+        threeMethods,
+      },
       calibration: {
         weights: { ...DEFAULT_WEIGHTS },
         biasByState: { Low: 0, Medium: 0, High: 0 },
@@ -912,25 +953,43 @@ export function computeAdaptivePrediction(
     thresholds
   );
 
-  const basisSummary = `5-expert Pareto 97% RTP + adaptive model across ${tables.totalSeen.toLocaleString()} rounds (${
-    store.segments.length
-  } ${store.segments.length === 1 ? 'session' : 'sessions'}) · ${totalTriMatches} 3-gram matches`;
+  const numberRationale = `${tables.totalSeen.toLocaleString()} rounds · ${totalTriMatches} 3-gram matches · ${totalMarkovTransitions} transitions after ${s1}`;
+
+  const threeMethods = computeThreeMethodAnalysis(
+    trainingSegments,
+    activeValues,
+    {
+      pointEstimate,
+      rangeLow,
+      rangeHigh,
+      confidence: top.probability,
+      walkForwardSteps,
+      walkForwardStateHits,
+      walkForwardRangeHits,
+      rationale: numberRationale,
+    }
+  );
+
+  const bestState = classifyValue(threeMethods.bestPointEstimate, thresholds);
+  const basisSummary = `Best scenario from 3 methods · ${threeMethods.selectionReason} (${tables.totalSeen.toLocaleString()} rounds)`;
 
   return {
     prediction: {
       nextRoundNumber: n + 1,
       lastValue: activeValues[n - 1],
       lastState: s1,
-      predictedState,
-      pointEstimate,
-      rangeLow,
-      rangeHigh,
-      confidence: top.probability,
+      predictedState: bestState,
+      predictedColor: threeMethods.bestColor,
+      pointEstimate: threeMethods.bestPointEstimate,
+      rangeLow: threeMethods.bestRangeLow,
+      rangeHigh: threeMethods.bestRangeHigh,
+      confidence: threeMethods.bestConfidence,
       scenarios,
       basisSummary,
       threeGramMatches: totalTriMatches,
       markovTransitions: totalMarkovTransitions,
       expertInsights,
+      threeMethods,
     },
     calibration,
     backgroundRoundCount: tables.totalSeen,

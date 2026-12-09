@@ -2,6 +2,61 @@ export type StateCategory = 'Low' | 'Medium' | 'High';
 
 export const STATE_ORDER: readonly StateCategory[] = ['Low', 'Medium', 'High'] as const;
 
+/** Official Aviator color bands: Blue (<2.00x), Purple (2.00x–9.99x), Pink (>=10.00x) */
+export type AviatorColor = 'Blue' | 'Purple' | 'Pink';
+
+export const AVIATOR_COLOR_ORDER: readonly AviatorColor[] = [
+  'Blue',
+  'Purple',
+  'Pink',
+] as const;
+
+export interface AviatorColorTheme {
+  label: AviatorColor;
+  rangeLabel: string;
+  hex: string;
+  textClass: string;
+  barClass: string;
+  softBgClass: string;
+  borderClass: string;
+}
+
+export const AVIATOR_COLOR_THEMES: Record<AviatorColor, AviatorColorTheme> = {
+  Blue: {
+    label: 'Blue',
+    rangeLabel: '1.00x – 1.99x',
+    hex: '#38BDF8',
+    textClass: 'text-sky-400',
+    barClass: 'bg-sky-400',
+    softBgClass: 'bg-sky-500/12',
+    borderClass: 'border-sky-400/30',
+  },
+  Purple: {
+    label: 'Purple',
+    rangeLabel: '2.00x – 9.99x',
+    hex: '#C084FC',
+    textClass: 'text-purple-400',
+    barClass: 'bg-purple-400',
+    softBgClass: 'bg-purple-500/12',
+    borderClass: 'border-purple-400/30',
+  },
+  Pink: {
+    label: 'Pink',
+    rangeLabel: '10.00x+',
+    hex: '#F472B6',
+    textClass: 'text-pink-400',
+    barClass: 'bg-pink-400',
+    softBgClass: 'bg-pink-500/12',
+    borderClass: 'border-pink-400/30',
+  },
+};
+
+export function classifyAviatorColor(value: number): AviatorColor {
+  if (value < 2.0) return 'Blue';
+  if (value < 10.0) return 'Purple';
+  return 'Pink';
+}
+
 export interface Thresholds {
   lowMax: number;
   highMin: number;
@@ -522,6 +577,61 @@ export function computeExpertInsights(
   };
 }
 
+export function getParetoColorProbs(
+  rtp: number = AVIATOR_RTP
+): Record<AviatorColor, number> {
+  const pAtLeast2 = paretoSurvivalProb(2.0, rtp); // 0.485
+  const pAtLeast10 = paretoSurvivalProb(10.0, rtp); // 0.097
+  return {
+    Blue: 1 - pAtLeast2, // 0.515
+    Purple: pAtLeast2 - pAtLeast10, // 0.388
+    Pink: pAtLeast10, // 0.097
+  };
+}
+
+export type AnalysisMethodId = 'color' | 'number' | 'pareto';
+
+export interface MethodForecast {
+  id: AnalysisMethodId;
+  label: string;
+  shortLabel: string;
+  predictedColor: AviatorColor;
+  colorProbs: Record<AviatorColor, number>; // percentages 0..100
+  pointEstimate: number;
+  rangeLow: number;
+  rangeHigh: number;
+  confidence: number; // percentage 0..100
+  walkForwardAccuracyPct: number | null;
+  walkForwardRangeHitPct: number | null;
+  brierScore: number | null;
+  score: number; // composite ranking score (higher is better)
+  rationale: string;
+}
+
+export interface ColorPatternSummary {
+  lastColor: AviatorColor;
+  recentColors: Array<{ value: number; color: AviatorColor }>;
+  currentStreakColor: AviatorColor;
+  currentStreakLength: number;
+  roundsSincePink: number;
+  patternLabel: string;
+  patternMatches: number;
+  colorProbs: Record<AviatorColor, number>; // percentages 0..100
+}
+
+export interface ThreeMethodAnalysis {
+  methods: [MethodForecast, MethodForecast, MethodForecast];
+  bestMethodId: AnalysisMethodId;
+  selectionMode: 'full-consensus' | 'majority-consensus' | 'top-scorer';
+  selectionReason: string;
+  bestColor: AviatorColor;
+  bestPointEstimate: number;
+  bestRangeLow: number;
+  bestRangeHigh: number;
+  bestConfidence: number;
+  colorSummary: ColorPatternSummary;
+}
+
 export interface StateEstimateScenario {
   state: StateCategory;
   probability: number;
@@ -536,6 +646,7 @@ export interface NextRoundPrediction {
   lastValue: number;
   lastState: StateCategory;
   predictedState: StateCategory;
+  predictedColor?: AviatorColor;
   pointEstimate: number;
   rangeLow: number;
   rangeHigh: number;
@@ -545,6 +656,7 @@ export interface NextRoundPrediction {
   threeGramMatches: number;
   markovTransitions: number;
   expertInsights?: ExpertInsights;
+  threeMethods?: ThreeMethodAnalysis;
 }
 
 function computeQuantile(sorted: number[], q: number): number {

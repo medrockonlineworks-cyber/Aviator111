@@ -8,10 +8,11 @@ import {
   X,
 } from 'lucide-react';
 import {
+  AVIATOR_COLOR_THEMES,
   NextRoundPrediction,
-  STATE_ORDER,
   STATE_THEMES,
   SequenceAnalysis,
+  classifyAviatorColor,
   formatNumber,
   formatPercent,
 } from '../lib/analysis';
@@ -214,84 +215,105 @@ export const SplitScreenLiveMode: React.FC<SplitScreenLiveModeProps> = ({
           )}
         </div>
 
-        {/* Zone 2: Live Next-Odd Projection */}
+        {/* Zone 2: Live Next-Odd Best Scenario Projection */}
         <div className="p-4 space-y-3">
-          {prediction && primaryTheme && lastTheme ? (
-            <>
-              <p className="text-sm text-slate-200 leading-snug">
-                After{' '}
-                <span className={`font-mono font-semibold tabular-nums ${lastTheme.textClass}`}>
-                  {formatNumber(prediction.lastValue)}
-                </span>{' '}
-                <span className="text-xs text-slate-400">({prediction.lastState})</span>, next odd:
-              </p>
+          {prediction ? (
+            (() => {
+              const lastColor = classifyAviatorColor(prediction.lastValue);
+              const lastColTheme = AVIATOR_COLOR_THEMES[lastColor];
+              const predColor =
+                prediction.predictedColor ??
+                classifyAviatorColor(prediction.pointEstimate);
+              const predColTheme = AVIATOR_COLOR_THEMES[predColor];
+              const threeMethods = prediction.threeMethods;
 
-              <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-2">
-                <div className="flex items-baseline gap-2.5">
-                  <span className="font-mono text-3xl font-semibold text-slate-50 tabular-nums tracking-tight">
-                    ~{formatNumber(prediction.pointEstimate)}
-                  </span>
-                  <span className={`text-sm font-semibold ${primaryTheme.textClass}`}>
-                    {prediction.predictedState}
-                  </span>
-                  <span className="font-mono text-xs text-slate-400 tabular-nums">
-                    {formatPercent(prediction.confidence)}
-                  </span>
-                </div>
-
-                <div className="font-mono text-lg font-semibold text-slate-200 tabular-nums">
-                  {hasRangeSpread ? (
-                    <>
-                      <span className="text-xs font-sans font-normal text-slate-400 mr-1.5">
-                        from
+              return (
+                <>
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <p className="text-sm text-slate-200 leading-snug">
+                      After{' '}
+                      <span
+                        className={`font-mono font-semibold tabular-nums ${lastColTheme.textClass}`}
+                      >
+                        {formatNumber(prediction.lastValue)}x
+                      </span>{' '}
+                      <span className="text-xs text-slate-400">({lastColor})</span>,
+                      best scenario:
+                    </p>
+                    {threeMethods && (
+                      <span className="text-[11px] font-mono text-emerald-300">
+                        {threeMethods.selectionReason}
                       </span>
-                      {formatNumber(prediction.rangeLow)}
-                      <span className="text-xs font-sans font-normal text-slate-400 mx-1.5">
-                        to
+                    )}
+                  </div>
+
+                  <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-2">
+                    <div className="flex items-baseline gap-2.5">
+                      <span className="font-mono text-3xl font-semibold text-slate-50 tabular-nums tracking-tight">
+                        ~{formatNumber(prediction.pointEstimate)}x
                       </span>
-                      {formatNumber(prediction.rangeHigh)}
-                    </>
-                  ) : (
-                    formatNumber(prediction.pointEstimate)
-                  )}
-                </div>
-              </div>
-
-              {/* Tight 3-Column Category Bands */}
-              <div className="grid grid-cols-3 gap-2 pt-2 border-t border-white/[0.06]">
-                {STATE_ORDER.map((state) => {
-                  const sc = prediction.scenarios[state];
-                  const theme = STATE_THEMES[state];
-                  const isTop = state === prediction.predictedState;
-                  const band =
-                    sc.rangeLow !== null && sc.rangeHigh !== null
-                      ? Math.abs(sc.rangeHigh - sc.rangeLow) >= 0.005
-                        ? `${formatNumber(sc.rangeLow)}–${formatNumber(sc.rangeHigh)}`
-                        : formatNumber(sc.rangeLow)
-                      : '—';
-
-                  return (
-                    <div
-                      key={state}
-                      className={`rounded-lg px-2.5 py-2 bg-[#0B0E14] ${
-                        isTop ? 'ring-1 ring-white/20' : 'opacity-80'
-                      }`}
-                    >
-                      <div className="flex items-center justify-between gap-1 text-[11px]">
-                        <span className={`font-semibold ${theme.textClass}`}>
-                          {state === 'Medium' ? 'Med' : state}
-                        </span>
-                        <span className="font-mono text-slate-200 tabular-nums">
-                          {formatPercent(sc.probability, 0)}
-                        </span>
-                      </div>
-                      <div className="mt-0.5 font-mono text-xs text-slate-300 tabular-nums truncate">
-                        {band}
-                      </div>
+                      <span
+                        className={`text-sm font-semibold ${predColTheme.textClass}`}
+                      >
+                        {predColor}
+                      </span>
+                      <span className="font-mono text-xs text-slate-400 tabular-nums">
+                        {formatPercent(prediction.confidence)}
+                      </span>
                     </div>
-                  );
-                })}
-              </div>
+
+                    <div className="font-mono text-lg font-semibold text-slate-200 tabular-nums">
+                      {hasRangeSpread ? (
+                        <>
+                          <span className="text-xs font-sans font-normal text-slate-400 mr-1.5">
+                            from
+                          </span>
+                          {formatNumber(prediction.rangeLow)}x
+                          <span className="text-xs font-sans font-normal text-slate-400 mx-1.5">
+                            to
+                          </span>
+                          {formatNumber(prediction.rangeHigh)}x
+                        </>
+                      ) : (
+                        `${formatNumber(prediction.pointEstimate)}x`
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Tight 3-Method Comparison Strip */}
+                  {threeMethods && (
+                    <div className="grid grid-cols-3 gap-2 pt-2 border-t border-white/[0.06]">
+                      {threeMethods.methods.map((m) => {
+                        const mTheme = AVIATOR_COLOR_THEMES[m.predictedColor];
+                        const isBest = m.id === threeMethods.bestMethodId;
+                        return (
+                          <div
+                            key={m.id}
+                            className={`rounded-lg px-2.5 py-2 bg-[#0B0E14] ${
+                              isBest ? 'ring-1 ring-white/25' : 'opacity-80'
+                            }`}
+                          >
+                            <div className="flex items-center justify-between gap-1 text-[11px]">
+                              <span className="font-medium text-slate-300 truncate">
+                                {m.shortLabel}
+                              </span>
+                              <span
+                                className={`font-semibold shrink-0 ${mTheme.textClass}`}
+                              >
+                                {m.predictedColor}
+                              </span>
+                            </div>
+                            <div className="mt-0.5 font-mono text-xs text-slate-100 tabular-nums truncate">
+                              ~{formatNumber(m.pointEstimate)}x
+                            </div>
+                            <div className="font-mono text-[10px] text-slate-400 tabular-nums truncate">
+                              {formatNumber(m.rangeLow)}–{formatNumber(m.rangeHigh)}
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
 
               {/* Compact Pareto 97% RTP Survival Targets & Regime */}
               {prediction.expertInsights && (
@@ -326,24 +348,36 @@ export const SplitScreenLiveMode: React.FC<SplitScreenLiveModeProps> = ({
                 </div>
               )}
 
-              {/* Latest Self-Correction Verification Line */}
-              {latestVerification && (
-                <div className="text-[11px] text-slate-400 font-mono tabular-nums pt-1">
-                  Last check: Est ~{formatNumber(latestVerification.predictedValue)} → Actual{' '}
-                  <span className={STATE_THEMES[latestVerification.actualState].textClass}>
-                    {formatNumber(latestVerification.actualValue)}
-                  </span>{' '}
-                  ·{' '}
-                  <span
-                    className={
-                      latestVerification.stateHit ? 'text-emerald-400' : 'text-amber-300'
-                    }
-                  >
-                    {latestVerification.stateHit ? 'Hit' : 'Self-corrected'}
-                  </span>
-                </div>
-              )}
-            </>
+                  {/* Latest Self-Correction Verification Line */}
+                  {latestVerification && (
+                    <div className="text-[11px] text-slate-400 font-mono tabular-nums pt-1">
+                      Last check: Est ~{formatNumber(latestVerification.predictedValue)}x → Actual{' '}
+                      <span
+                        className={
+                          AVIATOR_COLOR_THEMES[
+                            classifyAviatorColor(latestVerification.actualValue)
+                          ].textClass
+                        }
+                      >
+                        {formatNumber(latestVerification.actualValue)}x
+                      </span>{' '}
+                      ·{' '}
+                      <span
+                        className={
+                          latestVerification.rangeHit
+                            ? 'text-emerald-400'
+                            : 'text-amber-300'
+                        }
+                      >
+                        {latestVerification.rangeHit
+                          ? 'Inside range'
+                          : 'Self-corrected'}
+                      </span>
+                    </div>
+                  )}
+                </>
+              );
+            })()
           ) : (
             <p className="text-xs text-slate-400 py-2">
               Enter at least 2 odds above (or upload a screenshot) to start live next-odd suggestions.
@@ -376,21 +410,19 @@ export const SplitScreenLiveMode: React.FC<SplitScreenLiveModeProps> = ({
           {recentItems.length > 0 ? (
             <div className="flex items-center gap-2 overflow-x-auto pb-1 font-mono tabular-nums">
               {recentItems.map((item, idx) => {
-                const theme = STATE_THEMES[item.state];
+                const col = classifyAviatorColor(item.value);
+                const colTheme = AVIATOR_COLOR_THEMES[col];
                 return (
                   <div
                     key={item.round}
-                    className={`shrink-0 px-2.5 py-1.5 rounded-md bg-[#121722] border text-xs ${
+                    className={`shrink-0 px-2.5 py-1.5 rounded-md border text-xs ${
                       idx === 0
-                        ? 'border-white/25 text-slate-50'
-                        : 'border-white/[0.06] text-slate-300'
+                        ? `${colTheme.softBgClass} ${colTheme.borderClass}`
+                        : 'bg-[#121722] border-white/[0.06]'
                     }`}
                   >
-                    <span className={`font-semibold ${theme.textClass}`}>
-                      {formatNumber(item.value)}
-                    </span>
-                    <span className="ml-1 text-[10px] text-slate-500">
-                      {theme.shortLabel}
+                    <span className={`font-semibold ${colTheme.textClass}`}>
+                      {formatNumber(item.value)}x
                     </span>
                   </div>
                 );

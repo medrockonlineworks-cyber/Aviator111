@@ -1,18 +1,40 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowUpCircle, Download, X } from 'lucide-react';
-import { AdaptiveMemoryPanel } from './components/AdaptiveMemoryPanel';
+import {
+  Activity,
+  ArrowUpCircle,
+  BrainCircuit,
+  Calculator,
+  Camera,
+  Database,
+  Download,
+  LayoutDashboard,
+  Menu,
+  PlusCircle,
+  Radio,
+  Settings as SettingsIcon,
+  ShieldCheck,
+  TrendingUp,
+  X,
+} from 'lucide-react';
+import { AddResultsView } from './components/AddResultsView';
+import { AiAnalysisView } from './components/AiAnalysisView';
 import { ApkDownloadModal } from './components/ApkDownloadModal';
 import {
-  DataInputPanel,
   ImportMode,
   ScreenshotStatus,
   SequenceOrderMode,
 } from './components/DataInputPanel';
+import { FairnessCheckerView } from './components/FairnessCheckerView';
+import { HistoryView } from './components/HistoryView';
 import { MarkovMatrix } from './components/MarkovMatrix';
 import { NGramMatcher } from './components/NGramMatcher';
 import { NextRoundSuggestion } from './components/NextRoundSuggestion';
+import { ProbabilityCalculatorView } from './components/ProbabilityCalculatorView';
+import { ScreenshotScannerView } from './components/ScreenshotScannerView';
 import { SequenceChart } from './components/SequenceChart';
+import { SettingsView } from './components/SettingsView';
 import { SplitScreenLiveMode } from './components/SplitScreenLiveMode';
+import { StrategySimulatorView } from './components/StrategySimulatorView';
 import { SummaryDashboard } from './components/SummaryDashboard';
 import {
   DEFAULT_THRESHOLDS,
@@ -26,6 +48,11 @@ import {
   parseNumberInput,
 } from './lib/analysis';
 import {
+  buildRoundsCsv,
+  triggerBinaryDownload,
+  triggerTextDownload,
+} from './lib/csvTools';
+import {
   AdaptiveMemoryStore,
   VerificationEntry,
   clearMemoryStore,
@@ -35,6 +62,7 @@ import {
   recordManualVerification,
   saveMemoryStore,
 } from './lib/learning';
+import { RoundSource, sqliteDb } from './lib/sqliteDb';
 import {
   AppUpdateInfo,
   CURRENT_APP_VERSION,
@@ -43,6 +71,117 @@ import {
   parseGithubRepoSlug,
   saveGithubRepo,
 } from './lib/updates';
+
+type SectionId =
+  | 'dashboard'
+  | 'live'
+  | 'add'
+  | 'scanner'
+  | 'history'
+  | 'ai'
+  | 'probability'
+  | 'simulator'
+  | 'fairness'
+  | 'settings';
+
+interface NavSectionItem {
+  id: SectionId;
+  label: string;
+  group: 'Overview' | 'Data Capture' | 'Analysis & Math' | 'Risk & Audit' | 'System';
+  icon: typeof LayoutDashboard;
+  description: string;
+}
+
+const NAV_SECTIONS: NavSectionItem[] = [
+  {
+    id: 'dashboard',
+    label: 'Dashboard',
+    group: 'Overview',
+    icon: LayoutDashboard,
+    description:
+      '3-method statistical estimate, distribution KPIs, Markov transitions, 3-gram matches, and sequence timeline.',
+  },
+  {
+    id: 'live',
+    label: 'Live Tracker',
+    group: 'Overview',
+    icon: Radio,
+    description:
+      'Compact split-screen round logger synchronized to SQLite with instant next-round statistical updates.',
+  },
+  {
+    id: 'add',
+    label: 'Add Results',
+    group: 'Data Capture',
+    icon: PlusCircle,
+    description:
+      'Quick single-multiplier entry, bulk paste with automatic duplicate removal, and CSV import/export.',
+  },
+  {
+    id: 'scanner',
+    label: 'Screenshot Scanner',
+    group: 'Data Capture',
+    icon: Camera,
+    description:
+      'Extract round history multipliers from screenshots with editable user confirmation before saving to SQLite.',
+  },
+  {
+    id: 'history',
+    label: 'History',
+    group: 'Data Capture',
+    icon: Database,
+    description:
+      'Searchable, filterable offline SQLite ledger of all recorded multipliers with inline editing and CSV export.',
+  },
+  {
+    id: 'ai',
+    label: 'AI Analysis',
+    group: 'Analysis & Math',
+    icon: BrainCircuit,
+    description:
+      'Out-of-sample model evaluation against the 97% RTP Pareto baseline, statistical anomaly checks, and adaptive weights.',
+  },
+  {
+    id: 'probability',
+    label: 'Probability Calculator',
+    group: 'Analysis & Math',
+    icon: Calculator,
+    description:
+      'Exact 97% RTP Pareto survival odds, streak risk probabilities, expected value, and empirical history comparisons.',
+  },
+  {
+    id: 'simulator',
+    label: 'Strategy Simulator',
+    group: 'Risk & Audit',
+    icon: TrendingUp,
+    description:
+      'Historical backtesting, Monte Carlo percentile fan curves, and bankroll stop-loss / take-profit stress tests.',
+  },
+  {
+    id: 'fairness',
+    label: 'Fairness Checker',
+    group: 'Risk & Audit',
+    icon: ShieldCheck,
+    description:
+      'Offline cryptographic SHA-512 and HMAC-SHA256 verifier for documented Provably Fair crash rounds.',
+  },
+  {
+    id: 'settings',
+    label: 'Settings',
+    group: 'System',
+    icon: SettingsIcon,
+    description:
+      'Offline SQLite diagnostics, binary/JSON/CSV backup & restore, GitHub APK updates, and Android build instructions.',
+  },
+];
+
+const NAV_GROUPS: Array<NavSectionItem['group']> = [
+  'Overview',
+  'Data Capture',
+  'Analysis & Math',
+  'Risk & Audit',
+  'System',
+];
 
 function formatSequenceRows(values: number[], perRow = 10): string {
   const rows: string[] = [];
@@ -69,12 +208,20 @@ function readFileAsBase64(file: File): Promise<string> {
   });
 }
 
-function toChronological(values: number[], orderMode: SequenceOrderMode): number[] {
+function toChronological(
+  values: number[],
+  orderMode: SequenceOrderMode
+): number[] {
   return orderMode === 'newest-first' ? [...values].reverse() : [...values];
 }
 
-function fromChronological(chronological: number[], orderMode: SequenceOrderMode): number[] {
-  return orderMode === 'newest-first' ? [...chronological].reverse() : [...chronological];
+function fromChronological(
+  chronological: number[],
+  orderMode: SequenceOrderMode
+): number[] {
+  return orderMode === 'newest-first'
+    ? [...chronological].reverse()
+    : [...chronological];
 }
 
 const DEFAULT_ORDER_MODE: SequenceOrderMode = 'newest-first';
@@ -141,14 +288,18 @@ function getInitialState() {
 
   const latestSaved = store.segments[store.segments.length - 1];
   const hasSavedSegment = Boolean(latestSaved && latestSaved.values.length > 0);
-  // Canonical chronological order (oldest -> newest) for math engine
   const chronologicalValues = hasSavedSegment
     ? latestSaved.values
     : [...SAMPLE_NUMBERS];
-  // Display newest-first at top in the input box by default
-  const displayValues = fromChronological(chronologicalValues, DEFAULT_ORDER_MODE);
+  const displayValues = fromChronological(
+    chronologicalValues,
+    DEFAULT_ORDER_MODE
+  );
   const initialText = formatSequenceRows(displayValues);
-  const initialAnalysis = analyzeSequence(chronologicalValues, DEFAULT_THRESHOLDS);
+  const initialAnalysis = analyzeSequence(
+    chronologicalValues,
+    DEFAULT_THRESHOLDS
+  );
   const initialPattern: [StateCategory, StateCategory, StateCategory] =
     initialAnalysis.lastThreeStates ?? ['Low', 'Low', 'Medium'];
 
@@ -165,16 +316,23 @@ function getInitialState() {
 export default function App() {
   const initial = useMemo(() => getInitialState(), []);
 
+  // Active section & mobile sidebar drawer
+  const [activeSection, setActiveSection] = useState<SectionId>('dashboard');
+  const [mobileMenuOpen, setMobileMenuOpen] = useState<boolean>(false);
+
+  // Offline SQLite reactivity counter
+  const [dbVersion, setDbVersion] = useState<number>(0);
+
   // Persistent background memory & self-correction store
-  const [memoryStore, setMemoryStore] = useState<AdaptiveMemoryStore>(initial.store);
+  const [memoryStore, setMemoryStore] = useState<AdaptiveMemoryStore>(
+    initial.store
+  );
   const [latestVerification, setLatestVerification] =
     useState<VerificationEntry | null>(initial.store.verifications[0] ?? null);
 
-  // Workspace view mode: Full Analysis vs Compact Split-Screen Live
-  const [viewMode, setViewMode] = useState<'full' | 'live'>('full');
   const [showApkModal, setShowApkModal] = useState<boolean>(false);
 
-  // GitHub APK update state (auto-detects updates without wiping memory)
+  // GitHub APK update state
   const [githubRepoInput, setGithubRepoInput] = useState<string>(() =>
     loadSavedGithubRepo()
   );
@@ -184,7 +342,7 @@ export default function App() {
   const [dismissedUpdateBanner, setDismissedUpdateBanner] =
     useState<boolean>(false);
 
-  // Draft form inputs (persisted to localStorage once user pastes/uploads/edits)
+  // Sequence form inputs & committed analysis
   const [rawInput, setRawInput] = useState<string>(initial.initialText);
   const [orderMode, setOrderMode] = useState<SequenceOrderMode>(
     initial.initialOrderMode
@@ -192,23 +350,21 @@ export default function App() {
   const [isSampleData, setIsSampleData] = useState<boolean>(initial.isSample);
   const [dedupeNotice, setDedupeNotice] = useState<string | null>(null);
 
-  // Committed analyzed state (updates when clicking "Analyze Sequence")
   const [committedRaw, setCommittedRaw] = useState<string>(initial.initialText);
   const [committedOrderMode, setCommittedOrderMode] =
     useState<SequenceOrderMode>(initial.initialOrderMode);
   const [analysis, setAnalysis] = useState(initial.initialAnalysis);
 
-  // Active 3-gram pattern (auto-synced on Analyze, manually editable anytime)
-  const [selectedPattern, setSelectedPattern] =
-    useState<[StateCategory, StateCategory, StateCategory]>(initial.initialPattern);
-
-  // Hover sync between 3-gram match list and sequence timeline chart
-  const [highlightedRounds, setHighlightedRounds] = useState<number[] | null>(null);
-
-  // Screenshot extraction state
-  const [screenshotStatus, setScreenshotStatus] = useState<ScreenshotStatus | null>(
+  const [selectedPattern, setSelectedPattern] = useState<
+    [StateCategory, StateCategory, StateCategory]
+  >(initial.initialPattern);
+  const [highlightedRounds, setHighlightedRounds] = useState<number[] | null>(
     null
   );
+
+  // Quick screenshot state (used inside AddResults DataInputPanel & SplitScreenLiveMode)
+  const [screenshotStatus, setScreenshotStatus] =
+    useState<ScreenshotStatus | null>(null);
   const previewUrlRef = useRef<string | null>(null);
   const lastUploadRef = useRef<{ file: File; mode: ImportMode } | null>(null);
 
@@ -224,6 +380,45 @@ export default function App() {
       revokePreviewUrl();
     };
   }, []);
+
+  // Initialize offline SQLite engine & migrate legacy data losslessly
+  useEffect(() => {
+    let active = true;
+    void sqliteDb.init(initial.store).then((ready) => {
+      if (!active || !ready) return;
+      const storedRows = sqliteDb.getAllRoundsChronological();
+      if (storedRows.length === 0 && !initial.isSample) {
+        const draftVals = parseNumberInput(initial.initialText).values;
+        const chrono = toChronological(draftVals, initial.initialOrderMode);
+        if (chrono.length > 0) {
+          sqliteDb.appendRounds(chrono, 'migrated', 'Initial saved sequence');
+        }
+      } else if (storedRows.length > 0 && initial.isSample) {
+        const chrono = storedRows.map((r) => r.multiplier);
+        const display = fromChronological(chrono, DEFAULT_ORDER_MODE);
+        const text = formatSequenceRows(display);
+        const nextAnalysis = analyzeSequence(chrono, DEFAULT_THRESHOLDS);
+        setRawInput(text);
+        setCommittedRaw(text);
+        setIsSampleData(false);
+        setAnalysis(nextAnalysis);
+        if (nextAnalysis.lastThreeStates) {
+          setSelectedPattern([...nextAnalysis.lastThreeStates]);
+        }
+      }
+      setDbVersion((v) => v + 1);
+    });
+    return () => {
+      active = false;
+    };
+    // Run once on mount
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const dbStats = useMemo(() => {
+    void dbVersion;
+    return sqliteDb.getStats();
+  }, [dbVersion]);
 
   const handleGithubRepoChange = (value: string) => {
     setGithubRepoInput(value);
@@ -244,16 +439,12 @@ export default function App() {
       }
 
       setCheckingUpdate(true);
-      if (!silent) {
-        setUpdateError(null);
-      }
+      if (!silent) setUpdateError(null);
       try {
         const info = await checkForGithubUpdate(slug);
         setUpdateInfo(info);
         setUpdateError(null);
-        if (info.hasUpdate) {
-          setDismissedUpdateBanner(false);
-        }
+        if (info.hasUpdate) setDismissedUpdateBanner(false);
       } catch (err: unknown) {
         if (!silent) {
           setUpdateError(
@@ -269,21 +460,17 @@ export default function App() {
     [githubRepoInput]
   );
 
-  // Silently check for newer GitHub APK releases once on startup if a repo is configured
   useEffect(() => {
     if (parseGithubRepoSlug(githubRepoInput)) {
       void runUpdateCheck(true);
     }
-    // Only run automatic check once on initial mount
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const draftPreview = useMemo(() => parseNumberInput(rawInput), [rawInput]);
 
   const hasUnappliedChanges = useMemo(() => {
-    const rawChanged = rawInput !== committedRaw;
-    const orderChanged = orderMode !== committedOrderMode;
-    return rawChanged || orderChanged;
+    return rawInput !== committedRaw || orderMode !== committedOrderMode;
   }, [rawInput, committedRaw, orderMode, committedOrderMode]);
 
   const matchResult = useMemo(
@@ -304,6 +491,19 @@ export default function App() {
   const persistStore = (nextStore: AdaptiveMemoryStore) => {
     setMemoryStore(nextStore);
     saveMemoryStore(nextStore);
+    if (sqliteDb.isReady() && nextStore.verifications.length > 0) {
+      sqliteDb.syncVerifications(nextStore.verifications);
+      setDbVersion((v) => v + 1);
+    }
+  };
+
+  const syncSequenceToSqlite = (
+    chronologicalValues: number[],
+    source: RoundSource
+  ) => {
+    if (!sqliteDb.isReady()) return;
+    sqliteDb.replaceAllRounds(chronologicalValues, source);
+    setDbVersion((v) => v + 1);
   };
 
   const runAnalysis = (
@@ -311,6 +511,8 @@ export default function App() {
     thresholds: Thresholds,
     options?: {
       source?: 'manual' | 'screenshot' | 'sample';
+      sqliteSource?: RoundSource;
+      syncSqlite?: boolean;
       recordInBackground?: boolean;
       baseStore?: AdaptiveMemoryStore;
       overrideOrderMode?: SequenceOrderMode;
@@ -328,9 +530,16 @@ export default function App() {
       setSelectedPattern([...nextAnalysis.lastThreeStates]);
     }
 
+    const source = options?.source ?? 'manual';
+    if (options?.syncSqlite !== false && source !== 'sample') {
+      const sqlSrc: RoundSource =
+        options?.sqliteSource ??
+        (source === 'screenshot' ? 'screenshot' : 'manual');
+      syncSequenceToSqlite(chronologicalValues, sqlSrc);
+    }
+
     const activeStore = options?.baseStore ?? memoryStore;
     const shouldSave = options?.recordInBackground ?? true;
-    const source = options?.source ?? 'manual';
 
     if (shouldSave && activeStore.enabled && chronologicalValues.length > 0) {
       const ingested = ingestSequenceToMemory(
@@ -344,7 +553,6 @@ export default function App() {
         setLatestVerification(ingested.autoVerified);
       }
 
-      // Compute fresh prediction so we can track it for auto-verification on the next upload
       const freshAdaptive = computeAdaptivePrediction(
         chronologicalValues,
         thresholds,
@@ -426,6 +634,7 @@ export default function App() {
 
     runAnalysis(formatted, DEFAULT_THRESHOLDS, {
       source: 'manual',
+      sqliteSource: 'manual',
       recordInBackground: true,
     });
   };
@@ -447,6 +656,7 @@ export default function App() {
     updateUserInput(finalText, orderMode);
     runAnalysis(finalText, DEFAULT_THRESHOLDS, {
       source: 'manual',
+      sqliteSource: 'manual',
       recordInBackground: true,
     });
   };
@@ -459,6 +669,7 @@ export default function App() {
     if (draftPreview.values.length > 0) {
       runAnalysis(rawInput, DEFAULT_THRESHOLDS, {
         source: 'manual',
+        syncSqlite: !isSampleData,
         recordInBackground: false,
         overrideOrderMode: nextMode,
       });
@@ -476,9 +687,9 @@ export default function App() {
     setRawInput(sampleDisplay);
     setIsSampleData(true);
     clearSavedInput();
-    // Do not pollute saved background history with sample data
     runAnalysis(sampleDisplay, DEFAULT_THRESHOLDS, {
       source: 'sample',
+      syncSqlite: false,
       recordInBackground: false,
     });
   };
@@ -491,7 +702,10 @@ export default function App() {
     setRawInput('');
     setIsSampleData(false);
     clearSavedInput();
-    runAnalysis('', DEFAULT_THRESHOLDS, { recordInBackground: false });
+    runAnalysis('', DEFAULT_THRESHOLDS, {
+      syncSqlite: true,
+      recordInBackground: false,
+    });
   };
 
   const handleReverseSequence = () => {
@@ -502,11 +716,15 @@ export default function App() {
     updateUserInput(reversedText, orderMode);
     runAnalysis(reversedText, DEFAULT_THRESHOLDS, {
       source: 'manual',
+      sqliteSource: 'manual',
       recordInBackground: true,
     });
   };
 
-  const handleRecordActual = (actualValue: number) => {
+  const handleRecordActual = (
+    actualValue: number,
+    sqliteSource: RoundSource = 'live'
+  ) => {
     if (!adaptiveResult.prediction) return;
     const { store: verifiedStore, entry } = recordManualVerification(
       memoryStore,
@@ -517,7 +735,6 @@ export default function App() {
     setLatestVerification(entry);
 
     const existing = isSampleData ? [] : parseNumberInput(rawInput).values;
-    // Place newest recorded odd at the top in newest-first mode, or bottom in oldest-first mode
     const extended =
       orderMode === 'newest-first'
         ? [actualValue, ...existing]
@@ -528,14 +745,18 @@ export default function App() {
 
     runAnalysis(nextText, DEFAULT_THRESHOLDS, {
       source: 'manual',
+      sqliteSource,
       recordInBackground: true,
       baseStore: verifiedStore,
     });
   };
 
-  const handleAddLiveOdd = (value: number) => {
+  const handleAddSingleOdd = (
+    value: number,
+    sqliteSource: RoundSource = 'manual'
+  ) => {
     if (adaptiveResult.prediction && memoryStore.enabled && !isSampleData) {
-      handleRecordActual(value);
+      handleRecordActual(value, sqliteSource);
       return;
     }
     const existing = isSampleData ? [] : parseNumberInput(rawInput).values;
@@ -546,6 +767,7 @@ export default function App() {
     updateUserInput(nextText, orderMode);
     runAnalysis(nextText, DEFAULT_THRESHOLDS, {
       source: 'manual',
+      sqliteSource,
       recordInBackground: true,
     });
   };
@@ -560,8 +782,107 @@ export default function App() {
     updateUserInput(nextText, orderMode);
     runAnalysis(nextText, DEFAULT_THRESHOLDS, {
       source: 'manual',
+      sqliteSource: 'live',
       recordInBackground: false,
     });
+  };
+
+  const handleConfirmBatchValues = (
+    incomingValues: number[],
+    mode: ImportMode,
+    sqliteSource: RoundSource
+  ) => {
+    if (incomingValues.length === 0) return;
+    const existingValues =
+      mode === 'merge' && !isSampleData
+        ? parseNumberInput(rawInput).values
+        : [];
+    const mergedResult = mergeSequencesDeduplicated(
+      existingValues,
+      incomingValues,
+      orderMode
+    );
+    const formatted = formatSequenceRows(mergedResult.merged);
+    updateUserInput(formatted, orderMode);
+    if (mergedResult.removedDuplicates > 0) {
+      setDedupeNotice(
+        `Saved ${mergedResult.addedCount} new odds · ${mergedResult.removedDuplicates} replicated removed`
+      );
+    } else {
+      setDedupeNotice(null);
+    }
+    runAnalysis(formatted, DEFAULT_THRESHOLDS, {
+      source: sqliteSource === 'screenshot' ? 'screenshot' : 'manual',
+      sqliteSource,
+      recordInBackground: true,
+    });
+  };
+
+  const handleUpdateSqliteRound = (id: number, newMultiplier: number) => {
+    if (!sqliteDb.updateRoundMultiplier(id, newMultiplier)) return;
+    const rows = sqliteDb.getAllRoundsChronological();
+    const chrono = rows.map((r) => r.multiplier);
+    const display = fromChronological(chrono, orderMode);
+    const nextText = formatSequenceRows(display);
+    updateUserInput(nextText, orderMode);
+    runAnalysis(nextText, DEFAULT_THRESHOLDS, {
+      source: 'manual',
+      syncSqlite: false,
+      recordInBackground: false,
+    });
+    setDbVersion((v) => v + 1);
+  };
+
+  const handleDeleteSqliteRound = (id: number) => {
+    if (!sqliteDb.deleteRound(id)) return;
+    const rows = sqliteDb.getAllRoundsChronological();
+    const chrono = rows.map((r) => r.multiplier);
+    const display = fromChronological(chrono, orderMode);
+    const nextText = formatSequenceRows(display);
+    updateUserInput(nextText, orderMode);
+    runAnalysis(nextText, DEFAULT_THRESHOLDS, {
+      source: 'manual',
+      syncSqlite: false,
+      recordInBackground: false,
+    });
+    setDbVersion((v) => v + 1);
+  };
+
+  const handleExportCsv = () => {
+    const rows = sqliteDb.getAllRoundsChronological();
+    const csv = buildRoundsCsv(rows);
+    const dateStr = new Date().toISOString().slice(0, 10);
+    triggerTextDownload(
+      csv,
+      `aviator-predict-rounds-${dateStr}.csv`,
+      'text/csv;charset=utf-8'
+    );
+  };
+
+  const handleExportSqlite = () => {
+    const bytes = sqliteDb.exportBinary();
+    if (!bytes) return;
+    const dateStr = new Date().toISOString().slice(0, 10);
+    triggerBinaryDownload(bytes, `aviator-predict-${dateStr}.sqlite`);
+  };
+
+  const handleImportSqlite = async (bytes: Uint8Array): Promise<boolean> => {
+    const ok = await sqliteDb.importBinary(bytes);
+    if (!ok) return false;
+    const rows = sqliteDb.getAllRoundsChronological();
+    const chrono = rows.map((r) => r.multiplier);
+    if (chrono.length > 0) {
+      const display = fromChronological(chrono, orderMode);
+      const nextText = formatSequenceRows(display);
+      updateUserInput(nextText, orderMode);
+      runAnalysis(nextText, DEFAULT_THRESHOLDS, {
+        source: 'manual',
+        syncSqlite: false,
+        recordInBackground: true,
+      });
+    }
+    setDbVersion((v) => v + 1);
+    return true;
   };
 
   const handleToggleLearning = (enabled: boolean) => {
@@ -572,6 +893,21 @@ export default function App() {
     const cleared = clearMemoryStore();
     setMemoryStore(cleared);
     setLatestVerification(null);
+  };
+
+  const handleClearAllData = () => {
+    sqliteDb.clearAllRounds();
+    const cleared = clearMemoryStore();
+    setMemoryStore(cleared);
+    setLatestVerification(null);
+    clearSavedInput();
+    setRawInput('');
+    setIsSampleData(false);
+    runAnalysis('', DEFAULT_THRESHOLDS, {
+      syncSqlite: false,
+      recordInBackground: false,
+    });
+    setDbVersion((v) => v + 1);
   };
 
   const handleRestoreBackup = (payload: {
@@ -586,6 +922,8 @@ export default function App() {
       updateUserInput(payload.savedInput.text, payload.savedInput.orderMode);
       runAnalysis(payload.savedInput.text, DEFAULT_THRESHOLDS, {
         source: 'manual',
+        sqliteSource: 'migrated',
+        syncSqlite: true,
         recordInBackground: false,
         baseStore: payload.memoryStore,
         overrideOrderMode: payload.savedInput.orderMode,
@@ -599,6 +937,8 @@ export default function App() {
         updateUserInput(restoredText, orderMode);
         runAnalysis(restoredText, DEFAULT_THRESHOLDS, {
           source: 'manual',
+          sqliteSource: 'migrated',
+          syncSqlite: true,
           recordInBackground: false,
           baseStore: payload.memoryStore,
         });
@@ -629,7 +969,8 @@ export default function App() {
         previewUrl: '',
         fileName: file.name,
         state: 'error',
-        errorMessage: 'Please select a valid image file (PNG, JPG, WebP, or GIF).',
+        errorMessage:
+          'Please select a valid image file (PNG, JPG, WebP, or GIF).',
       });
       return;
     }
@@ -705,6 +1046,7 @@ export default function App() {
 
       runAnalysis(formattedText, DEFAULT_THRESHOLDS, {
         source: 'screenshot',
+        sqliteSource: 'screenshot',
         recordInBackground: true,
       });
 
@@ -713,7 +1055,9 @@ export default function App() {
         detailParts.push(`${mergedResult.addedCount} new added`);
       }
       if (mergedResult.removedDuplicates > 0) {
-        detailParts.push(`${mergedResult.removedDuplicates} replicated removed`);
+        detailParts.push(
+          `${mergedResult.removedDuplicates} replicated removed`
+        );
       }
       if (payload.orderNote) {
         detailParts.push(payload.orderNote);
@@ -740,195 +1084,320 @@ export default function App() {
     }
   };
 
-  const canAnalyze =
-    draftPreview.values.length > 0 &&
-    screenshotStatus?.state !== 'extracting';
-
   const savedBackgroundRounds = useMemo(
-    () => memoryStore.segments.reduce((sum, seg) => sum + seg.values.length, 0),
-    [memoryStore.segments]
+    () =>
+      Math.max(
+        dbStats.roundCount,
+        memoryStore.segments.reduce((sum, seg) => sum + seg.values.length, 0)
+      ),
+    [dbStats.roundCount, memoryStore.segments]
+  );
+
+  const currentNav = useMemo(
+    () => NAV_SECTIONS.find((s) => s.id === activeSection) ?? NAV_SECTIONS[0],
+    [activeSection]
+  );
+
+  const selectSection = (id: SectionId) => {
+    setActiveSection(id);
+    setMobileMenuOpen(false);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const renderSidebarNav = () => (
+    <div className="flex flex-col h-full bg-[#0E131D] border-r border-white/[0.08]">
+      {/* Brand Header */}
+      <div className="h-14 px-5 border-b border-white/[0.08] flex items-center justify-between">
+        <button
+          type="button"
+          onClick={() => selectSection('dashboard')}
+          className="flex items-center gap-2.5 text-left cursor-pointer focus-visible:outline-none"
+        >
+          <div className="w-7 h-7 rounded-lg bg-white/[0.08] border border-white/[0.1] flex items-center justify-center text-sky-400">
+            <Activity className="w-4 h-4" />
+          </div>
+          <div>
+            <div className="text-sm font-bold tracking-tight text-slate-50 leading-none">
+              Aviator Predict
+            </div>
+            <div className="text-[10px] font-mono text-slate-500 mt-0.5 tabular-nums">
+              SQLite · v{CURRENT_APP_VERSION}
+            </div>
+          </div>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setMobileMenuOpen(false)}
+          aria-label="Close navigation menu"
+          className="lg:hidden p-2 text-slate-400 hover:text-slate-100 rounded-lg cursor-pointer"
+        >
+          <X className="w-4 h-4" />
+        </button>
+      </div>
+
+      {/* Grouped 10-Section Navigation */}
+      <nav
+        aria-label="Application sections"
+        className="flex-1 overflow-y-auto px-3 py-4 space-y-5"
+      >
+        {NAV_GROUPS.map((group) => (
+          <div key={group} className="space-y-1">
+            <div className="px-2.5 text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+              {group}
+            </div>
+            {NAV_SECTIONS.filter((item) => item.group === group).map((item) => {
+              const Icon = item.icon;
+              const isActive = activeSection === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => selectSection(item.id)}
+                  className={`w-full min-h-[40px] px-2.5 py-2 rounded-lg flex items-center justify-between gap-2 text-xs font-medium transition-colors cursor-pointer ${
+                    isActive
+                      ? 'bg-white/[0.1] text-slate-50'
+                      : 'text-slate-400 hover:text-slate-200 hover:bg-white/[0.04]'
+                  }`}
+                >
+                  <span className="flex items-center gap-2.5 truncate">
+                    <Icon
+                      className={`w-4 h-4 shrink-0 ${
+                        isActive ? 'text-sky-400' : 'text-slate-500'
+                      }`}
+                    />
+                    <span className="truncate">{item.label}</span>
+                  </span>
+                  {item.id === 'history' && dbStats.roundCount > 0 && (
+                    <span className="font-mono text-[10px] text-slate-400 tabular-nums shrink-0">
+                      {dbStats.roundCount}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+        ))}
+      </nav>
+
+      {/* Bottom APK & Offline Status Footer */}
+      <div className="p-3 border-t border-white/[0.08] space-y-2">
+        <div className="px-2.5 flex items-center justify-between text-[11px] font-mono text-slate-500 tabular-nums">
+          <span>{dbStats.ready ? 'SQLite Offline' : 'Local Store'}</span>
+          <span>{analysis.values.length} active</span>
+        </div>
+        <button
+          type="button"
+          onClick={() => setShowApkModal(true)}
+          className={`w-full inline-flex items-center justify-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-medium transition-colors cursor-pointer ${
+            updateInfo?.hasUpdate
+              ? 'bg-emerald-500/15 hover:bg-emerald-500/25 border-emerald-500/40 text-emerald-200'
+              : 'bg-[#121722] hover:bg-[#1A202E] border-white/[0.08] text-slate-200'
+          }`}
+        >
+          {updateInfo?.hasUpdate ? (
+            <>
+              <ArrowUpCircle className="w-3.5 h-3.5 text-emerald-400" />
+              <span>Update v{updateInfo.latestVersion}</span>
+            </>
+          ) : (
+            <>
+              <Download className="w-3.5 h-3.5 text-slate-400" />
+              <span>APK &amp; Updates</span>
+            </>
+          )}
+        </button>
+      </div>
+    </div>
   );
 
   return (
-    <div className="min-h-screen bg-[#0B0E14] text-slate-100 flex flex-col">
-      {/* Top Bar — 3-Zone Contract */}
-      <header className="sticky top-0 z-30 bg-[#0B0E14]/90 backdrop-blur-md border-b border-white/[0.08]">
-        <div className="max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-8 h-14 flex items-center justify-between gap-8">
-          <a
-            href="#input"
-            className="text-base font-bold tracking-tight text-slate-50 whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400 rounded"
-          >
-            SequenceLab
-          </a>
+    <div className="min-h-screen bg-[#0B0E14] text-slate-100 flex">
+      {/* Desktop 240px Sticky Left Sidebar */}
+      <aside className="hidden lg:block w-60 shrink-0 sticky top-0 h-screen">
+        {renderSidebarNav()}
+      </aside>
 
-          <nav
-            aria-label="Primary sections"
-            className="hidden md:flex items-center gap-6 text-sm font-medium text-slate-400"
+      {/* Mobile Slide-Over Navigation Drawer */}
+      {mobileMenuOpen && (
+        <div
+          className="fixed inset-0 z-50 lg:hidden flex bg-black/70 backdrop-blur-xs"
+          onClick={() => setMobileMenuOpen(false)}
+        >
+          <div
+            className="w-64 max-w-[82vw] h-full"
+            onClick={(e) => e.stopPropagation()}
           >
-            <a
-              href="#input"
-              onClick={() => setViewMode('full')}
-              className="hover:text-slate-100 transition-colors whitespace-nowrap shrink-0"
-            >
-              Data Input
-            </a>
-            <a
-              href="#suggestion"
-              onClick={() => setViewMode('full')}
-              className="hover:text-slate-100 transition-colors whitespace-nowrap shrink-0"
-            >
-              Estimate
-            </a>
-            <a
-              href="#markov"
-              onClick={() => setViewMode('full')}
-              className="hover:text-slate-100 transition-colors whitespace-nowrap shrink-0"
-            >
-              Markov Matrix
-            </a>
-            <a
-              href="#ngram"
-              onClick={() => setViewMode('full')}
-              className="hover:text-slate-100 transition-colors whitespace-nowrap shrink-0"
-            >
-              3-Gram Matcher
-            </a>
-            <a
-              href="#memory"
-              onClick={() => setViewMode('full')}
-              className="hover:text-slate-100 transition-colors whitespace-nowrap shrink-0"
-            >
-              Memory
-            </a>
-          </nav>
-
-          <button
-            type="button"
-            onClick={handleAnalyze}
-            disabled={!canAnalyze}
-            className="px-4 py-1.5 text-xs font-semibold text-slate-950 bg-slate-100 hover:bg-white disabled:opacity-40 disabled:pointer-events-none rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-300"
-          >
-            Analyze Sequence
-          </button>
+            {renderSidebarNav()}
+          </div>
         </div>
-      </header>
+      )}
 
-      {/* Main Content */}
-      <main
-        className={`flex-1 max-w-[1280px] w-full mx-auto px-4 sm:px-6 lg:px-8 ${
-          viewMode === 'live' ? 'py-4 space-y-4' : 'py-8 space-y-6'
-        }`}
-      >
-        {/* In-App APK Update Banner (only shown when a newer GitHub release exists) */}
-        {updateInfo?.hasUpdate && !dismissedUpdateBanner && (
-          <div className="rounded-xl bg-emerald-500/10 border border-emerald-500/30 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-2.5 text-xs sm:text-sm text-emerald-100">
-              <ArrowUpCircle className="h-4 w-4 text-emerald-400 shrink-0" />
-              <span>
-                <span className="font-semibold">
-                  Aviator Predict v{updateInfo.latestVersion}
-                </span>{' '}
-                is available — install directly over your app to keep all saved memory.
+      {/* Main Workspace Column */}
+      <div className="flex-1 min-w-0 flex flex-col">
+        {/* Top Bar (h-14) */}
+        <header className="sticky top-0 z-30 h-14 bg-[#0B0E14]/90 backdrop-blur-md border-b border-white/[0.08] px-4 sm:px-6 flex items-center justify-between gap-4">
+          <div className="flex items-center gap-3 min-w-0">
+            <button
+              type="button"
+              onClick={() => setMobileMenuOpen(true)}
+              aria-label="Open navigation menu"
+              className="lg:hidden min-w-[40px] min-h-[40px] -ml-1.5 flex items-center justify-center rounded-lg text-slate-300 hover:bg-white/[0.06] cursor-pointer"
+            >
+              <Menu className="w-5 h-5" />
+            </button>
+
+            <div className="flex items-center gap-2 text-xs sm:text-sm min-w-0">
+              <span className="text-slate-500 hidden sm:inline">
+                Aviator Predict
+              </span>
+              <span className="text-slate-600 hidden sm:inline">/</span>
+              <span className="font-semibold text-slate-100 truncate">
+                {currentNav.label}
               </span>
             </div>
-            <div className="flex items-center gap-2 shrink-0">
-              <a
-                href={updateInfo.downloadUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-400 hover:bg-emerald-300 text-slate-950 font-semibold text-xs px-3 py-1.5 transition-colors"
-              >
-                <Download className="h-3.5 w-3.5" />
-                <span>Install Update</span>
-              </a>
-              <button
-                type="button"
-                onClick={() => setShowApkModal(true)}
-                className="rounded-lg bg-white/[0.06] hover:bg-white/[0.12] text-emerald-100 text-xs font-medium px-2.5 py-1.5 transition-colors cursor-pointer"
-              >
-                Details
-              </button>
-              <button
-                type="button"
-                onClick={() => setDismissedUpdateBanner(true)}
-                aria-label="Dismiss update notification"
-                className="rounded-lg p-1 text-emerald-200/70 hover:text-emerald-100 hover:bg-white/[0.06] transition-colors cursor-pointer"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
           </div>
-        )}
 
-        {/* Page Heading + Workspace Mode Switch */}
-        <div className="flex flex-wrap items-end justify-between gap-4">
-          <div className="space-y-1">
-            <h1
-              className={`font-semibold tracking-tight text-slate-50 [text-wrap:balance] ${
-                viewMode === 'live' ? 'text-lg sm:text-xl' : 'text-2xl sm:text-3xl'
-              }`}
-            >
-              {viewMode === 'live'
-                ? 'Split-Screen Live Tracker'
-                : 'Historical Sequence & Pattern Analysis'}
-            </h1>
-            {viewMode === 'full' && (
-              <p className="text-sm text-slate-400 max-w-2xl">
-                Inspect outcome distributions, consecutive streaks, first-order Markov state
-                transitions, 3-step N-gram continuations, and self-calibrating next-round estimates.
-              </p>
+          <div className="flex items-center gap-2 shrink-0">
+            {activeSection !== 'add' && (
+              <button
+                type="button"
+                onClick={() => selectSection('add')}
+                className="px-3 py-1.5 text-xs font-medium text-slate-200 bg-[#121722] hover:bg-[#1A202E] border border-white/[0.08] rounded-lg transition-colors whitespace-nowrap cursor-pointer"
+              >
+                + Add Results
+              </button>
+            )}
+            {activeSection !== 'scanner' && (
+              <button
+                type="button"
+                onClick={() => selectSection('scanner')}
+                className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-950 bg-slate-100 hover:bg-white rounded-lg transition-colors whitespace-nowrap cursor-pointer"
+              >
+                <Camera className="w-3.5 h-3.5" />
+                Scan Screenshot
+              </button>
+            )}
+          </div>
+        </header>
+
+        {/* Active Section Body */}
+        <main className="flex-1 w-full max-w-[1200px] mx-auto px-4 sm:px-6 py-6 space-y-6">
+          {/* In-App APK Update Banner */}
+          {updateInfo?.hasUpdate && !dismissedUpdateBanner && (
+            <div className="rounded-xl bg-emerald-500/10 border border-emerald-500/30 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5 text-xs sm:text-sm text-emerald-100">
+                <ArrowUpCircle className="h-4 w-4 text-emerald-400 shrink-0" />
+                <span>
+                  <span className="font-semibold">
+                    Aviator Predict v{updateInfo.latestVersion}
+                  </span>{' '}
+                  is available — install directly over your APK to keep SQLite &amp; memory.
+                </span>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <a
+                  href={updateInfo.downloadUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-400 hover:bg-emerald-300 text-slate-950 font-semibold text-xs px-3 py-1.5 transition-colors"
+                >
+                  <Download className="h-3.5 w-3.5" />
+                  <span>Install Update</span>
+                </a>
+                <button
+                  type="button"
+                  onClick={() => setDismissedUpdateBanner(true)}
+                  aria-label="Dismiss update notification"
+                  className="rounded-lg p-1 text-emerald-200/70 hover:text-emerald-100 hover:bg-white/[0.06] cursor-pointer"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* Section Title Header (compact for Live Tracker) */}
+          <div className="flex flex-wrap items-end justify-between gap-3">
+            <div className="space-y-1">
+              <h1
+                className={`font-semibold tracking-tight text-slate-50 [text-wrap:balance] ${
+                  activeSection === 'live'
+                    ? 'text-lg sm:text-xl'
+                    : 'text-xl sm:text-2xl'
+                }`}
+              >
+                {currentNav.label}
+              </h1>
+              {activeSection !== 'live' && (
+                <p className="text-xs sm:text-sm text-slate-400 max-w-3xl">
+                  {currentNav.description}
+                </p>
+              )}
+            </div>
+
+            {isSampleData && activeSection === 'dashboard' && (
+              <button
+                type="button"
+                onClick={() => selectSection('add')}
+                className="text-xs font-mono text-amber-300 hover:text-amber-200 underline underline-offset-4 cursor-pointer"
+              >
+                Viewing sample sequence · Import your real rounds →
+              </button>
             )}
           </div>
 
-          <div
-            className="inline-flex items-center p-1 bg-[#121722] border border-white/[0.08] rounded-lg shrink-0"
-            role="group"
-            aria-label="Workspace layout mode"
-          >
-            <button
-              type="button"
-              onClick={() => setViewMode('full')}
-              className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400 ${
-                viewMode === 'full'
-                  ? 'bg-white/[0.12] text-slate-100'
-                  : 'text-slate-400 hover:text-slate-200'
-              }`}
-            >
-              Full Analysis
-            </button>
-            <button
-              type="button"
-              onClick={() => setViewMode('live')}
-              className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400 ${
-                viewMode === 'live'
-                  ? 'bg-white/[0.12] text-slate-100'
-                  : 'text-slate-400 hover:text-slate-200'
-              }`}
-            >
-              Split-Screen Live
-            </button>
-          </div>
-        </div>
+          {/* 1. Dashboard */}
+          {activeSection === 'dashboard' && (
+            <div className="space-y-6">
+              <NextRoundSuggestion
+                prediction={adaptiveResult.prediction}
+                learningEnabled={memoryStore.enabled}
+                onRecordActual={(v) => handleRecordActual(v, 'manual')}
+                latestVerification={latestVerification}
+              />
 
-        {viewMode === 'live' ? (
-          <SplitScreenLiveMode
-            analysis={analysis}
-            prediction={adaptiveResult.prediction}
-            latestVerification={latestVerification}
-            backgroundRoundCount={savedBackgroundRounds}
-            learningEnabled={memoryStore.enabled}
-            onAddOdd={handleAddLiveOdd}
-            onUndoLast={handleUndoLastOdd}
-            canUndo={draftPreview.values.length > 0}
-            onUploadScreenshot={handleUploadScreenshot}
-            screenshotStatus={screenshotStatus}
-            onDismissScreenshot={handleDismissScreenshot}
-            onSwitchToFull={() => setViewMode('full')}
-          />
-        ) : (
-          <>
-            {/* Data Input */}
-            <DataInputPanel
+              <SummaryDashboard analysis={analysis} />
+
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-stretch">
+                <MarkovMatrix analysis={analysis} />
+                <NGramMatcher
+                  analysis={analysis}
+                  selectedPattern={selectedPattern}
+                  onPatternChange={setSelectedPattern}
+                  matchResult={matchResult}
+                  onHighlightRounds={setHighlightedRounds}
+                />
+              </div>
+
+              <SequenceChart
+                analysis={analysis}
+                highlightedRounds={highlightedRounds}
+              />
+            </div>
+          )}
+
+          {/* 2. Live Tracker */}
+          {activeSection === 'live' && (
+            <SplitScreenLiveMode
+              analysis={analysis}
+              prediction={adaptiveResult.prediction}
+              latestVerification={latestVerification}
+              backgroundRoundCount={savedBackgroundRounds}
+              learningEnabled={memoryStore.enabled}
+              onAddOdd={(v) => handleAddSingleOdd(v, 'live')}
+              onUndoLast={handleUndoLastOdd}
+              canUndo={draftPreview.values.length > 0}
+              onUploadScreenshot={handleUploadScreenshot}
+              screenshotStatus={screenshotStatus}
+              onDismissScreenshot={handleDismissScreenshot}
+              onSwitchToFull={() => selectSection('dashboard')}
+            />
+          )}
+
+          {/* 3. Add Results */}
+          {activeSection === 'add' && (
+            <AddResultsView
               rawInput={rawInput}
               onRawInputChange={handleRawInputChange}
               onLoadSample={handleLoadSample}
@@ -946,79 +1415,90 @@ export default function App() {
               screenshotStatus={screenshotStatus}
               onDismissScreenshot={handleDismissScreenshot}
               hasUnappliedChanges={hasUnappliedChanges}
+              onAddSingleOdd={(v) => handleAddSingleOdd(v, 'manual')}
+              onImportCsvValues={(vals, mode) =>
+                handleConfirmBatchValues(vals, mode, 'csv')
+              }
+              onExportCsv={handleExportCsv}
+              totalSqliteRounds={dbStats.roundCount}
             />
+          )}
 
-            {/* Next-Round Suggested Number & Range + Self-Correction Feedback */}
-            <NextRoundSuggestion
-              prediction={adaptiveResult.prediction}
-              learningEnabled={memoryStore.enabled}
-              onRecordActual={handleRecordActual}
-              latestVerification={latestVerification}
+          {/* 4. Screenshot Scanner */}
+          {activeSection === 'scanner' && (
+            <ScreenshotScannerView
+              apiBaseUrl={API_BASE}
+              orderMode={orderMode}
+              onConfirmNumbers={(vals, mode) =>
+                handleConfirmBatchValues(vals, mode, 'screenshot')
+              }
             />
+          )}
 
-            {/* Summary & Streak Dashboard (Top Cards) */}
-            <SummaryDashboard analysis={analysis} />
-
-            {/* Two-Column Analytical Core: Markov Matrix + 3-Gram Matcher */}
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-stretch">
-              <MarkovMatrix analysis={analysis} />
-              <NGramMatcher
-                analysis={analysis}
-                selectedPattern={selectedPattern}
-                onPatternChange={setSelectedPattern}
-                matchResult={matchResult}
-                onHighlightRounds={setHighlightedRounds}
-              />
-            </div>
-
-            {/* Interactive Sequence Timeline Chart */}
-            <SequenceChart
-              analysis={analysis}
-              highlightedRounds={highlightedRounds}
+          {/* 5. History */}
+          {activeSection === 'history' && (
+            <HistoryView
+              dbVersion={dbVersion}
+              onUpdateRound={handleUpdateSqliteRound}
+              onDeleteRound={handleDeleteSqliteRound}
+              onExportCsv={handleExportCsv}
+              onGoToAddResults={() => selectSection('add')}
             />
+          )}
 
-            {/* Background Memory & Online Self-Correction Panel */}
-            <AdaptiveMemoryPanel
-              store={memoryStore}
+          {/* 6. AI Analysis */}
+          {activeSection === 'ai' && (
+            <AiAnalysisView
+              chronologicalValues={analysis.values}
+              memoryStore={memoryStore}
               calibration={adaptiveResult.calibration}
               backgroundRoundCount={savedBackgroundRounds}
-              onToggleEnabled={handleToggleLearning}
+              onToggleLearning={handleToggleLearning}
               onClearMemory={handleClearMemory}
             />
-          </>
-        )}
-      </main>
+          )}
 
-      {/* Quiet Minimal Footer */}
-      <footer className="border-t border-white/[0.06] mt-8">
-        <div className="max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-8 py-5 flex flex-wrap items-center justify-between gap-3 text-xs text-slate-500">
-          <span>
-            Aviator Predict · v{CURRENT_APP_VERSION} · Background memory &amp; self-correction weights are stored locally
-          </span>
-          <button
-            type="button"
-            onClick={() => setShowApkModal(true)}
-            className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400 ${
-              updateInfo?.hasUpdate
-                ? 'bg-emerald-500/15 hover:bg-emerald-500/25 border-emerald-500/40 text-emerald-200'
-                : 'bg-[#121722] hover:bg-[#1A202E] border-white/[0.08] text-slate-200'
-            }`}
-          >
-            {updateInfo?.hasUpdate ? (
-              <>
-                <ArrowUpCircle className="h-3.5 w-3.5 text-emerald-400" />
-                <span>Update Available (v{updateInfo.latestVersion})</span>
-              </>
-            ) : (
-              <>
-                <Download className="h-3.5 w-3.5 text-slate-400" />
-                <span>Aviator Predict APK &amp; Updates</span>
-              </>
-            )}
-          </button>
-        </div>
-      </footer>
+          {/* 7. Probability Calculator */}
+          {activeSection === 'probability' && (
+            <ProbabilityCalculatorView chronologicalValues={analysis.values} />
+          )}
 
+          {/* 8. Strategy Simulator */}
+          {activeSection === 'simulator' && (
+            <StrategySimulatorView chronologicalValues={analysis.values} />
+          )}
+
+          {/* 9. Fairness Checker */}
+          {activeSection === 'fairness' && <FairnessCheckerView />}
+
+          {/* 10. Settings */}
+          {activeSection === 'settings' && (
+            <SettingsView
+              dbStats={dbStats}
+              memoryStore={memoryStore}
+              rawInput={rawInput}
+              orderMode={orderMode}
+              savedRoundCount={savedBackgroundRounds}
+              githubRepoInput={githubRepoInput}
+              onGithubRepoChange={handleGithubRepoChange}
+              updateInfo={updateInfo}
+              checkingUpdate={checkingUpdate}
+              updateError={updateError}
+              onCheckForUpdate={() => {
+                void runUpdateCheck(false);
+              }}
+              onToggleLearning={handleToggleLearning}
+              onExportSqlite={handleExportSqlite}
+              onImportSqlite={handleImportSqlite}
+              onExportCsv={handleExportCsv}
+              onRestoreBackup={handleRestoreBackup}
+              onClearAllData={handleClearAllData}
+            />
+          )}
+        </main>
+      </div>
+
+      {/* Preserved APK Download & Backup Modal */}
       <ApkDownloadModal
         isOpen={showApkModal}
         onClose={() => setShowApkModal(false)}

@@ -1,0 +1,245 @@
+import React, { useRef, useState } from 'react';
+import { Download, FileSpreadsheet, Plus, Upload } from 'lucide-react';
+import {
+  AVIATOR_COLOR_THEMES,
+  classifyAviatorColor,
+  formatNumber,
+} from '../lib/analysis';
+import { parseMultipliersFromCsv } from '../lib/csvTools';
+import {
+  DataInputPanel,
+  ImportMode,
+  ScreenshotStatus,
+  SequenceOrderMode,
+} from './DataInputPanel';
+
+interface AddResultsViewProps {
+  rawInput: string;
+  onRawInputChange: (val: string) => void;
+  onLoadSample: () => void;
+  onClear: () => void;
+  onAnalyze: () => void;
+  onReverseSequence: () => void;
+  orderMode: SequenceOrderMode;
+  onOrderModeChange: (mode: SequenceOrderMode) => void;
+  onUploadScreenshot: (file: File, mode: ImportMode) => void;
+  onRetryScreenshot?: () => void;
+  onPasteNumbers: (pastedText: string, replaceSelectionAll: boolean) => void;
+  dedupeNotice: string | null;
+  screenshotStatus: ScreenshotStatus | null;
+  onDismissScreenshot: () => void;
+  hasUnappliedChanges: boolean;
+  onAddSingleOdd: (value: number) => void;
+  onImportCsvValues: (values: number[], mode: ImportMode) => void;
+  onExportCsv: () => void;
+  totalSqliteRounds: number;
+}
+
+export const AddResultsView: React.FC<AddResultsViewProps> = ({
+  onAddSingleOdd,
+  onImportCsvValues,
+  onExportCsv,
+  totalSqliteRounds,
+  ...panelProps
+}) => {
+  const [singleValue, setSingleValue] = useState('');
+  const [csvMode, setCsvMode] = useState<ImportMode>('merge');
+  const [csvStatus, setCsvStatus] = useState<{
+    type: 'success' | 'error';
+    message: string;
+  } | null>(null);
+  const csvFileRef = useRef<HTMLInputElement | null>(null);
+
+  const parsedSingle = Number(singleValue.trim().replace(/[xX]$/, ''));
+  const singleValid =
+    singleValue.trim().length > 0 &&
+    Number.isFinite(parsedSingle) &&
+    parsedSingle >= 1.0 &&
+    parsedSingle <= 1000000;
+  const singleColor = singleValid ? classifyAviatorColor(parsedSingle) : null;
+
+  const handleSingleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!singleValid) return;
+    onAddSingleOdd(parsedSingle);
+    setSingleValue('');
+  };
+
+  const handleCsvFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    try {
+      const text = await file.text();
+      const parsed = parseMultipliersFromCsv(text);
+      if (parsed.values.length === 0) {
+        setCsvStatus({
+          type: 'error',
+          message:
+            'No valid multipliers (≥ 1.00) found in this CSV file.',
+        });
+        return;
+      }
+      onImportCsvValues(parsed.values, csvMode);
+      setCsvStatus({
+        type: 'success',
+        message: `Imported ${parsed.values.length} multipliers from "${file.name}" (${parsed.detectedColumn})${
+          parsed.skippedRows > 0 ? ` · ${parsed.skippedRows} non-numeric rows skipped` : ''
+        }.`,
+      });
+    } catch {
+      setCsvStatus({
+        type: 'error',
+        message: 'Could not read CSV file.',
+      });
+    }
+  };
+
+  return (
+    <div className="space-y-6">
+      {/* Quick Single-Multiplier Entry + CSV Import/Export */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <section className="bg-[#121722] border border-white/[0.08] rounded-xl p-6 space-y-4">
+          <div>
+            <h2 className="text-base font-semibold text-slate-100">
+              Quick Manual Round Entry
+            </h2>
+            <p className="text-xs text-slate-400 mt-0.5">
+              Log one completed crash multiplier immediately into SQLite and re-run all 3 analysis methods.
+            </p>
+          </div>
+
+          <form onSubmit={handleSingleSubmit} className="flex items-center gap-2.5">
+            <div className="relative flex-1">
+              <input
+                type="text"
+                inputMode="decimal"
+                value={singleValue}
+                onChange={(e) => setSingleValue(e.target.value)}
+                placeholder="Enter multiplier (e.g. 1.74 or 4.26)"
+                className="w-full h-11 bg-[#0B0E14] border border-white/[0.1] focus:border-slate-400 rounded-lg px-3.5 pr-20 font-mono text-sm text-slate-100 placeholder:text-slate-600 tabular-nums focus:outline-none"
+              />
+              {singleColor && (
+                <span
+                  className={`absolute right-3 top-1/2 -translate-y-1/2 font-mono text-xs font-semibold ${AVIATOR_COLOR_THEMES[singleColor].textClass}`}
+                >
+                  {singleColor}
+                </span>
+              )}
+            </div>
+            <button
+              type="submit"
+              disabled={!singleValid}
+              className="h-11 px-4 inline-flex items-center gap-1.5 text-xs font-semibold text-slate-950 bg-slate-100 hover:bg-white disabled:opacity-40 rounded-lg transition-colors cursor-pointer shrink-0"
+            >
+              <Plus className="w-4 h-4" />
+              Save Round
+            </button>
+          </form>
+
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] font-mono text-slate-500">
+            <span>
+              <span className="text-sky-400">Blue</span> &lt; 2.00x
+            </span>
+            <span>
+              <span className="text-purple-400">Purple</span> 2.00x–9.99x
+            </span>
+            <span>
+              <span className="text-pink-400">Pink</span> ≥ 10.00x
+            </span>
+            {singleValid && (
+              <span className="text-slate-300 ml-auto">
+                Ready: {formatNumber(parsedSingle)}x
+              </span>
+            )}
+          </div>
+        </section>
+
+        <section className="bg-[#121722] border border-white/[0.08] rounded-xl p-6 space-y-4">
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <h2 className="text-base font-semibold text-slate-100">
+                CSV Dataset Import &amp; Export
+              </h2>
+              <p className="text-xs text-slate-400 mt-0.5">
+                Import spreadsheets with a multiplier column or export all{' '}
+                <span className="font-mono text-slate-200 tabular-nums">
+                  {totalSqliteRounds.toLocaleString()}
+                </span>{' '}
+                SQLite rounds as CSV.
+              </p>
+            </div>
+            <FileSpreadsheet className="w-4 h-4 text-slate-400 shrink-0 mt-1" />
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2.5">
+            <div className="inline-flex items-center p-0.5 bg-[#0B0E14] border border-white/[0.08] rounded-lg">
+              <button
+                type="button"
+                onClick={() => setCsvMode('merge')}
+                className={`px-2.5 py-1.5 text-xs font-medium rounded-md cursor-pointer ${
+                  csvMode === 'merge'
+                    ? 'bg-white/[0.12] text-slate-100'
+                    : 'text-slate-400 hover:text-slate-200'
+                }`}
+              >
+                Merge
+              </button>
+              <button
+                type="button"
+                onClick={() => setCsvMode('replace')}
+                className={`px-2.5 py-1.5 text-xs font-medium rounded-md cursor-pointer ${
+                  csvMode === 'replace'
+                    ? 'bg-white/[0.12] text-slate-100'
+                    : 'text-slate-400 hover:text-slate-200'
+                }`}
+              >
+                Replace
+              </button>
+            </div>
+
+            <input
+              ref={csvFileRef}
+              type="file"
+              accept=".csv,text/csv,text/plain"
+              className="hidden"
+              onChange={handleCsvFile}
+            />
+            <button
+              type="button"
+              onClick={() => csvFileRef.current?.click()}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-slate-100 bg-white/[0.08] hover:bg-white/[0.14] rounded-lg transition-colors cursor-pointer"
+            >
+              <Upload className="w-3.5 h-3.5" />
+              Import CSV
+            </button>
+            <button
+              type="button"
+              onClick={onExportCsv}
+              disabled={totalSqliteRounds === 0}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-slate-200 bg-[#0B0E14] hover:bg-white/[0.08] border border-white/[0.08] disabled:opacity-40 rounded-lg transition-colors cursor-pointer"
+            >
+              <Download className="w-3.5 h-3.5" />
+              Export CSV
+            </button>
+          </div>
+
+          {csvStatus && (
+            <p
+              className={`text-xs ${
+                csvStatus.type === 'success'
+                  ? 'text-emerald-300'
+                  : 'text-rose-400'
+              }`}
+            >
+              {csvStatus.message}
+            </p>
+          )}
+        </section>
+      </div>
+
+      {/* Preserved Full Bulk Sequence Editor & Paste Auto-Dedupe Panel */}
+      <DataInputPanel {...panelProps} />
+    </div>
+  );
+};

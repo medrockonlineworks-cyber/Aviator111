@@ -25,6 +25,14 @@ export default defineConfig(() => {
           if (fs.existsSync(distDir) && fs.existsSync(srcAssets)) {
             fs.cpSync(srcAssets, distAssets, {recursive: true, force: true});
           }
+          const sqlWasmSrc = path.resolve(
+            __dirname,
+            'node_modules/sql.js/dist/sql-wasm.wasm'
+          );
+          const sqlWasmDest = path.resolve(distDir, 'sql-wasm.wasm');
+          if (fs.existsSync(distDir) && fs.existsSync(sqlWasmSrc)) {
+            fs.copyFileSync(sqlWasmSrc, sqlWasmDest);
+          }
         },
       },
     ],
