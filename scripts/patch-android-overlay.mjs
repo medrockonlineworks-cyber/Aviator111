@@ -131,8 +131,11 @@ public class FloatingOverlayPlugin extends Plugin {
         if (activeInstance == null || valuesNewestFirst == null || valuesNewestFirst.length == 0) return;
         JSArray arr = new JSArray();
         for (double v : valuesNewestFirst) {
-            arr.put(v);
+            if (Double.isFinite(v)) {
+                arr.put(Double.valueOf(v));
+            }
         }
+        if (arr.length() == 0) return;
         JSObject data = new JSObject();
         data.put("values", arr);
         activeInstance.notifyListeners("overlayHistorySynced", data, true);
@@ -398,7 +401,6 @@ import com.google.mlkit.vision.text.latin.TextRecognizerOptions;
 import java.nio.ByteBuffer;
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -965,7 +967,7 @@ public class FloatingOverlayService extends Service {
         }
         if (bestRow == null) return null;
 
-        Collections.sort(bestRow, Comparator.comparingInt(a -> a.left));
+        Collections.sort(bestRow, (a, b) -> Integer.compare(a.left, b.left));
         List<Double> result = new ArrayList<>(bestRow.size());
         for (ChipToken t : bestRow) {
             result.add(t.value);
@@ -1125,7 +1127,7 @@ public class FloatingOverlayService extends Service {
         rootContainer.setOrientation(LinearLayout.VERTICAL);
         rootContainer.setBackground(roundedBg("#F20E131D", "#334155", 14));
         rootContainer.setElevation(dp(10));
-        rootContainer.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> syncOverlayBounds());
+        rootContainer.addOnLayoutChangeListener((v, l, t, r, b, oldL, oldT, oldR, oldB) -> syncOverlayBounds());
 
         // Release keyboard focus when user taps outside the overlay
         rootContainer.setOnTouchListener((v, event) -> {
