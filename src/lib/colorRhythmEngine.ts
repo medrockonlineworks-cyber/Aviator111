@@ -124,7 +124,7 @@ export interface ColorRhythmForecast {
 type BinaryColor = 'Blue' | 'High'; // Blue (<2x) vs Purple/Pink (>=2x)
 type ColorDist = Record<AviatorColor, number>;
 
-const TIME_CYCLE_TARGETS_MIN = [5, 10, 15, 20, 30] as const;
+const TIME_CYCLE_TARGETS_MIN = [5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60] as const;
 
 const EXPERT_ORDER: ColorExpertId[] = [
   'blockEcho',
@@ -138,7 +138,7 @@ const EXPERT_ORDER: ColorExpertId[] = [
 
 const EXPERT_LABELS: Record<ColorExpertId, string> = {
   blockEcho: 'Block Mirror (4B/4P)',
-  timeCycle: '5–30m Time Cycle',
+  timeCycle: '5–60m Time Cycle',
   rhythm: 'Color Rhythm',
   ngram: 'Exact Color Pattern',
   technical: 'Tech Volatility & RSI',
@@ -644,7 +644,7 @@ function findMatchingTimeTargetMin(minutesElapsed: number): {
   distanceMin: number;
   closeness: number; // 0..1 (1 = dead center)
 } | null {
-  if (!Number.isFinite(minutesElapsed) || minutesElapsed < 3.4 || minutesElapsed > 34) {
+  if (!Number.isFinite(minutesElapsed) || minutesElapsed < 3.4 || minutesElapsed > 64) {
     return null;
   }
   let best: { targetMin: number; distanceMin: number; closeness: number } | null = null;
@@ -685,7 +685,7 @@ function computeHarmonicAlignmentStats(timestamps: number[]): {
   const start = Math.max(1, timestamps.length - 16);
   for (let i = start; i < timestamps.length; i++) {
     const gapMin = (timestamps[i] - timestamps[i - 1]) / 60000;
-    if (gapMin < 1.5 || gapMin > 45) continue;
+    if (gapMin < 1.5 || gapMin > 65) continue;
     gapCount += 1;
     recentGapsMin.push(gapMin);
     const match = findMatchingTimeTargetMin(gapMin);

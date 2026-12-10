@@ -476,8 +476,10 @@ import com.google.mlkit.vision.text.TextRecognition;
 import com.google.mlkit.vision.text.TextRecognizer;
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions;
 import java.nio.ByteBuffer;
+import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Date;
 import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -520,9 +522,29 @@ public class FloatingOverlayService extends Service {
         }
     }
 
+    private static class TrackedPink {
+        final double odd;
+        final long crashTimeMs;
+        final boolean exactLive;
+
+        TrackedPink(double odd, long crashTimeMs, boolean exactLive) {
+            this.odd = odd;
+            this.crashTimeMs = crashTimeMs;
+            this.exactLive = exactLive;
+        }
+    }
+
+    private static final int[] PINK_CYCLE_MINUTES = {
+        5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60
+    };
+    private static final long PINK_NEAR_LEAD_SEC = 60L;
+    private static final long PINK_NOW_LEAD_SEC = 15L;
+    private static final long PINK_NOW_TAIL_SEC = 45L;
+
     private static final Object HISTORY_LOCK = new Object();
     private static final List<Double> nativeHistory = new ArrayList<>();
     private static final List<Long> nativeTimestamps = new ArrayList<>();
+    private static final List<TrackedPink> trackedPinks = new ArrayList<>();
     private static final List<PendingOdd> pendingOddsQueue = new ArrayList<>();
     private static List<Double> pendingSyncedBarNewestFirst = null;
     private static long nextPendingOddId = 1L;
@@ -539,9 +561,14 @@ public class FloatingOverlayService extends Service {
     private TextView colorTextView;
     private TextView pointTextView;
     private TextView rangeTextView;
+    private View pinkAlertDivider;
+    private LinearLayout pinkAlertContainer;
+    private TextView pinkAlertTitleView;
+    private TextView pinkAlertDetailView;
     private EditText oddInput;
     private boolean isCollapsed = false;
     private boolean isFocusable = false;
+    private boolean pinkTickerActive = false;
 
     // Overlay screen bounds (in screen px) so OCR masks out our own widget
     private volatile int overlayLeft = 0;
@@ -612,6 +639,27 @@ public class FloatingOverlayService extends Service {
         }
     }
 
+    private final Runnable pinkWatchTicker = new Runnable() {
+        @Override
+        public void run() {
+            if (!running || !pinkTickerActive) return;
+            refreshPinkTimeAlertUi();
+            mainHandler.postDelayed(this, 1000L);
+        }
+    };
+
+    private void startPinkWatchTicker() {
+        if (pinkTickerActive) return;
+        pinkTickerActive = true;
+        mainHandler.removeCallbacks(pinkWatchTicker);
+        mainHandler.post(pinkWatchTicker);
+    }
+
+    private void stopPinkWatchTicker() {
+        pinkTickerActive = false;
+        mainHandler.removeCallbacks(pinkWatchTicker);
+    }
+
     @Override
     public IBinder onBind(Intent intent) {
         return null;
@@ -627,6 +675,7 @@ public class FloatingOverlayService extends Service {
         startAsForeground(false);
         createOverlayView();
         running = true;
+        startPinkWatchTicker();
     }
 
     @Override
@@ -645,6 +694,7 @@ public class FloatingOverlayService extends Service {
             createOverlayView();
         }
         running = true;
+        startPinkWatchTicker();
 
         if (intent != null) {
             String action = intent.getAction();
@@ -665,6 +715,7 @@ public class FloatingOverlayService extends Service {
 
     @Override
     public void onDestroy() {
+        stopPinkWatchTicker();
         stopAutoRecordCapture(false);
         running = false;
         if (windowManager != null && rootContainer != null) {
@@ -1345,6 +1396,15 @@ public class FloatingOverlayService extends Service {
 
             // If user also expanded ROUND HISTORY at the same time as a crash, backfill older rounds first
             if (bar.size() > prevSize + 3) {
+                long nowMs = System.currentTimeMillis();
+                synchronized (HISTORY_LOCK) {
+                    for (int idx = detectedShift - 1; idx >= 0; idx--) {
+                        double newOdd = bar.get(idx);
+                        if (newOdd >= 10.0) {
+                            recordTrackedPinkLocked(newOdd, nowMs - (idx * 8000L), true);
+                        }
+                    }
+                }
                 mergeScannedBarIntoNativeHistory(bar);
                 FloatingOverlayPlugin.emitHistorySynced(toDoubleArray(bar));
             } else {
@@ -1357,6 +1417,7 @@ public class FloatingOverlayService extends Service {
                 }
             }
             computeAndRenderNativePrediction();
+            refreshPinkTimeAlertUi();
         } else {
             // If user switched table or scrolled back to live bar, re-anchor cleanly after 2 steady frames
             mismatchStreak++;
@@ -1365,6 +1426,7 @@ public class FloatingOverlayService extends Service {
                 mismatchStreak = 0;
                 mergeScannedBarIntoNativeHistory(bar);
                 computeAndRenderNativePrediction();
+                refreshPinkTimeAlertUi();
                 FloatingOverlayPlugin.emitHistorySynced(toDoubleArray(bar));
             }
         }
@@ -1388,6 +1450,39 @@ public class FloatingOverlayService extends Service {
         return "Blue";
     }
 
+    private static void recordTrackedPinkLocked(double odd, long tsMs, boolean exactLive) {
+        if (odd < 10.0 || tsMs <= 0L) return;
+        long now = System.currentTimeMillis();
+        long cutoff = now - (65L * 60_000L);
+        int i = 0;
+        while (i < trackedPinks.size()) {
+            if (trackedPinks.get(i).crashTimeMs < cutoff) {
+                trackedPinks.remove(i);
+            } else {
+                i++;
+            }
+        }
+        if (tsMs < cutoff) return;
+
+        for (int idx = 0; idx < trackedPinks.size(); idx++) {
+            TrackedPink existing = trackedPinks.get(idx);
+            long dt = Math.abs(existing.crashTimeMs - tsMs);
+            boolean sameEvent = dt <= 15_000L || (approxEqual(existing.odd, odd) && dt <= 90_000L);
+            if (sameEvent) {
+                if (!existing.exactLive && exactLive) {
+                    trackedPinks.set(idx, new TrackedPink(odd, tsMs, true));
+                }
+                return;
+            }
+        }
+
+        trackedPinks.add(new TrackedPink(odd, tsMs, exactLive));
+        Collections.sort(trackedPinks, (a, b) -> Long.compare(a.crashTimeMs, b.crashTimeMs));
+        while (trackedPinks.size() > 40) {
+            trackedPinks.remove(0);
+        }
+    }
+
     private void recordNativeOddAndEmit(double odd, long tsMs) {
         PendingOdd queued;
         synchronized (HISTORY_LOCK) {
@@ -1397,6 +1492,9 @@ public class FloatingOverlayService extends Service {
                 nativeHistory.remove(0);
                 nativeTimestamps.remove(0);
             }
+            if (odd >= 10.0) {
+                recordTrackedPinkLocked(odd, tsMs, true);
+            }
             queued = new PendingOdd(nextPendingOddId++, odd, tsMs);
             pendingOddsQueue.add(queued);
             while (pendingOddsQueue.size() > 200) {
@@ -1405,6 +1503,7 @@ public class FloatingOverlayService extends Service {
             lastNativeMutationMs = System.currentTimeMillis();
         }
         FloatingOverlayPlugin.emitOddAdded(queued.id, queued.value, queued.timestamp);
+        refreshPinkTimeAlertUi();
     }
 
     private int indexOfSubsequence(List<Double> haystack, List<Double> needle) {
@@ -1440,8 +1539,12 @@ public class FloatingOverlayService extends Service {
                     cursor -= estimateRoundDurationMs(chronoBar.get(i));
                 }
                 for (int i = 0; i < chronoBar.size(); i++) {
-                    nativeHistory.add(chronoBar.get(i));
+                    double v = chronoBar.get(i);
+                    nativeHistory.add(v);
                     nativeTimestamps.add(estTs[i]);
+                    if (v >= 10.0) {
+                        recordTrackedPinkLocked(v, estTs[i], false);
+                    }
                 }
                 pendingSyncedBarNewestFirst = new ArrayList<>(newestFirstBar);
                 lastNativeMutationMs = System.currentTimeMillis();
@@ -1472,8 +1575,12 @@ public class FloatingOverlayService extends Service {
                         olderTs[i] = cursor;
                     }
                     for (int i = 0; i < olderCount; i++) {
-                        nativeHistory.add(i, chronoBar.get(i));
+                        double v = chronoBar.get(i);
+                        nativeHistory.add(i, v);
                         nativeTimestamps.add(i, olderTs[i]);
+                        if (v >= 10.0) {
+                            recordTrackedPinkLocked(v, olderTs[i], false);
+                        }
                     }
                 }
                 if (newerCount > 0) {
@@ -1485,8 +1592,12 @@ public class FloatingOverlayService extends Service {
                         cursor -= estimateRoundDurationMs(chronoBar.get(newerStart + i));
                     }
                     for (int i = 0; i < newerCount; i++) {
-                        nativeHistory.add(chronoBar.get(newerStart + i));
+                        double v = chronoBar.get(newerStart + i);
+                        nativeHistory.add(v);
                         nativeTimestamps.add(newerTs[i]);
+                        if (v >= 10.0) {
+                            recordTrackedPinkLocked(v, newerTs[i], i == newerCount - 1);
+                        }
                     }
                 }
                 while (nativeHistory.size() > MAX_NATIVE_HISTORY) {
@@ -1542,8 +1653,12 @@ public class FloatingOverlayService extends Service {
                     olderTs[i] = cursor;
                 }
                 for (int i = 0; i < olderCount; i++) {
-                    nativeHistory.add(i, chronoBar.get(i));
+                    double v = chronoBar.get(i);
+                    nativeHistory.add(i, v);
                     nativeTimestamps.add(i, olderTs[i]);
+                    if (v >= 10.0) {
+                        recordTrackedPinkLocked(v, olderTs[i], false);
+                    }
                 }
                 while (nativeHistory.size() > MAX_NATIVE_HISTORY) {
                     nativeHistory.remove(0);
@@ -1567,6 +1682,9 @@ public class FloatingOverlayService extends Service {
                     double v = chronoBar.get(suffixOverlap + i);
                     nativeHistory.add(v);
                     nativeTimestamps.add(estTs[i]);
+                    if (v >= 10.0) {
+                        recordTrackedPinkLocked(v, estTs[i], i == added - 1 && added <= 2);
+                    }
                 }
                 while (nativeHistory.size() > MAX_NATIVE_HISTORY) {
                     nativeHistory.remove(0);
@@ -1693,10 +1811,10 @@ public class FloatingOverlayService extends Service {
             }
         }
 
-        // 4. 5 / 10 / 15 / 20 / 30-Minute Time-Gap Cycles (Pink & Purple)
+        // 4. 5 / 10 / 15 / 20 / 25 / 30 / 35 / 40 / 45 / 50 / 55 / 60-Minute Time-Gap Cycles (Pink & Purple)
         double[] pTime = { pBase[0], pBase[1], pBase[2] };
         double timeWeight = 0.0;
-        double[] canonicalMins = { 5.0, 10.0, 15.0, 20.0, 30.0 };
+        double[] canonicalMins = { 5.0, 10.0, 15.0, 20.0, 25.0, 30.0, 35.0, 40.0, 45.0, 50.0, 55.0, 60.0 };
         long nowTs = ts[n - 1];
 
         int lastPinkIdx = -1;
@@ -1706,7 +1824,7 @@ public class FloatingOverlayService extends Service {
             if (colors[i] == 2) {
                 if (prevPink >= 0) {
                     double g = (ts[i] - ts[prevPink]) / 60000.0;
-                    if (g >= 0.8 && g <= 45.0) pinkGapsMin.add(g);
+                    if (g >= 0.8 && g <= 65.0) pinkGapsMin.add(g);
                 }
                 prevPink = i;
                 lastPinkIdx = i;
@@ -1887,6 +2005,132 @@ public class FloatingOverlayService extends Service {
                 rangeTextView.setTextColor(getColorHexForLabel(colorLabel, true));
             }
         });
+        refreshPinkTimeAlertUi();
+    }
+
+    private void refreshPinkTimeAlertUi() {
+        final List<TrackedPink> snapshot;
+        synchronized (HISTORY_LOCK) {
+            if (trackedPinks.isEmpty()) {
+                snapshot = null;
+            } else {
+                snapshot = new ArrayList<>(trackedPinks);
+            }
+        }
+
+        final long nowMs = System.currentTimeMillis();
+        TrackedPink bestPink = null;
+        int bestCycleMin = 0;
+        long bestDiffSec = Long.MAX_VALUE;
+        boolean bestIsNow = false;
+        int alignedPinkCount = 0;
+
+        if (snapshot != null) {
+            for (int i = 0; i < snapshot.size(); i++) {
+                TrackedPink p = snapshot.get(i);
+                long elapsedMs = nowMs - p.crashTimeMs;
+                if (elapsedMs < 180_000L || elapsedMs > 62L * 60_000L) continue;
+
+                boolean thisPinkMatched = false;
+                for (int m : PINK_CYCLE_MINUTES) {
+                    long targetMs = p.crashTimeMs + (m * 60_000L);
+                    long diffSec = Math.round((targetMs - nowMs) / 1000.0);
+                    if (diffSec < -PINK_NOW_TAIL_SEC || diffSec > PINK_NEAR_LEAD_SEC) {
+                        continue;
+                    }
+
+                    // If a newer Pink already arrived right around this milestone, this cycle is already fulfilled
+                    boolean alreadySatisfied = false;
+                    for (int j = i + 1; j < snapshot.size(); j++) {
+                        long newerTs = snapshot.get(j).crashTimeMs;
+                        if (newerTs >= targetMs - 45_000L && newerTs <= targetMs + 45_000L && newerTs <= nowMs) {
+                            alreadySatisfied = true;
+                            break;
+                        }
+                    }
+                    if (alreadySatisfied) continue;
+
+                    thisPinkMatched = true;
+                    boolean isNow = diffSec <= PINK_NOW_LEAD_SEC && diffSec >= -PINK_NOW_TAIL_SEC;
+                    boolean better = false;
+                    if (bestPink == null) {
+                        better = true;
+                    } else if (p.exactLive != bestPink.exactLive) {
+                        better = p.exactLive;
+                    } else if (isNow != bestIsNow) {
+                        better = isNow;
+                    } else if (Math.abs(diffSec) < Math.abs(bestDiffSec)) {
+                        better = true;
+                    }
+                    if (better) {
+                        bestPink = p;
+                        bestCycleMin = m;
+                        bestDiffSec = diffSec;
+                        bestIsNow = isNow;
+                    }
+                }
+                if (thisPinkMatched) {
+                    alignedPinkCount++;
+                }
+            }
+        }
+
+        final TrackedPink activePink = bestPink;
+        final int activeMin = bestCycleMin;
+        final long activeDiffSec = bestDiffSec;
+        final boolean activeIsNow = bestIsNow;
+        final int activeAligned = alignedPinkCount;
+
+        mainHandler.post(() -> {
+            if (pinkAlertContainer == null || pinkAlertDivider == null
+                || pinkAlertTitleView == null || pinkAlertDetailView == null) {
+                return;
+            }
+            if (activePink == null) {
+                if (pinkAlertContainer.getVisibility() != View.GONE) {
+                    pinkAlertDivider.setVisibility(View.GONE);
+                    pinkAlertContainer.setVisibility(View.GONE);
+                }
+                return;
+            }
+
+            SimpleDateFormat timeFmt = new SimpleDateFormat("HH:mm:ss", Locale.US);
+            String pinkClock = timeFmt.format(new Date(activePink.crashTimeMs));
+            String multiTag = activeAligned >= 2 ? (" · x" + activeAligned) : "";
+            String titleStr;
+            String detailStr;
+
+            if (activeIsNow) {
+                titleStr = String.format(Locale.US, "★ Pink Time NOW · +%dm%s", activeMin, multiTag);
+                detailStr = String.format(Locale.US, "Pink will come (%.2fx @ %s)", activePink.odd, pinkClock);
+                pinkAlertContainer.setBackground(roundedBg("#311028", "#EC4899", 8));
+                pinkAlertTitleView.setTextColor(Color.parseColor("#F472B6"));
+                pinkAlertDetailView.setTextColor(Color.parseColor("#FBCFE8"));
+            } else {
+                long waitSec = Math.max(1L, activeDiffSec);
+                long minsPart = waitSec / 60L;
+                long secsPart = waitSec % 60L;
+                titleStr = String.format(
+                    Locale.US,
+                    "● Pink Near in %d:%02d · +%dm%s",
+                    minsPart,
+                    secsPart,
+                    activeMin,
+                    multiTag
+                );
+                detailStr = String.format(Locale.US, "Pink soon (%.2fx @ %s)", activePink.odd, pinkClock);
+                pinkAlertContainer.setBackground(roundedBg("#221226", "#C026D3", 8));
+                pinkAlertTitleView.setTextColor(Color.parseColor("#F9A8D4"));
+                pinkAlertDetailView.setTextColor(Color.parseColor("#E2E8F0"));
+            }
+
+            pinkAlertTitleView.setText(titleStr);
+            pinkAlertDetailView.setText(detailStr);
+            if (pinkAlertContainer.getVisibility() != View.VISIBLE) {
+                pinkAlertDivider.setVisibility(View.VISIBLE);
+                pinkAlertContainer.setVisibility(View.VISIBLE);
+            }
+        });
     }
 
     private int dp(int value) {
@@ -2021,6 +2265,8 @@ public class FloatingOverlayService extends Service {
             layoutParams.width = isCollapsed ? dp(200) : dp(260);
             if (isCollapsed) {
                 hideKeyboardAndReleaseFocus();
+            } else {
+                refreshPinkTimeAlertUi();
             }
             try {
                 windowManager.updateViewLayout(rootContainer, layoutParams);
@@ -2240,11 +2486,51 @@ public class FloatingOverlayService extends Service {
         ));
 
         predCard.addView(rangeRow);
+
+        // Pink Time Alert Banner (shown below Range only when a tracked Pink's 5–60m cycle is near or reached)
+        pinkAlertDivider = new View(this);
+        pinkAlertDivider.setBackgroundColor(Color.parseColor("#3B1D36"));
+        LinearLayout.LayoutParams pinkDivLp = new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, dp(1)
+        );
+        pinkDivLp.setMargins(0, dp(7), 0, 0);
+        pinkAlertDivider.setVisibility(View.GONE);
+        predCard.addView(pinkAlertDivider, pinkDivLp);
+
+        pinkAlertContainer = new LinearLayout(this);
+        pinkAlertContainer.setOrientation(LinearLayout.VERTICAL);
+        pinkAlertContainer.setPadding(dp(8), dp(6), dp(8), dp(6));
+        pinkAlertContainer.setBackground(roundedBg("#311028", "#EC4899", 8));
+        LinearLayout.LayoutParams pinkBoxLp = new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT
+        );
+        pinkBoxLp.setMargins(0, dp(6), 0, 0);
+        pinkAlertContainer.setVisibility(View.GONE);
+
+        pinkAlertTitleView = new TextView(this);
+        pinkAlertTitleView.setText("");
+        pinkAlertTitleView.setTextColor(Color.parseColor("#F472B6"));
+        pinkAlertTitleView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
+        pinkAlertTitleView.setTypeface(Typeface.DEFAULT_BOLD);
+        pinkAlertContainer.addView(pinkAlertTitleView);
+
+        pinkAlertDetailView = new TextView(this);
+        pinkAlertDetailView.setText("");
+        pinkAlertDetailView.setTextColor(Color.parseColor("#FBCFE8"));
+        pinkAlertDetailView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10);
+        pinkAlertDetailView.setTypeface(Typeface.MONOSPACE);
+        pinkAlertDetailView.setPadding(0, dp(2), 0, 0);
+        pinkAlertContainer.addView(pinkAlertDetailView);
+
+        predCard.addView(pinkAlertContainer, pinkBoxLp);
+
         bodyContainer.addView(predCard, predCardLp);
         rootContainer.addView(bodyContainer);
 
         windowManager.addView(rootContainer, layoutParams);
         syncOverlayBounds();
+        refreshPinkTimeAlertUi();
     }
 
     private TextView makeHeaderIconButton(String label, String colorHex) {
@@ -2293,6 +2579,7 @@ public class FloatingOverlayService extends Service {
                 // Explicit reset/refresh from main app
                 nativeHistory.clear();
                 nativeTimestamps.clear();
+                trackedPinks.clear();
                 pendingOddsQueue.clear();
                 pendingSyncedBarNewestFirst = null;
                 lastNativeMutationMs = 0L;
@@ -2326,8 +2613,15 @@ public class FloatingOverlayService extends Service {
                     nativeHistory.clear();
                     nativeTimestamps.clear();
                     if (parsedTs.size() == parsedVals.size()) {
-                        nativeHistory.addAll(parsedVals);
-                        nativeTimestamps.addAll(parsedTs);
+                        for (int i = 0; i < parsedVals.size(); i++) {
+                            double v = parsedVals.get(i);
+                            long t = parsedTs.get(i);
+                            nativeHistory.add(v);
+                            nativeTimestamps.add(t);
+                            if (v >= 10.0) {
+                                recordTrackedPinkLocked(v, t, true);
+                            }
+                        }
                     } else {
                         long now = System.currentTimeMillis();
                         long[] est = new long[parsedVals.size()];
@@ -2337,8 +2631,12 @@ public class FloatingOverlayService extends Service {
                             cursor -= estimateRoundDurationMs(parsedVals.get(i));
                         }
                         for (int i = 0; i < parsedVals.size(); i++) {
-                            nativeHistory.add(parsedVals.get(i));
+                            double v = parsedVals.get(i);
+                            nativeHistory.add(v);
                             nativeTimestamps.add(est[i]);
+                            if (v >= 10.0) {
+                                recordTrackedPinkLocked(v, est[i], false);
+                            }
                         }
                     }
                 }
@@ -2353,6 +2651,8 @@ public class FloatingOverlayService extends Service {
 
         if (shouldApplyUi) {
             renderPredictionToViews(lastOddText, colorLabel, pointText, rangeText);
+        } else {
+            refreshPinkTimeAlertUi();
         }
     }
 }
