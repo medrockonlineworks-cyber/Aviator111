@@ -284,12 +284,10 @@ public class FloatingOverlayService extends Service {
     private LinearLayout bodyContainer;
     private TextView headerTitle;
     private TextView toggleBtn;
+    private TextView lastOddTextView;
+    private TextView colorTextView;
     private TextView pointTextView;
     private TextView rangeTextView;
-    private TextView subBandsTextView;
-    private TextView coverageTextView;
-    private TextView lastOddTextView;
-    private TextView verdictTextView;
     private EditText oddInput;
     private boolean isCollapsed = false;
     private boolean isFocusable = false;
@@ -536,68 +534,12 @@ public class FloatingOverlayService extends Service {
 
         rootContainer.addView(headerBar);
 
-        // Expandable Body
+        // Expandable Body (Matches APK: Add Odd -> After Odd -> Color, Odd & Range)
         bodyContainer = new LinearLayout(this);
         bodyContainer.setOrientation(LinearLayout.VERTICAL);
-        bodyContainer.setPadding(dp(11), dp(8), dp(11), dp(10));
+        bodyContainer.setPadding(dp(10), dp(9), dp(10), dp(10));
 
-        // Closest Range Row
-        TextView rangeLabel = new TextView(this);
-        rangeLabel.setText("CLOSEST RANGE");
-        rangeLabel.setTextColor(Color.parseColor("#94A3B8"));
-        rangeLabel.setTextSize(TypedValue.COMPLEX_UNIT_SP, 9);
-        bodyContainer.addView(rangeLabel);
-
-        rangeTextView = new TextView(this);
-        rangeTextView.setText("1.00x – 2.85x");
-        rangeTextView.setTextColor(Color.parseColor("#6EE7B7"));
-        rangeTextView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 19);
-        rangeTextView.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
-        bodyContainer.addView(rangeTextView);
-
-        // Center Point + Coverage
-        pointTextView = new TextView(this);
-        pointTextView.setText("Center: 1.94x (Blue)");
-        pointTextView.setTextColor(Color.parseColor("#E2E8F0"));
-        pointTextView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
-        pointTextView.setTypeface(Typeface.MONOSPACE);
-        pointTextView.setPadding(0, dp(2), 0, 0);
-        bodyContainer.addView(pointTextView);
-
-        subBandsTextView = new TextView(this);
-        subBandsTextView.setText("Core 1.03-2.35x  |  Wide 1.00-4.40x");
-        subBandsTextView.setTextColor(Color.parseColor("#94A3B8"));
-        subBandsTextView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10);
-        subBandsTextView.setTypeface(Typeface.MONOSPACE);
-        subBandsTextView.setPadding(0, dp(2), 0, 0);
-        bodyContainer.addView(subBandsTextView);
-
-        coverageTextView = new TextView(this);
-        coverageTextView.setText("~64% inside · >=2x 49%");
-        coverageTextView.setTextColor(Color.parseColor("#38BDF8"));
-        coverageTextView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10);
-        coverageTextView.setTypeface(Typeface.MONOSPACE);
-        coverageTextView.setPadding(0, dp(2), 0, 0);
-        bodyContainer.addView(coverageTextView);
-
-        // Last Odd + Previous Verdict
-        lastOddTextView = new TextView(this);
-        lastOddTextView.setText("Last: --");
-        lastOddTextView.setTextColor(Color.parseColor("#CBD5E1"));
-        lastOddTextView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10);
-        lastOddTextView.setTypeface(Typeface.MONOSPACE);
-        lastOddTextView.setPadding(0, dp(5), 0, 0);
-        bodyContainer.addView(lastOddTextView);
-
-        verdictTextView = new TextView(this);
-        verdictTextView.setText("RNG estimate · not guaranteed");
-        verdictTextView.setTextColor(Color.parseColor("#94A3B8"));
-        verdictTextView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 9);
-        verdictTextView.setTypeface(Typeface.MONOSPACE);
-        verdictTextView.setPadding(0, dp(2), 0, dp(6));
-        bodyContainer.addView(verdictTextView);
-
-        // Quick Add Odd Input Row right inside the floating panel
+        // 1. Add Odd Input Row
         LinearLayout inputRow = new LinearLayout(this);
         inputRow.setOrientation(LinearLayout.HORIZONTAL);
         inputRow.setGravity(Gravity.CENTER_VERTICAL);
@@ -610,7 +552,7 @@ public class FloatingOverlayService extends Service {
         oddInput.setTypeface(Typeface.MONOSPACE);
         oddInput.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL);
         oddInput.setSingleLine(true);
-        oddInput.setPadding(dp(8), dp(6), dp(8), dp(6));
+        oddInput.setPadding(dp(9), dp(6), dp(9), dp(6));
         oddInput.setBackground(roundedBg("#0B0E14", "#334155", 8));
         oddInput.setOnTouchListener((v, event) -> {
             if (event.getAction() == MotionEvent.ACTION_UP) {
@@ -627,7 +569,7 @@ public class FloatingOverlayService extends Service {
         });
 
         LinearLayout.LayoutParams inputLp = new LinearLayout.LayoutParams(
-            0, dp(34), 1f
+            0, dp(36), 1f
         );
         inputLp.setMargins(0, 0, dp(6), 0);
         inputRow.addView(oddInput, inputLp);
@@ -648,7 +590,7 @@ public class FloatingOverlayService extends Service {
                 double val = Double.parseDouble(raw);
                 if (val >= 1.0 && val <= 1000000.0) {
                     oddInput.setText("");
-                    lastOddTextView.setText(String.format("Added: %.2fx · updating...", val));
+                    lastOddTextView.setText(String.format("After %.2fx ...", val));
                     FloatingOverlayPlugin.emitOddAdded(val);
                     hideKeyboardAndReleaseFocus();
                 }
@@ -656,11 +598,117 @@ public class FloatingOverlayService extends Service {
             }
         });
         LinearLayout.LayoutParams btnLp = new LinearLayout.LayoutParams(
-            dp(54), dp(34)
+            dp(54), dp(36)
         );
         inputRow.addView(addBtn, btnLp);
-
         bodyContainer.addView(inputRow);
+
+        // 2. Prediction Card (After Odd -> Color & Odd -> Range)
+        LinearLayout predCard = new LinearLayout(this);
+        predCard.setOrientation(LinearLayout.VERTICAL);
+        predCard.setBackground(roundedBg("#0B0E14", "#1E293B", 10));
+        predCard.setPadding(dp(10), dp(8), dp(10), dp(9));
+        LinearLayout.LayoutParams predCardLp = new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT
+        );
+        predCardLp.setMargins(0, dp(8), 0, 0);
+
+        // After this odd
+        lastOddTextView = new TextView(this);
+        lastOddTextView.setText("After --");
+        lastOddTextView.setTextColor(Color.parseColor("#CBD5E1"));
+        lastOddTextView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
+        lastOddTextView.setTypeface(Typeface.MONOSPACE);
+        lastOddTextView.setPadding(0, 0, 0, dp(6));
+        predCard.addView(lastOddTextView);
+
+        View topDivider = new View(this);
+        topDivider.setBackgroundColor(Color.parseColor("#1E293B"));
+        predCard.addView(topDivider, new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, dp(1)
+        ));
+
+        // Color + Odd Row
+        LinearLayout colorOddRow = new LinearLayout(this);
+        colorOddRow.setOrientation(LinearLayout.HORIZONTAL);
+        colorOddRow.setGravity(Gravity.BOTTOM);
+        colorOddRow.setPadding(0, dp(7), 0, dp(7));
+
+        LinearLayout colorCol = new LinearLayout(this);
+        colorCol.setOrientation(LinearLayout.VERTICAL);
+        TextView colorLbl = new TextView(this);
+        colorLbl.setText("Color");
+        colorLbl.setTextColor(Color.parseColor("#94A3B8"));
+        colorLbl.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10);
+        colorCol.addView(colorLbl);
+
+        colorTextView = new TextView(this);
+        colorTextView.setText("Blue");
+        colorTextView.setTextColor(Color.parseColor("#38BDF8"));
+        colorTextView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18);
+        colorTextView.setTypeface(Typeface.DEFAULT_BOLD);
+        colorCol.addView(colorTextView);
+        colorOddRow.addView(colorCol, new LinearLayout.LayoutParams(
+            0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f
+        ));
+
+        LinearLayout oddCol = new LinearLayout(this);
+        oddCol.setOrientation(LinearLayout.VERTICAL);
+        oddCol.setGravity(Gravity.END);
+        TextView oddLbl = new TextView(this);
+        oddLbl.setText("Odd");
+        oddLbl.setTextColor(Color.parseColor("#94A3B8"));
+        oddLbl.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10);
+        oddLbl.setGravity(Gravity.END);
+        oddCol.addView(oddLbl);
+
+        pointTextView = new TextView(this);
+        pointTextView.setText("--");
+        pointTextView.setTextColor(Color.parseColor("#F8FAFC"));
+        pointTextView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18);
+        pointTextView.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
+        pointTextView.setGravity(Gravity.END);
+        oddCol.addView(pointTextView);
+        colorOddRow.addView(oddCol, new LinearLayout.LayoutParams(
+            0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f
+        ));
+
+        predCard.addView(colorOddRow);
+
+        View midDivider = new View(this);
+        midDivider.setBackgroundColor(Color.parseColor("#1E293B"));
+        predCard.addView(midDivider, new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, dp(1)
+        ));
+
+        // Range Row
+        LinearLayout rangeRow = new LinearLayout(this);
+        rangeRow.setOrientation(LinearLayout.HORIZONTAL);
+        rangeRow.setGravity(Gravity.CENTER_VERTICAL);
+        rangeRow.setPadding(0, dp(7), 0, 0);
+
+        TextView rangeLabel = new TextView(this);
+        rangeLabel.setText("Range");
+        rangeLabel.setTextColor(Color.parseColor("#94A3B8"));
+        rangeLabel.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10);
+        rangeRow.addView(rangeLabel, new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.WRAP_CONTENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT
+        ));
+
+        rangeTextView = new TextView(this);
+        rangeTextView.setText("--");
+        rangeTextView.setTextColor(Color.parseColor("#6EE7B7"));
+        rangeTextView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
+        rangeTextView.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
+        rangeTextView.setGravity(Gravity.END);
+        rangeRow.addView(rangeTextView, new LinearLayout.LayoutParams(
+            0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f
+        ));
+
+        predCard.addView(rangeRow);
+        bodyContainer.addView(predCard, predCardLp);
         rootContainer.addView(bodyContainer);
 
         windowManager.addView(rootContainer, layoutParams);
@@ -687,39 +735,44 @@ public class FloatingOverlayService extends Service {
         setOverlayFocusable(false);
     }
 
+    private int getColorHexForLabel(String label, boolean isRange) {
+        if ("Pink".equalsIgnoreCase(label)) {
+            return Color.parseColor(isRange ? "#F9A8D4" : "#F472B6");
+        }
+        if ("Purple".equalsIgnoreCase(label)) {
+            return Color.parseColor(isRange ? "#D8B4FE" : "#C084FC");
+        }
+        return Color.parseColor(isRange ? "#6EE7B7" : "#38BDF8");
+    }
+
     private void updateOverlayUi(Intent intent) {
         String pointText = intent.getStringExtra("pointText");
         String colorLabel = intent.getStringExtra("colorLabel");
         String rangeText = intent.getStringExtra("rangeText");
-        String subBandsText = intent.getStringExtra("subBandsText");
-        String coverageText = intent.getStringExtra("coverageText");
         String lastOddText = intent.getStringExtra("lastOddText");
-        String verdictText = intent.getStringExtra("verdictText");
 
-        if (rangeTextView != null && rangeText != null) {
-            rangeTextView.setText(rangeText);
-        }
-        if (pointTextView != null && pointText != null) {
-            pointTextView.setText("Center: " + pointText + (colorLabel != null ? " (" + colorLabel + ")" : ""));
-        }
-        if (subBandsTextView != null && subBandsText != null) {
-            subBandsTextView.setText(subBandsText);
-        }
-        if (coverageTextView != null && coverageText != null) {
-            coverageTextView.setText(coverageText);
-        }
         if (lastOddTextView != null && lastOddText != null) {
             lastOddTextView.setText(lastOddText);
-        }
-        if (verdictTextView != null && verdictText != null) {
-            verdictTextView.setText(verdictText);
-            if (verdictText.startsWith("PREV: HIT")) {
-                verdictTextView.setTextColor(Color.parseColor("#6EE7B7"));
-            } else if (verdictText.startsWith("PREV: MISS")) {
-                verdictTextView.setTextColor(Color.parseColor("#FDA4AF"));
+            if (lastOddText.contains("(Pink)")) {
+                lastOddTextView.setTextColor(Color.parseColor("#F472B6"));
+            } else if (lastOddText.contains("(Purple)")) {
+                lastOddTextView.setTextColor(Color.parseColor("#C084FC"));
+            } else if (lastOddText.contains("(Blue)")) {
+                lastOddTextView.setTextColor(Color.parseColor("#38BDF8"));
             } else {
-                verdictTextView.setTextColor(Color.parseColor("#94A3B8"));
+                lastOddTextView.setTextColor(Color.parseColor("#CBD5E1"));
             }
+        }
+        if (colorTextView != null && colorLabel != null) {
+            colorTextView.setText(colorLabel);
+            colorTextView.setTextColor(getColorHexForLabel(colorLabel, false));
+        }
+        if (pointTextView != null && pointText != null) {
+            pointTextView.setText(pointText);
+        }
+        if (rangeTextView != null && rangeText != null) {
+            rangeTextView.setText(rangeText);
+            rangeTextView.setTextColor(getColorHexForLabel(colorLabel, true));
         }
     }
 }

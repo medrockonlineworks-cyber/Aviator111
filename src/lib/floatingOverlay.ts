@@ -65,10 +65,10 @@ export function buildOverlayPayload(
       pointText: '--',
       colorLabel: 'Waiting',
       rangeText: 'Add 2+ odds',
-      subBandsText: 'Core --  |  Wide --',
-      coverageText: 'Conformal HDI',
-      lastOddText: 'Last: --',
-      verdictText: 'Enter an odd below to forecast',
+      subBandsText: '',
+      coverageText: '',
+      lastOddText: 'After --',
+      verdictText: '',
       roundCount,
     };
   }
@@ -76,38 +76,6 @@ export function buildOverlayPayload(
   const predColor =
     prediction.predictedColor ?? classifyAviatorColor(prediction.pointEstimate);
   const lastColor = classifyAviatorColor(prediction.lastValue);
-  const closest = prediction.closestRange;
-  const rhythm = prediction.colorRhythm;
-
-  const subBandsText = closest
-    ? `Core ${formatNumber(closest.tightCore.low)}-${formatNumber(
-        closest.tightCore.high
-      )}x  |  Wide ${formatNumber(closest.wideSafety.low)}-${formatNumber(
-        closest.wideSafety.high
-      )}x`
-    : `>=2x ${prediction.threeMethods ? (100 - prediction.threeMethods.colorSummary.colorProbs.Blue).toFixed(0) : '49'}%`;
-
-  const coverageText = rhythm
-    ? `${rhythm.patternTitle} · B ${rhythm.colorProbs.Blue.toFixed(0)}% P ${rhythm.colorProbs.Purple.toFixed(0)}% K ${rhythm.colorProbs.Pink.toFixed(0)}%`
-    : closest
-      ? `~${closest.primaryCoveragePct}% inside · >=2x ${closest.thresholdOdds.at2x.toFixed(0)}%`
-      : 'Closest range estimate';
-
-  let verdictText = 'RNG estimate · not guaranteed';
-  if (latestVerification) {
-    const label = latestVerification.rangeHit ? 'PREV: HIT' : 'PREV: MISS';
-    verdictText = `${label} (Actual ${formatNumber(
-      latestVerification.actualValue
-    )}x vs ${formatNumber(latestVerification.rangeLow)}-${formatNumber(
-      latestVerification.rangeHigh
-    )}x)`;
-  } else if (rhythm?.adaptiveLearning && rhythm.adaptiveLearning.roundsStudied > 0) {
-    const lead = rhythm.adaptiveLearning.leadingExpertLabel;
-    const hitRate = rhythm.adaptiveLearning.walkForwardRangeHitRatePct;
-    verdictText = `Lead: ${lead}${
-      hitRate !== null ? ` · ${hitRate.toFixed(0)}% in-range` : ''
-    } · RNG estimate`;
-  }
 
   return {
     pointText: `${formatNumber(prediction.pointEstimate)}x`,
@@ -115,10 +83,10 @@ export function buildOverlayPayload(
     rangeText: `${formatNumber(prediction.rangeLow)}x – ${formatNumber(
       prediction.rangeHigh
     )}x`,
-    subBandsText,
-    coverageText,
-    lastOddText: `Last: ${formatNumber(prediction.lastValue)}x (${lastColor})`,
-    verdictText,
+    subBandsText: '',
+    coverageText: '',
+    lastOddText: `After ${formatNumber(prediction.lastValue)}x (${lastColor})`,
+    verdictText: '',
     roundCount,
   };
 }
