@@ -1326,15 +1326,18 @@ export default function App() {
     setOverlaySupported(perm.supported || isNativeAndroidOverlaySupported());
     setOverlayPermissionGranted(perm.granted);
     if (perm.supported) {
-      const [running, autoActive, pendingOdds] = await Promise.all([
+      const [running, autoActive, pendingBundle] = await Promise.all([
         isFloatingOverlayRunning(),
         isAutoRecordRunning(),
         drainPendingOverlayOdds(),
       ]);
       setOverlayRunning(running);
       setOverlayAutoRecordActive(running && autoActive);
-      if (pendingOdds.length > 0) {
-        overlayPendingBatchRef.current(pendingOdds);
+      if (pendingBundle.syncedBar.length > 0) {
+        overlayHistorySyncRef.current(pendingBundle.syncedBar);
+      }
+      if (pendingBundle.odds.length > 0) {
+        overlayPendingBatchRef.current(pendingBundle.odds);
       }
     }
   }, []);

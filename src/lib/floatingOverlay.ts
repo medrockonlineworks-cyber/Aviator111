@@ -51,7 +51,10 @@ interface CapacitorOverlayPlugin {
   }>;
   stopAutoRecord?(): Promise<{ stopped: boolean }>;
   isAutoRecordRunning?(): Promise<{ active: boolean }>;
-  drainPendingOdds?(): Promise<{ odds?: PendingOverlayOdd[] }>;
+  drainPendingOdds?(): Promise<{
+    odds?: PendingOverlayOdd[];
+    syncedBar?: unknown[];
+  }>;
   ackPendingOdds?(opts: { upToId: number }): Promise<{ ok: boolean }>;
   addListener?(
     eventName: OverlayEventName,
@@ -261,28 +264,38 @@ export async function isAutoRecordRunning(): Promise<boolean> {
   }
 }
 
-export async function drainPendingOverlayOdds(): Promise<PendingOverlayOdd[]> {
+export async function drainPendingOverlayOdds(): Promise<{
+  odds: PendingOverlayOdd[];
+  syncedBar: number[];
+}> {
   const plugin = getOverlayPlugin();
   if (!plugin || typeof plugin.drainPendingOdds !== 'function') {
-    return [];
+    return { odds: [], syncedBar: [] };
   }
   try {
     const res = await plugin.drainPendingOdds();
-    if (!Array.isArray(res?.odds)) return [];
-    return res.odds
-      .map((item) => ({
-        id: Number(item?.id) || 0,
-        value: Number(item?.value),
-        timestamp: Number(item?.timestamp) || Date.now(),
-      }))
-      .filter(
-        (item) =>
-          Number.isFinite(item.value) &&
-          item.value >= 1.0 &&
-          item.value <= 1000000
-      );
+    const odds = Array.isArray(res?.odds)
+      ? res.odds
+          .map((item) => ({
+            id: Number(item?.id) || 0,
+            value: Number(item?.value),
+            timestamp: Number(item?.timestamp) || Date.now(),
+          }))
+          .filter(
+            (item) =>
+              Number.isFinite(item.value) &&
+              item.value >= 1.0 &&
+              item.value <= 1000000
+          )
+      : [];
+    const syncedBar = Array.isArray(res?.syncedBar)
+      ? res.syncedBar
+          .map((item) => Number(item))
+          .filter((n) => Number.isFinite(n) && n >= 1.0 && n <= 1000000)
+      : [];
+    return { odds, syncedBar };
   } catch {
-    return [];
+    return { odds: [], syncedBar: [] };
   }
 }
 

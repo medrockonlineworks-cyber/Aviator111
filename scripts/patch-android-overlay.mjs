@@ -335,8 +335,16 @@ public class FloatingOverlayPlugin extends Plugin {
             obj.put("timestamp", item.timestamp);
             arr.put(obj);
         }
+        java.util.List<Double> syncedBar = FloatingOverlayService.drainPendingSyncedBar();
+        JSArray syncedArr = new JSArray();
+        for (Double v : syncedBar) {
+            if (v != null && Double.isFinite(v.doubleValue())) {
+                syncedArr.put(v);
+            }
+        }
         JSObject ret = new JSObject();
         ret.put("odds", arr);
+        ret.put("syncedBar", syncedArr);
         call.resolve(ret);
     }
 
@@ -492,6 +500,8 @@ public class FloatingOverlayService extends Service {
 
     private static final Pattern MULTIPLIER_X_PATTERN =
         Pattern.compile("^([0-9OoIl]{1,4}[.,][0-9OoIl]{1,2})[xX×]$");
+    private static final Pattern MULTIPLIER_FIND_PATTERN =
+        Pattern.compile("([0-9OoIl]{1,4}[.,][0-9OoIl]{1,2})[xX×]");
     private static final Pattern MULTIPLIER_NUM_PATTERN =
         Pattern.compile("^([0-9OoIl]{1,4}[.,][0-9OoIl]{1,2})$");
 
@@ -514,6 +524,7 @@ public class FloatingOverlayService extends Service {
     private static final List<Double> nativeHistory = new ArrayList<>();
     private static final List<Long> nativeTimestamps = new ArrayList<>();
     private static final List<PendingOdd> pendingOddsQueue = new ArrayList<>();
+    private static List<Double> pendingSyncedBarNewestFirst = null;
     private static long nextPendingOddId = 1L;
     private static volatile long lastNativeMutationMs = 0L;
 
@@ -547,6 +558,7 @@ public class FloatingOverlayService extends Service {
     private ImageReader imageReader;
     private TextRecognizer textRecognizer;
     private final AtomicBoolean ocrBusy = new AtomicBoolean(false);
+    private volatile long ocrBusySinceMs = 0L;
     private int screenWidth = 1080;
     private int screenHeight = 1920;
     private int captureWidth = 720;
@@ -571,6 +583,17 @@ public class FloatingOverlayService extends Service {
         synchronized (HISTORY_LOCK) {
             List<PendingOdd> out = new ArrayList<>(pendingOddsQueue);
             pendingOddsQueue.clear();
+            return out;
+        }
+    }
+
+    public static List<Double> drainPendingSyncedBar() {
+        synchronized (HISTORY_LOCK) {
+            if (pendingSyncedBarNewestFirst == null || pendingSyncedBarNewestFirst.isEmpty()) {
+                return new ArrayList<>();
+            }
+            List<Double> out = new ArrayList<>(pendingSyncedBarNewestFirst);
+            pendingSyncedBarNewestFirst = null;
             return out;
         }
     }
@@ -713,10 +736,19 @@ public class FloatingOverlayService extends Service {
         if (rootContainer == null || layoutParams == null) return;
         int w = rootContainer.getWidth();
         int h = rootContainer.getHeight();
-        overlayLeft = layoutParams.x;
-        overlayTop = layoutParams.y;
-        overlayRight = layoutParams.x + (w > 0 ? w : dp(254));
-        overlayBottom = layoutParams.y + (h > 0 ? h : dp(210));
+        int[] screenLoc = new int[2];
+        if (w > 0 && h > 0) {
+            rootContainer.getLocationOnScreen(screenLoc);
+            overlayLeft = screenLoc[0];
+            overlayTop = screenLoc[1];
+            overlayRight = screenLoc[0] + w;
+            overlayBottom = screenLoc[1] + h;
+        } else {
+            overlayLeft = layoutParams.x;
+            overlayTop = layoutParams.y;
+            overlayRight = layoutParams.x + dp(260);
+            overlayBottom = layoutParams.y + dp(215);
+        }
     }
 
     private void updateAutoButtonUi(boolean active) {
@@ -879,7 +911,14 @@ public class FloatingOverlayService extends Service {
         public void run() {
             if (!autoRecordActive || imageReader == null || textRecognizer == null) return;
 
+            // Watchdog: never allow ocrBusy to wedge permanently if a task hangs or cancels
+            if (ocrBusy.get() && ocrBusySinceMs > 0L && (System.currentTimeMillis() - ocrBusySinceMs) > 4000L) {
+                ocrBusy.set(false);
+                ocrBusySinceMs = 0L;
+            }
+
             if (ocrBusy.compareAndSet(false, true)) {
+                ocrBusySinceMs = System.currentTimeMillis();
                 Image image = null;
                 Bitmap fullBitmap = null;
                 Bitmap cropped = null;
@@ -901,25 +940,25 @@ public class FloatingOverlayService extends Service {
                         image.close();
                         image = null;
 
-                        // Crop top history zone (7% to 52% of screen height — covers browser & APK layouts)
-                        int cropTop = Math.max(0, Math.round(captureHeight * 0.07f));
+                        // Crop top & expanded ROUND HISTORY zone (6% to 66% of screen height — covers 1-row bar + full expanded grid)
+                        int cropTop = Math.max(0, Math.round(captureHeight * 0.06f));
                         int cropH = Math.min(
                             captureHeight - cropTop,
-                            Math.max(120, Math.round(captureHeight * 0.45f))
+                            Math.max(160, Math.round(captureHeight * 0.60f))
                         );
                         cropped = Bitmap.createBitmap(fullBitmap, 0, cropTop, captureWidth, cropH);
                         fullBitmap.recycle();
                         fullBitmap = null;
 
-                        // Mask out our own Floating Overlay bounds so OCR never reads our own prediction
+                        // Mask out our own Floating Overlay exact physical bounds so OCR never reads our own prediction
                         Canvas maskCanvas = new Canvas(cropped);
                         Paint maskPaint = new Paint();
                         maskPaint.setColor(Color.BLACK);
                         maskPaint.setStyle(Paint.Style.FILL);
-                        int mLeft = Math.round(overlayLeft * captureScale) - 6;
-                        int mTop = Math.round(overlayTop * captureScale) - cropTop - 6;
-                        int mRight = Math.round(overlayRight * captureScale) + 6;
-                        int mBottom = Math.round(overlayBottom * captureScale) + 6 - cropTop;
+                        final int mLeft = Math.round(overlayLeft * captureScale) - 4;
+                        final int mTop = Math.round(overlayTop * captureScale) - cropTop - 4;
+                        final int mRight = Math.round(overlayRight * captureScale) + 4;
+                        final int mBottom = Math.round(overlayBottom * captureScale) + 4 - cropTop;
                         if (mBottom > 0 && mTop < cropH && mRight > 0 && mLeft < captureWidth) {
                             maskCanvas.drawRect(
                                 Math.max(0, mLeft),
@@ -936,23 +975,43 @@ public class FloatingOverlayService extends Service {
                         textRecognizer.process(inputImage)
                             .addOnSuccessListener(visionText -> {
                                 try {
-                                    List<Double> bar = extractHistoryBar(visionText, cropH);
+                                    List<Double> bar = extractHistoryBar(visionText, mLeft, mTop, mRight, mBottom);
                                     if (bar != null && bar.size() >= 3) {
                                         processScannedBar(bar);
                                     }
                                 } finally {
-                                    bitmapForOcr.recycle();
+                                    if (!bitmapForOcr.isRecycled()) {
+                                        bitmapForOcr.recycle();
+                                    }
+                                    ocrBusySinceMs = 0L;
                                     ocrBusy.set(false);
                                 }
                             })
                             .addOnFailureListener(e -> {
-                                bitmapForOcr.recycle();
+                                if (!bitmapForOcr.isRecycled()) {
+                                    bitmapForOcr.recycle();
+                                }
+                                ocrBusySinceMs = 0L;
+                                ocrBusy.set(false);
+                            })
+                            .addOnCanceledListener(() -> {
+                                if (!bitmapForOcr.isRecycled()) {
+                                    bitmapForOcr.recycle();
+                                }
+                                ocrBusySinceMs = 0L;
                                 ocrBusy.set(false);
                             });
                     } else {
+                        // Static screen (e.g. during Aviator betting countdown): unchanged pixels confirm pending bar
+                        mainHandler.post(() -> {
+                            if (autoRecordActive && pendingBar != null && pendingStreak == 1) {
+                                processScannedBar(new ArrayList<>(pendingBar));
+                            }
+                        });
+                        ocrBusySinceMs = 0L;
                         ocrBusy.set(false);
                     }
-                } catch (Exception e) {
+                } catch (Throwable t) {
                     if (image != null) {
                         try { image.close(); } catch (Exception ignored) {}
                     }
@@ -962,6 +1021,7 @@ public class FloatingOverlayService extends Service {
                     if (cropped != null && !cropped.isRecycled()) {
                         cropped.recycle();
                     }
+                    ocrBusySinceMs = 0L;
                     ocrBusy.set(false);
                 }
             }
@@ -1009,9 +1069,41 @@ public class FloatingOverlayService extends Service {
         return null;
     }
 
-    private List<Double> extractHistoryBar(Text visionText, int cropHeight) {
+    private static class ChipRow {
+        final List<ChipToken> tokens;
+        int avgY;
+        int avgH;
+
+        ChipRow(ChipToken first) {
+            this.tokens = new ArrayList<>();
+            this.tokens.add(first);
+            this.avgY = first.centerY;
+            this.avgH = first.height;
+        }
+
+        void add(ChipToken tok) {
+            tokens.add(tok);
+            int sumY = 0;
+            int sumH = 0;
+            for (ChipToken t : tokens) {
+                sumY += t.centerY;
+                sumH += t.height;
+            }
+            avgY = sumY / tokens.size();
+            avgH = sumH / tokens.size();
+        }
+    }
+
+    private List<Double> extractHistoryBar(
+        Text visionText,
+        int maskLeft,
+        int maskTop,
+        int maskRight,
+        int maskBottom
+    ) {
         List<ChipToken> tokens = new ArrayList<>();
-        int maxChipHeight = Math.max(36, Math.round(cropHeight * 0.14f));
+        // History bar & expanded ROUND HISTORY chips are ~1.2%-2.5% of screen height; giant flying multiplier is ~8%-11%
+        int maxChipHeight = Math.max(32, Math.round(captureHeight * 0.048f));
 
         for (Text.TextBlock block : visionText.getTextBlocks()) {
             for (Text.Line line : block.getLines()) {
@@ -1021,19 +1113,33 @@ public class FloatingOverlayService extends Service {
                     Rect box = el.getBoundingBox();
                     if (box == null) continue;
                     int h = box.height();
-                    // Ignore giant center flying multiplier (e.g. 1.65x)
                     if (h <= 0 || h > maxChipHeight) continue;
 
                     String txt = el.getText();
-                    Double val = parseOcrMultiplier(txt, true);
-                    if (val == null && i + 1 < elements.size()) {
-                        String nextTxt = elements.get(i + 1).getText().trim();
-                        if ("x".equalsIgnoreCase(nextTxt) || "×".equals(nextTxt)) {
-                            val = parseOcrMultiplier(txt, false);
+                    boolean foundInElement = false;
+                    if (txt != null && !txt.isEmpty()) {
+                        String compact = txt.trim().replace(" ", "");
+                        Matcher fm = MULTIPLIER_FIND_PATTERN.matcher(compact);
+                        int matchIdx = 0;
+                        int compactLen = Math.max(1, compact.length());
+                        while (fm.find()) {
+                            Double parsed = parseOcrMultiplier(fm.group(1), false);
+                            if (parsed != null) {
+                                int estLeft = box.left + Math.round((box.width() * (float) fm.start()) / compactLen) + matchIdx;
+                                tokens.add(new ChipToken(parsed, estLeft, box.centerY(), h));
+                                foundInElement = true;
+                                matchIdx++;
+                            }
                         }
                     }
-                    if (val != null) {
-                        tokens.add(new ChipToken(val, box.left, box.centerY(), h));
+                    if (!foundInElement && i + 1 < elements.size()) {
+                        String nextTxt = elements.get(i + 1).getText().trim();
+                        if (nextTxt.startsWith("x") || nextTxt.startsWith("X") || nextTxt.startsWith("×")) {
+                            Double val = parseOcrMultiplier(txt, false);
+                            if (val != null) {
+                                tokens.add(new ChipToken(val, box.left, box.centerY(), h));
+                            }
+                        }
                     }
                 }
             }
@@ -1041,48 +1147,93 @@ public class FloatingOverlayService extends Service {
 
         if (tokens.size() < 3) return null;
 
-        // Group x-suffixed chips into horizontal rows by centerY
-        List<List<ChipToken>> rows = new ArrayList<>();
+        // Group chips into distinct horizontal rows without merging stacked expanded ROUND HISTORY rows
+        List<ChipRow> rows = new ArrayList<>();
         for (ChipToken tok : tokens) {
             boolean placed = false;
-            for (List<ChipToken> row : rows) {
-                int avgY = 0;
-                int avgH = 0;
-                for (ChipToken r : row) {
-                    avgY += r.centerY;
-                    avgH += r.height;
-                }
-                avgY /= row.size();
-                avgH /= row.size();
-                int yTol = Math.max(18, Math.round(avgH * 1.15f));
-                if (Math.abs(tok.centerY - avgY) <= yTol) {
+            for (ChipRow row : rows) {
+                int yTol = Math.max(10, Math.round(row.avgH * 0.85f));
+                if (Math.abs(tok.centerY - row.avgY) <= yTol) {
                     row.add(tok);
                     placed = true;
                     break;
                 }
             }
             if (!placed) {
-                List<ChipToken> newRow = new ArrayList<>();
-                newRow.add(tok);
-                rows.add(newRow);
+                rows.add(new ChipRow(tok));
             }
         }
 
-        // Choose the best horizontal row (>= 3 chips, preferring most chips then smaller/top bar)
-        List<ChipToken> bestRow = null;
-        for (List<ChipToken> row : rows) {
-            if (row.size() < 3) continue;
-            if (bestRow == null || row.size() > bestRow.size()) {
-                bestRow = row;
+        // Sort every row strictly left-to-right (deduping overlapping hits) and sort all rows top-to-bottom
+        for (ChipRow row : rows) {
+            Collections.sort(row.tokens, (a, b) -> Integer.compare(a.left, b.left));
+            List<ChipToken> deduped = new ArrayList<>(row.tokens.size());
+            for (ChipToken t : row.tokens) {
+                if (deduped.isEmpty() || (t.left - deduped.get(deduped.size() - 1).left) >= 6) {
+                    deduped.add(t);
+                }
             }
+            row.tokens.clear();
+            row.tokens.addAll(deduped);
         }
-        if (bestRow == null) return null;
+        Collections.sort(rows, (a, b) -> Integer.compare(a.avgY, b.avgY));
 
-        Collections.sort(bestRow, (a, b) -> Integer.compare(a.left, b.left));
-        List<Double> result = new ArrayList<>(bestRow.size());
-        for (ChipToken t : bestRow) {
+        // Always anchor on the TOPMOST valid history row (>= 3 chips), NEVER a lower row with more chips
+        int anchorIdx = -1;
+        for (int r = 0; r < rows.size(); r++) {
+            ChipRow row = rows.get(r);
+            if (row.tokens.size() < 3) continue;
+            int firstLeft = row.tokens.get(0).left;
+            // Newest odd in Aviator is always on the left side; reject if our overlay covers the left edge of Row 1
+            boolean maskCoversRowY = row.avgY >= (maskTop - 6) && row.avgY <= (maskBottom + 6);
+            boolean maskCoversLeftStart = maskCoversRowY && maskLeft < firstLeft && maskRight > 0;
+            if (maskCoversLeftStart || firstLeft > Math.round(captureWidth * 0.30f)) {
+                return null;
+            }
+            anchorIdx = r;
+            break;
+        }
+        if (anchorIdx < 0) return null;
+
+        ChipRow anchorRow = rows.get(anchorIdx);
+        int anchorH = Math.max(10, anchorRow.avgH);
+        int anchorLeft = anchorRow.tokens.get(0).left;
+        int prevRowY = anchorRow.avgY;
+        int maxRowGap = Math.max(48, Math.round(anchorH * 4.6f));
+
+        List<Double> result = new ArrayList<>();
+        for (ChipToken t : anchorRow.tokens) {
             result.add(t.value);
         }
+
+        // If Aviator ROUND HISTORY is expanded, also collect ALL contiguous unoccluded rows below Row 1 in exact order
+        for (int r = anchorIdx + 1; r < rows.size(); r++) {
+            ChipRow row = rows.get(r);
+            int gapY = row.avgY - prevRowY;
+            if (gapY > maxRowGap) break;
+
+            // Match chip font size of Row 1 so we never pick up unrelated numbers
+            if (row.avgH < Math.round(anchorH * 0.55f) || row.avgH > Math.round(anchorH * 1.65f)) {
+                continue;
+            }
+
+            // If user positioned floating overlay across this lower row, stop cleanly before occluded chips
+            boolean rowOccludedByOverlay = row.avgY >= (maskTop - 6)
+                && row.avgY <= (maskBottom + 6)
+                && maskRight > anchorLeft
+                && maskLeft < captureWidth;
+            if (rowOccludedByOverlay) break;
+
+            boolean validContinuationRow = row.tokens.size() >= 2
+                || (row.tokens.size() == 1 && Math.abs(row.tokens.get(0).left - anchorLeft) <= Math.max(44, anchorH * 3));
+            if (!validContinuationRow) break;
+
+            for (ChipToken t : row.tokens) {
+                result.add(t.value);
+            }
+            prevRowY = row.avgY;
+        }
+
         return result;
     }
 
@@ -1107,19 +1258,46 @@ public class FloatingOverlayService extends Service {
         return arr;
     }
 
+    private int countOrderedMatches(List<Double> bar, int barStart, List<Double> prev, int prevStart) {
+        int i = barStart;
+        int j = prevStart;
+        int matches = 0;
+        while (i < bar.size() && j < prev.size()) {
+            if (approxEqual(bar.get(i), prev.get(j))) {
+                matches++;
+                i++;
+                j++;
+            } else if (i + 1 < bar.size() && approxEqual(bar.get(i + 1), prev.get(j))) {
+                // One spurious/extra token in bar — skip it
+                i++;
+            } else if (j + 1 < prev.size() && approxEqual(bar.get(i), prev.get(j + 1))) {
+                // One dropped chip from prev — skip it
+                j++;
+            } else {
+                i++;
+                j++;
+            }
+        }
+        return matches;
+    }
+
     private void processScannedBar(List<Double> bar) {
-        int checkLen = Math.min(4, bar.size());
-        if (pendingBar != null && samePrefix(bar, pendingBar, Math.min(checkLen, pendingBar.size()))) {
+        // Confirm stability on leading 2 chips so a flickering rightmost chip never stalls detection
+        int debounceLen = Math.min(2, Math.min(bar.size(), pendingBar != null ? pendingBar.size() : bar.size()));
+        if (pendingBar != null && samePrefix(bar, pendingBar, debounceLen)) {
             pendingStreak++;
+            if (bar.size() >= pendingBar.size()) {
+                pendingBar = new ArrayList<>(bar);
+            }
         } else {
             pendingBar = new ArrayList<>(bar);
             pendingStreak = 1;
         }
 
-        // Wait for 2 consecutive identical frames (~1.5s) to eliminate OCR flicker
+        // Wait for 2 consecutive identical frames (~1.5s) or 1 frame + static screen to eliminate flicker
         if (pendingStreak < 2) return;
 
-        // First lock: sync visible history bar into native engine + app
+        // First lock: sync visible history (single-row OR expanded ROUND HISTORY) into native engine + app
         if (lastConfirmedBar == null) {
             lastConfirmedBar = new ArrayList<>(bar);
             mismatchStreak = 0;
@@ -1129,25 +1307,31 @@ public class FloatingOverlayService extends Service {
             return;
         }
 
-        int overlapCompare = Math.min(4, Math.min(bar.size(), lastConfirmedBar.size()));
+        int overlapCompare = Math.min(6, Math.min(bar.size(), lastConfirmedBar.size()));
         if (samePrefix(bar, lastConfirmedBar, overlapCompare)) {
             mismatchStreak = 0;
+            // If user opened expanded ROUND HISTORY (e.g. 7 chips -> 25+ chips), absorb ALL newly revealed older history!
+            if (bar.size() > lastConfirmedBar.size() + 1) {
+                lastConfirmedBar = new ArrayList<>(bar);
+                boolean absorbed = mergeScannedBarIntoNativeHistory(bar);
+                if (absorbed) {
+                    computeAndRenderNativePrediction();
+                    FloatingOverlayPlugin.emitHistorySynced(toDoubleArray(bar));
+                }
+            } else if (bar.size() > lastConfirmedBar.size()) {
+                lastConfirmedBar = new ArrayList<>(bar);
+            }
             return;
         }
 
-        // Detect right-shift k = 1..3 (1 to 3 newly crashed odds pushed onto the left of the bar)
+        // Drop-tolerant right-shift detection k = 1..3 (handles 1–3 new crashes & consecutive 1.00x in 1-row or expanded mode)
         int detectedShift = -1;
         for (int k = 1; k <= 3; k++) {
-            int avail = Math.min(bar.size() - k, lastConfirmedBar.size());
-            if (avail < 2) continue;
-            int exactMatches = 0;
-            for (int j = 0; j < avail; j++) {
-                if (approxEqual(bar.get(k + j), lastConfirmedBar.get(j))) {
-                    exactMatches++;
-                }
-            }
-            boolean strongMatch = (avail <= 3 && exactMatches == avail)
-                || (avail >= 4 && exactMatches >= avail - 1 && approxEqual(bar.get(k), lastConfirmedBar.get(0)));
+            if (k >= bar.size()) break;
+            int orderedMatches = countOrderedMatches(bar, k, lastConfirmedBar, 0);
+            boolean anchoredAtZero = approxEqual(bar.get(k), lastConfirmedBar.get(0));
+            boolean strongMatch = (anchoredAtZero && orderedMatches >= 2)
+                || (orderedMatches >= 3);
             if (strongMatch) {
                 detectedShift = k;
                 break;
@@ -1155,21 +1339,28 @@ public class FloatingOverlayService extends Service {
         }
 
         if (detectedShift > 0) {
+            int prevSize = lastConfirmedBar.size();
             lastConfirmedBar = new ArrayList<>(bar);
             mismatchStreak = 0;
 
-            // Record newly crashed odd(s) chronologically, predict natively right away, and notify WebView
-            long nowMs = System.currentTimeMillis();
-            for (int idx = detectedShift - 1; idx >= 0; idx--) {
-                final double newOdd = bar.get(idx);
-                final long tsMs = nowMs - (idx * 8000L);
-                recordNativeOddAndEmit(newOdd, tsMs);
+            // If user also expanded ROUND HISTORY at the same time as a crash, backfill older rounds first
+            if (bar.size() > prevSize + 3) {
+                mergeScannedBarIntoNativeHistory(bar);
+                FloatingOverlayPlugin.emitHistorySynced(toDoubleArray(bar));
+            } else {
+                // Record newly crashed odd(s) chronologically, predict natively right away, and notify WebView
+                long nowMs = System.currentTimeMillis();
+                for (int idx = detectedShift - 1; idx >= 0; idx--) {
+                    final double newOdd = bar.get(idx);
+                    final long tsMs = nowMs - (idx * 8000L);
+                    recordNativeOddAndEmit(newOdd, tsMs);
+                }
             }
             computeAndRenderNativePrediction();
         } else {
-            // If user navigated to a different table/history, re-anchor cleanly after 3 steady frames
+            // If user switched table or scrolled back to live bar, re-anchor cleanly after 2 steady frames
             mismatchStreak++;
-            if (mismatchStreak >= 3 && bar.size() >= 4) {
+            if (mismatchStreak >= 2 && bar.size() >= 3) {
                 lastConfirmedBar = new ArrayList<>(bar);
                 mismatchStreak = 0;
                 mergeScannedBarIntoNativeHistory(bar);
@@ -1216,8 +1407,24 @@ public class FloatingOverlayService extends Service {
         FloatingOverlayPlugin.emitOddAdded(queued.id, queued.value, queued.timestamp);
     }
 
-    private void mergeScannedBarIntoNativeHistory(List<Double> newestFirstBar) {
-        if (newestFirstBar == null || newestFirstBar.isEmpty()) return;
+    private int indexOfSubsequence(List<Double> haystack, List<Double> needle) {
+        if (needle.isEmpty() || needle.size() > haystack.size()) return -1;
+        int limit = haystack.size() - needle.size();
+        for (int start = limit; start >= 0; start--) {
+            boolean match = true;
+            for (int j = 0; j < needle.size(); j++) {
+                if (!approxEqual(haystack.get(start + j), needle.get(j))) {
+                    match = false;
+                    break;
+                }
+            }
+            if (match) return start;
+        }
+        return -1;
+    }
+
+    private boolean mergeScannedBarIntoNativeHistory(List<Double> newestFirstBar) {
+        if (newestFirstBar == null || newestFirstBar.isEmpty()) return false;
         List<Double> chronoBar = new ArrayList<>(newestFirstBar.size());
         for (int i = newestFirstBar.size() - 1; i >= 0; i--) {
             chronoBar.add(newestFirstBar.get(i));
@@ -1236,40 +1443,128 @@ public class FloatingOverlayService extends Service {
                     nativeHistory.add(chronoBar.get(i));
                     nativeTimestamps.add(estTs[i]);
                 }
+                pendingSyncedBarNewestFirst = new ArrayList<>(newestFirstBar);
                 lastNativeMutationMs = System.currentTimeMillis();
-                return;
+                return true;
             }
 
-            // Find overlap between suffix of nativeHistory and prefix of chronoBar
+            // Case 1: Scanned bar is already completely inside nativeHistory (e.g. closing expanded 25 -> 7 rows)
+            if (chronoBar.size() >= 2 && indexOfSubsequence(nativeHistory, chronoBar) >= 0) {
+                return false;
+            }
+
+            // Case 2: Existing nativeHistory is completely inside the expanded scanned bar (e.g. opening 7 -> 25 rows)
+            int existingPosInBar = nativeHistory.size() >= 2
+                ? indexOfSubsequence(chronoBar, nativeHistory)
+                : -1;
+            if (existingPosInBar >= 0) {
+                int olderCount = existingPosInBar;
+                int newerStart = existingPosInBar + nativeHistory.size();
+                int newerCount = chronoBar.size() - newerStart;
+                if (olderCount == 0 && newerCount == 0) return false;
+
+                if (olderCount > 0) {
+                    long oldestExistingTs = nativeTimestamps.get(0);
+                    long[] olderTs = new long[olderCount];
+                    long cursor = oldestExistingTs;
+                    for (int i = olderCount - 1; i >= 0; i--) {
+                        cursor -= estimateRoundDurationMs(chronoBar.get(i));
+                        olderTs[i] = cursor;
+                    }
+                    for (int i = 0; i < olderCount; i++) {
+                        nativeHistory.add(i, chronoBar.get(i));
+                        nativeTimestamps.add(i, olderTs[i]);
+                    }
+                }
+                if (newerCount > 0) {
+                    long now = System.currentTimeMillis();
+                    long[] newerTs = new long[newerCount];
+                    long cursor = now;
+                    for (int i = newerCount - 1; i >= 0; i--) {
+                        newerTs[i] = cursor;
+                        cursor -= estimateRoundDurationMs(chronoBar.get(newerStart + i));
+                    }
+                    for (int i = 0; i < newerCount; i++) {
+                        nativeHistory.add(chronoBar.get(newerStart + i));
+                        nativeTimestamps.add(newerTs[i]);
+                    }
+                }
+                while (nativeHistory.size() > MAX_NATIVE_HISTORY) {
+                    nativeHistory.remove(0);
+                    nativeTimestamps.remove(0);
+                }
+                pendingSyncedBarNewestFirst = new ArrayList<>(newestFirstBar);
+                lastNativeMutationMs = System.currentTimeMillis();
+                return true;
+            }
+
+            // Case 3a: Suffix of nativeHistory overlaps prefix of chronoBar (newer rounds appended at end)
             int maxOverlap = Math.min(nativeHistory.size(), chronoBar.size());
-            int overlap = 0;
-            for (int len = maxOverlap; len >= 1; len--) {
+            int suffixOverlap = 0;
+            for (int len = maxOverlap; len >= 2; len--) {
                 boolean match = true;
                 for (int j = 0; j < len; j++) {
-                    double a = nativeHistory.get(nativeHistory.size() - len + j);
-                    double b = chronoBar.get(j);
-                    if (!approxEqual(a, b)) {
+                    if (!approxEqual(nativeHistory.get(nativeHistory.size() - len + j), chronoBar.get(j))) {
                         match = false;
                         break;
                     }
                 }
                 if (match) {
-                    overlap = len;
+                    suffixOverlap = len;
                     break;
                 }
             }
 
-            int added = chronoBar.size() - overlap;
+            // Case 3b: Suffix of chronoBar overlaps prefix of nativeHistory (older rounds revealed by expanding history)
+            int prefixOverlap = 0;
+            for (int len = maxOverlap; len >= 2; len--) {
+                boolean match = true;
+                for (int j = 0; j < len; j++) {
+                    if (!approxEqual(chronoBar.get(chronoBar.size() - len + j), nativeHistory.get(j))) {
+                        match = false;
+                        break;
+                    }
+                }
+                if (match) {
+                    prefixOverlap = len;
+                    break;
+                }
+            }
+
+            if (prefixOverlap > suffixOverlap && prefixOverlap >= 2) {
+                int olderCount = chronoBar.size() - prefixOverlap;
+                if (olderCount <= 0) return false;
+                long oldestExistingTs = nativeTimestamps.get(0);
+                long[] olderTs = new long[olderCount];
+                long cursor = oldestExistingTs;
+                for (int i = olderCount - 1; i >= 0; i--) {
+                    cursor -= estimateRoundDurationMs(chronoBar.get(i));
+                    olderTs[i] = cursor;
+                }
+                for (int i = 0; i < olderCount; i++) {
+                    nativeHistory.add(i, chronoBar.get(i));
+                    nativeTimestamps.add(i, olderTs[i]);
+                }
+                while (nativeHistory.size() > MAX_NATIVE_HISTORY) {
+                    nativeHistory.remove(0);
+                    nativeTimestamps.remove(0);
+                }
+                pendingSyncedBarNewestFirst = new ArrayList<>(newestFirstBar);
+                lastNativeMutationMs = System.currentTimeMillis();
+                return true;
+            }
+
+            int added = chronoBar.size() - suffixOverlap;
             if (added > 0) {
                 long now = System.currentTimeMillis();
                 long cursor = now;
                 long[] estTs = new long[added];
                 for (int i = added - 1; i >= 0; i--) {
                     estTs[i] = cursor;
-                    cursor -= estimateRoundDurationMs(chronoBar.get(overlap + i));
+                    cursor -= estimateRoundDurationMs(chronoBar.get(suffixOverlap + i));
                 }
                 for (int i = 0; i < added; i++) {
-                    double v = chronoBar.get(overlap + i);
+                    double v = chronoBar.get(suffixOverlap + i);
                     nativeHistory.add(v);
                     nativeTimestamps.add(estTs[i]);
                 }
@@ -1277,8 +1572,11 @@ public class FloatingOverlayService extends Service {
                     nativeHistory.remove(0);
                     nativeTimestamps.remove(0);
                 }
+                pendingSyncedBarNewestFirst = new ArrayList<>(newestFirstBar);
                 lastNativeMutationMs = System.currentTimeMillis();
+                return true;
             }
+            return false;
         }
     }
 
@@ -1495,33 +1793,55 @@ public class FloatingOverlayService extends Service {
         if (blended[1] > blended[winColor]) winColor = 1;
         if (blended[2] > blended[winColor]) winColor = 2;
 
-        // Calibrate point odd & range from historical odds in the predicted color
-        List<Double> bucket = new ArrayList<>();
-        for (int i = Math.max(0, n - 120); i < n; i++) {
+        // Calibrate dynamic point odd & range from recency-weighted bucket + local volatility + confidence
+        double logSum = 0.0;
+        double wSum = 0.0;
+        int startIdx = Math.max(0, n - 120);
+        for (int i = startIdx; i < n; i++) {
             if (colors[i] == winColor) {
-                bucket.add(vals[i]);
+                double recW = Math.pow(0.955, n - 1 - i);
+                double clamped = Math.min(40.0, vals[i]);
+                logSum += Math.log(clamped) * recW;
+                wSum += recW;
             }
         }
-        Collections.sort(bucket);
+        double geoMean = wSum > 0.0 ? Math.exp(logSum / wSum) : (winColor == 0 ? 1.42 : (winColor == 1 ? 3.20 : 13.80));
+
+        // Recent 8-round log volatility for adaptive band width & responsive round-to-round point estimate
+        int volWin = Math.min(8, n);
+        double vLogMean = 0.0;
+        for (int i = n - volWin; i < n; i++) {
+            vLogMean += Math.log(Math.min(35.0, vals[i]));
+        }
+        vLogMean /= volWin;
+        double vVar = 0.0;
+        for (int i = n - volWin; i < n; i++) {
+            double d = Math.log(Math.min(35.0, vals[i])) - vLogMean;
+            vVar += d * d;
+        }
+        double recentVol = Math.sqrt(vVar / Math.max(1, volWin));
+        double winProb = blended[winColor];
+        double volScale = Math.max(0.85, Math.min(1.22, 0.90 + recentVol * 0.22));
+        double lastNudge = 1.0 + Math.max(-0.07, Math.min(0.07, (Math.log(Math.min(20.0, lastVal)) - vLogMean) * 0.08));
 
         double pointOdd;
         double rangeLow;
         double rangeHigh;
         if (winColor == 0) {
-            pointOdd = bucket.isEmpty() ? 1.44 : percentileSorted(bucket, 0.52);
-            pointOdd = Math.max(1.12, Math.min(1.92, pointOdd));
+            pointOdd = geoMean * (0.94 + (1.0 - winProb) * 0.14) * lastNudge;
+            pointOdd = Math.max(1.12, Math.min(1.94, pointOdd));
             rangeLow = 1.00;
-            rangeHigh = Math.max(2.35, Math.min(3.85, pointOdd * 2.10));
+            rangeHigh = Math.max(2.25, Math.min(3.95, pointOdd * (1.85 + (1.0 - winProb) * 0.55) * volScale));
         } else if (winColor == 1) {
-            pointOdd = bucket.isEmpty() ? 3.25 : percentileSorted(bucket, 0.48);
-            pointOdd = Math.max(2.15, Math.min(6.80, pointOdd));
-            rangeLow = Math.max(1.20, Math.min(2.10, pointOdd * 0.48));
-            rangeHigh = Math.max(pointOdd + 1.40, Math.min(8.80, pointOdd * 1.95));
+            pointOdd = geoMean * (0.92 + winProb * 0.18) * lastNudge;
+            pointOdd = Math.max(2.12, Math.min(7.20, pointOdd));
+            rangeLow = Math.max(1.15, Math.min(2.15, pointOdd * (0.44 + winProb * 0.12)));
+            rangeHigh = Math.max(pointOdd + 1.35, Math.min(9.20, pointOdd * (1.72 + recentVol * 0.30)));
         } else {
-            pointOdd = bucket.isEmpty() ? 13.50 : percentileSorted(bucket, 0.40);
-            pointOdd = Math.max(10.20, Math.min(28.00, pointOdd));
-            rangeLow = Math.max(2.20, pointOdd * 0.35);
-            rangeHigh = Math.max(pointOdd + 4.50, Math.min(45.00, pointOdd * 1.65));
+            pointOdd = geoMean * (0.94 + winProb * 0.16);
+            pointOdd = Math.max(10.25, Math.min(28.50, pointOdd));
+            rangeLow = Math.max(2.20, Math.min(6.50, pointOdd * 0.34));
+            rangeHigh = Math.max(pointOdd + 4.50, Math.min(48.00, pointOdd * (1.50 + recentVol * 0.25)));
         }
 
         String predColorName = colorNameForIdx(winColor);
@@ -1534,13 +1854,6 @@ public class FloatingOverlayService extends Service {
         double sum = w[0] + w[1] + w[2];
         if (sum <= 1e-9) return new double[] { 0.50, 0.40, 0.10 };
         return new double[] { w[0] / sum, w[1] / sum, w[2] / sum };
-    }
-
-    private static double percentileSorted(List<Double> sorted, double p) {
-        if (sorted.isEmpty()) return 1.50;
-        int idx = (int) Math.round((sorted.size() - 1) * p);
-        idx = Math.max(0, Math.min(sorted.size() - 1, idx));
-        return sorted.get(idx);
     }
 
     private void renderPredictionToViews(
@@ -1981,6 +2294,7 @@ public class FloatingOverlayService extends Service {
                 nativeHistory.clear();
                 nativeTimestamps.clear();
                 pendingOddsQueue.clear();
+                pendingSyncedBarNewestFirst = null;
                 lastNativeMutationMs = 0L;
             } else if (recentHistoryCsv != null && !recentHistoryCsv.isEmpty()) {
                 String[] parts = recentHistoryCsv.split(",");
@@ -2028,10 +2342,10 @@ public class FloatingOverlayService extends Service {
                         }
                     }
                 }
-                // Avoid letting a delayed stale JS render overwrite a newer native prediction
+                // Never let a delayed stale background WebView render overwrite a newer native Auto-Record prediction
                 if (!nativeHistory.isEmpty()
                     && !jsCaughtUp
-                    && (System.currentTimeMillis() - lastNativeMutationMs) < 15000L) {
+                    && (autoRecordActive || (System.currentTimeMillis() - lastNativeMutationMs) < 15000L)) {
                     shouldApplyUi = false;
                 }
             }
