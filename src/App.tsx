@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Activity,
   AlertCircle,
   ArrowUpCircle,
   BrainCircuit,
@@ -1289,8 +1288,13 @@ export default function App() {
           onClick={() => selectSection('dashboard')}
           className="flex items-center gap-2.5 text-left cursor-pointer focus-visible:outline-none"
         >
-          <div className="w-7 h-7 rounded-lg bg-white/[0.08] border border-white/[0.1] flex items-center justify-center text-sky-400">
-            <Activity className="w-4 h-4" />
+          <div className="w-8 h-8 rounded-lg bg-black border border-white/[0.12] overflow-hidden flex items-center justify-center shrink-0">
+            <img
+              src="/assets/aistudio/images_8742885d.jpeg"
+              alt="Aviator Predict logo"
+              referrerPolicy="no-referrer"
+              className="w-full h-full object-cover"
+            />
           </div>
           <div>
             <div className="text-sm font-bold tracking-tight text-slate-50 leading-none">
@@ -1425,6 +1429,12 @@ export default function App() {
               </button>
 
               <div className="flex items-center gap-2 text-xs sm:text-sm min-w-0">
+                <img
+                  src="/assets/aistudio/images_8742885d.jpeg"
+                  alt="Aviator Predict logo"
+                  referrerPolicy="no-referrer"
+                  className="lg:hidden w-7 h-7 rounded-md bg-black border border-white/[0.12] object-cover shrink-0"
+                />
                 <span className="text-slate-500 hidden sm:inline">
                   Aviator Predict
                 </span>

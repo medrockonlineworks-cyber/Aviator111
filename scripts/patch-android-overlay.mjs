@@ -790,6 +790,50 @@ if (fs.existsSync(manifestPath)) {
   fs.writeFileSync(manifestPath, manifest, 'utf8');
 }
 
+// 6. Install custom Aviator APK launcher icons (all densities + Android 8+ adaptive icon)
+const resDir = path.join(androidRoot, 'app', 'src', 'main', 'res');
+const iconSourceDir = path.resolve(process.cwd(), 'public', 'icons', 'android');
+const densities = ['mdpi', 'hdpi', 'xhdpi', 'xxhdpi', 'xxxhdpi'];
+
+if (fs.existsSync(iconSourceDir)) {
+  for (const density of densities) {
+    const mipmapDir = path.join(resDir, `mipmap-${density}`);
+    fs.mkdirSync(mipmapDir, { recursive: true });
+
+    const legacySrc = path.join(iconSourceDir, `ic_launcher_${density}.png`);
+    const fgSrc = path.join(iconSourceDir, `ic_launcher_foreground_${density}.png`);
+
+    if (fs.existsSync(legacySrc)) {
+      fs.copyFileSync(legacySrc, path.join(mipmapDir, 'ic_launcher.png'));
+      fs.copyFileSync(legacySrc, path.join(mipmapDir, 'ic_launcher_round.png'));
+    }
+    if (fs.existsSync(fgSrc)) {
+      fs.copyFileSync(fgSrc, path.join(mipmapDir, 'ic_launcher_foreground.png'));
+    }
+  }
+
+  // Adaptive icon pure black background matching the Aviator logo canvas
+  const valuesDir = path.join(resDir, 'values');
+  fs.mkdirSync(valuesDir, { recursive: true });
+  const icBgXml = `<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="ic_launcher_background">#000000</color>
+</resources>
+`;
+  fs.writeFileSync(path.join(valuesDir, 'ic_launcher_background.xml'), icBgXml, 'utf8');
+
+  const anydpiDir = path.join(resDir, 'mipmap-anydpi-v26');
+  fs.mkdirSync(anydpiDir, { recursive: true });
+  const adaptiveIconXml = `<?xml version="1.0" encoding="utf-8"?>
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@color/ic_launcher_background" />
+    <foreground android:drawable="@mipmap/ic_launcher_foreground" />
+</adaptive-icon>
+`;
+  fs.writeFileSync(path.join(anydpiDir, 'ic_launcher.xml'), adaptiveIconXml, 'utf8');
+  fs.writeFileSync(path.join(anydpiDir, 'ic_launcher_round.xml'), adaptiveIconXml, 'utf8');
+}
+
 console.log(
-  'Patched Android project with Safe-Area WindowInsets, FloatingOverlayPlugin, FloatingOverlayService, and SYSTEM_ALERT_WINDOW manifest permissions.'
+  'Patched Android project with Aviator APK launcher icons, Safe-Area WindowInsets, FloatingOverlayPlugin, FloatingOverlayService, and SYSTEM_ALERT_WINDOW manifest permissions.'
 );
