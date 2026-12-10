@@ -4,12 +4,17 @@ import {
   Download,
   ExternalLink,
   HardDriveDownload,
+  Loader2,
   RefreshCw,
   ShieldCheck,
   Smartphone,
   Upload,
   X,
 } from 'lucide-react';
+import {
+  InAppUpdateProgress,
+  formatMegabytes,
+} from '../lib/inAppUpdater';
 import { AdaptiveMemoryStore } from '../lib/learning';
 import {
   AppUpdateInfo,
@@ -28,7 +33,9 @@ interface ApkDownloadModalProps {
   updateInfo: AppUpdateInfo | null;
   checkingUpdate: boolean;
   updateError: string | null;
+  inAppUpdateProgress: InAppUpdateProgress | null;
   onCheckForUpdate: () => void;
+  onInstallUpdate: (downloadUrl: string, version: string) => void;
   memoryStore: AdaptiveMemoryStore;
   rawInput: string;
   orderMode: SequenceOrderMode;
@@ -47,7 +54,9 @@ export const ApkDownloadModal: React.FC<ApkDownloadModalProps> = ({
   updateInfo,
   checkingUpdate,
   updateError,
+  inAppUpdateProgress,
   onCheckForUpdate,
+  onInstallUpdate,
   memoryStore,
   rawInput,
   orderMode,
@@ -275,23 +284,67 @@ export const ApkDownloadModal: React.FC<ApkDownloadModalProps> = ({
             </div>
           )}
 
-          {/* Direct Download Actions */}
+          {/* In-App Download & Install Actions */}
           <div className="space-y-2.5">
             {latestApkUrl && actionsUrl && releasesUrl ? (
               <>
-                <a
-                  href={latestApkUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="w-full inline-flex items-center justify-center gap-2 rounded-lg bg-slate-100 hover:bg-white text-slate-950 font-semibold text-sm px-4 py-2.5 transition-colors"
+                <button
+                  type="button"
+                  disabled={inAppUpdateProgress?.stage === 'downloading'}
+                  onClick={() =>
+                    onInstallUpdate(
+                      latestApkUrl,
+                      updateInfo?.latestVersion ?? 'latest'
+                    )
+                  }
+                  className="w-full inline-flex items-center justify-center gap-2 rounded-lg bg-slate-100 hover:bg-white disabled:opacity-60 text-slate-950 font-semibold text-sm px-4 py-2.5 transition-colors cursor-pointer"
                 >
-                  <Download className="h-4 w-4" />
+                  {inAppUpdateProgress?.stage === 'downloading' ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : (
+                    <Download className="h-4 w-4" />
+                  )}
                   <span>
-                    {updateInfo?.hasUpdate
-                      ? `Download & Install v${updateInfo.latestVersion} (Keeps Memory)`
-                      : 'Download Latest Aviator-Predict.apk'}
+                    {inAppUpdateProgress?.stage === 'downloading'
+                      ? `Downloading Inside App (${inAppUpdateProgress.percent}%)`
+                      : updateInfo?.hasUpdate
+                        ? `Install v${updateInfo.latestVersion} Inside App (Keeps Memory)`
+                        : 'Download & Install Latest APK Inside App'}
                   </span>
-                </a>
+                </button>
+
+                {inAppUpdateProgress && inAppUpdateProgress.stage !== 'idle' && (
+                  <div className="rounded-lg bg-[#0B0E14] border border-white/[0.08] px-3.5 py-2.5 space-y-1.5">
+                    {(inAppUpdateProgress.stage === 'downloading' ||
+                      inAppUpdateProgress.stage === 'installing') && (
+                      <div className="h-1.5 rounded-full bg-white/[0.08] overflow-hidden">
+                        <div
+                          className="h-full bg-emerald-400 transition-all duration-150"
+                          style={{ width: `${inAppUpdateProgress.percent}%` }}
+                        />
+                      </div>
+                    )}
+                    <div
+                      className={`font-mono text-[11px] tabular-nums leading-snug ${
+                        inAppUpdateProgress.stage === 'error'
+                          ? 'text-rose-300'
+                          : inAppUpdateProgress.stage === 'permission'
+                            ? 'text-amber-200'
+                            : 'text-emerald-300'
+                      }`}
+                    >
+                      {inAppUpdateProgress.message}
+                      {inAppUpdateProgress.bytesDownloaded &&
+                      inAppUpdateProgress.totalBytes &&
+                      inAppUpdateProgress.totalBytes > 0
+                        ? ` (${formatMegabytes(
+                            inAppUpdateProgress.bytesDownloaded
+                          )} / ${formatMegabytes(inAppUpdateProgress.totalBytes)})`
+                        : ''}
+                    </div>
+                  </div>
+                )}
+
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                   <a
                     href={actionsUrl}

@@ -100,6 +100,12 @@ import {
 import { extractNumbersFromScreenshot } from './lib/screenshotOcr';
 import { RoundSource, sqliteDb } from './lib/sqliteDb';
 import {
+  InAppUpdateProgress,
+  downloadAndInstallApkInApp,
+  formatMegabytes,
+  subscribeInAppUpdateProgress,
+} from './lib/inAppUpdater';
+import {
   AppUpdateInfo,
   CURRENT_APP_VERSION,
   checkForGithubUpdate,
@@ -395,6 +401,8 @@ export default function App() {
   const [updateInfo, setUpdateInfo] = useState<AppUpdateInfo | null>(null);
   const [checkingUpdate, setCheckingUpdate] = useState<boolean>(false);
   const [updateError, setUpdateError] = useState<string | null>(null);
+  const [inAppUpdateProgress, setInAppUpdateProgress] =
+    useState<InAppUpdateProgress | null>(null);
   const [dismissedUpdateBanner, setDismissedUpdateBanner] =
     useState<boolean>(false);
 
@@ -532,6 +540,26 @@ export default function App() {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  useEffect(() => {
+    return subscribeInAppUpdateProgress((progress) => {
+      setInAppUpdateProgress(progress);
+    });
+  }, []);
+
+  const handleInstallUpdateInApp = useCallback(
+    async (customUrl?: string, customVersion?: string) => {
+      const targetUrl = customUrl ?? updateInfo?.downloadUrl;
+      const targetVersion =
+        customVersion ?? updateInfo?.latestVersion ?? 'latest';
+      if (!targetUrl) return;
+      setUpdateError(null);
+      await downloadAndInstallApkInApp(targetUrl, targetVersion, (progress) => {
+        setInAppUpdateProgress(progress);
+      });
+    },
+    [updateInfo]
+  );
 
   const draftPreview = useMemo(() => parseNumberInput(rawInput), [rawInput]);
 
@@ -1511,37 +1539,84 @@ export default function App() {
 
         {/* Active Section Body (safe-bottom clearance above device navigation bar) */}
         <main className="flex-1 w-full max-w-[1200px] mx-auto px-4 sm:px-6 pt-5 pb-[calc(2rem+env(safe-area-inset-bottom,0px))] space-y-5">
-          {/* In-App APK Update Banner */}
+          {/* In-App APK Update Banner (Downloads & Installs Directly Inside APK) */}
           {updateInfo?.hasUpdate && !dismissedUpdateBanner && (
-            <div className="rounded-xl bg-emerald-500/10 border border-emerald-500/30 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
-              <div className="flex items-center gap-2.5 text-xs sm:text-sm text-emerald-100">
-                <ArrowUpCircle className="h-4 w-4 text-emerald-400 shrink-0" />
-                <span>
-                  <span className="font-semibold">
-                    Aviator Predict v{updateInfo.latestVersion}
-                  </span>{' '}
-                  is available — install directly over your APK to keep SQLite &amp; memory.
-                </span>
+            <div className="rounded-xl bg-emerald-500/10 border border-emerald-500/30 px-4 py-3 space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-2.5 text-xs sm:text-sm text-emerald-100">
+                  <ArrowUpCircle className="h-4 w-4 text-emerald-400 shrink-0" />
+                  <span>
+                    <span className="font-semibold">
+                      Aviator Predict v{updateInfo.latestVersion}
+                    </span>{' '}
+                    is available — updates directly inside this app without erasing SQLite &amp; memory.
+                  </span>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    disabled={inAppUpdateProgress?.stage === 'downloading'}
+                    onClick={() => {
+                      void handleInstallUpdateInApp(
+                        updateInfo.downloadUrl,
+                        updateInfo.latestVersion
+                      );
+                    }}
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-400 hover:bg-emerald-300 disabled:opacity-60 text-slate-950 font-semibold text-xs px-3 py-1.5 transition-colors cursor-pointer whitespace-nowrap"
+                  >
+                    {inAppUpdateProgress?.stage === 'downloading' ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <Download className="h-3.5 w-3.5" />
+                    )}
+                    <span>
+                      {inAppUpdateProgress?.stage === 'downloading'
+                        ? `Downloading ${inAppUpdateProgress.percent}%`
+                        : 'Install Inside App'}
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setDismissedUpdateBanner(true)}
+                    aria-label="Dismiss update notification"
+                    className="rounded-lg p-1 text-emerald-200/70 hover:text-emerald-100 hover:bg-white/[0.06] cursor-pointer"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                </div>
               </div>
-              <div className="flex items-center gap-2 shrink-0">
-                <a
-                  href={updateInfo.downloadUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-400 hover:bg-emerald-300 text-slate-950 font-semibold text-xs px-3 py-1.5 transition-colors"
-                >
-                  <Download className="h-3.5 w-3.5" />
-                  <span>Install Update</span>
-                </a>
-                <button
-                  type="button"
-                  onClick={() => setDismissedUpdateBanner(true)}
-                  aria-label="Dismiss update notification"
-                  className="rounded-lg p-1 text-emerald-200/70 hover:text-emerald-100 hover:bg-white/[0.06] cursor-pointer"
-                >
-                  <X className="h-4 w-4" />
-                </button>
-              </div>
+
+              {inAppUpdateProgress && inAppUpdateProgress.stage !== 'idle' && (
+                <div className="space-y-1.5">
+                  {(inAppUpdateProgress.stage === 'downloading' ||
+                    inAppUpdateProgress.stage === 'installing') && (
+                    <div className="h-1.5 rounded-full bg-white/[0.08] overflow-hidden">
+                      <div
+                        className="h-full bg-emerald-400 transition-all duration-150"
+                        style={{ width: `${inAppUpdateProgress.percent}%` }}
+                      />
+                    </div>
+                  )}
+                  <div
+                    className={`font-mono text-[11px] tabular-nums ${
+                      inAppUpdateProgress.stage === 'error'
+                        ? 'text-rose-300'
+                        : inAppUpdateProgress.stage === 'permission'
+                          ? 'text-amber-200'
+                          : 'text-emerald-200/90'
+                    }`}
+                  >
+                    {inAppUpdateProgress.message}
+                    {inAppUpdateProgress.bytesDownloaded &&
+                    inAppUpdateProgress.totalBytes &&
+                    inAppUpdateProgress.totalBytes > 0
+                      ? ` (${formatMegabytes(
+                          inAppUpdateProgress.bytesDownloaded
+                        )} / ${formatMegabytes(inAppUpdateProgress.totalBytes)})`
+                      : ''}
+                  </div>
+                </div>
+              )}
             </div>
           )}
 
@@ -2141,8 +2216,12 @@ export default function App() {
                 updateInfo={updateInfo}
                 checkingUpdate={checkingUpdate}
                 updateError={updateError}
+                inAppUpdateProgress={inAppUpdateProgress}
                 onCheckForUpdate={() => {
                   void runUpdateCheck(false);
+                }}
+                onInstallUpdate={(url, version) => {
+                  void handleInstallUpdateInApp(url, version);
                 }}
                 onToggleLearning={handleToggleLearning}
                 onExportSqlite={handleExportSqlite}
@@ -2165,8 +2244,12 @@ export default function App() {
         updateInfo={updateInfo}
         checkingUpdate={checkingUpdate}
         updateError={updateError}
+        inAppUpdateProgress={inAppUpdateProgress}
         onCheckForUpdate={() => {
           void runUpdateCheck(false);
+        }}
+        onInstallUpdate={(url, version) => {
+          void handleInstallUpdateInApp(url, version);
         }}
         memoryStore={memoryStore}
         rawInput={rawInput}

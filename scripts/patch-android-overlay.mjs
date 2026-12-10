@@ -54,6 +54,7 @@ public class MainActivity extends BridgeActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         registerPlugin(FloatingOverlayPlugin.class);
+        registerPlugin(InAppUpdaterPlugin.class);
         super.onCreate(savedInstanceState);
 
         Window window = getWindow();
@@ -778,7 +779,272 @@ public class FloatingOverlayService extends Service {
 }
 `;
 
-// 4. values-v35/styles.xml: Dark status/nav bar + API 35 safe-area enforcement
+// 4. InAppUpdaterPlugin.java: Downloads & launches APK update directly inside the app (no GitHub browser redirect)
+const inAppUpdaterPluginJava = `package com.aviatorpredict.app;
+
+import android.content.Context;
+import android.content.Intent;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Handler;
+import android.os.Looper;
+import android.provider.Settings;
+import androidx.core.content.FileProvider;
+import com.getcapacitor.JSObject;
+import com.getcapacitor.Plugin;
+import com.getcapacitor.PluginCall;
+import com.getcapacitor.PluginMethod;
+import com.getcapacitor.annotation.CapacitorPlugin;
+import java.io.BufferedInputStream;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.InputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.util.Locale;
+import java.util.concurrent.atomic.AtomicBoolean;
+
+@CapacitorPlugin(name = "InAppUpdater")
+public class InAppUpdaterPlugin extends Plugin {
+
+    private static final AtomicBoolean downloadInProgress = new AtomicBoolean(false);
+    private final Handler mainHandler = new Handler(Looper.getMainLooper());
+
+    private boolean canInstallPackages() {
+        Context ctx = getContext();
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
+            return true;
+        }
+        return ctx.getPackageManager().canRequestPackageInstalls();
+    }
+
+    private boolean isTrustedHttpsUrl(String rawUrl) {
+        if (rawUrl == null || rawUrl.trim().isEmpty()) return false;
+        try {
+            URL u = new URL(rawUrl.trim());
+            if (!"https".equalsIgnoreCase(u.getProtocol())) return false;
+            String host = u.getHost();
+            if (host == null) return false;
+            String h = host.toLowerCase(Locale.US);
+            return h.equals("github.com")
+                || h.endsWith(".github.com")
+                || h.endsWith(".githubusercontent.com");
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    private void emitProgress(String stage, int percent, long downloaded, long total, String message) {
+        mainHandler.post(() -> {
+            JSObject data = new JSObject();
+            data.put("stage", stage);
+            data.put("percent", percent);
+            data.put("bytesDownloaded", downloaded);
+            data.put("totalBytes", total);
+            data.put("message", message);
+            notifyListeners("updateProgress", data, false);
+        });
+    }
+
+    @PluginMethod
+    public void checkInstallPermission(PluginCall call) {
+        JSObject ret = new JSObject();
+        ret.put("granted", canInstallPackages());
+        ret.put("supported", true);
+        call.resolve(ret);
+    }
+
+    @PluginMethod
+    public void requestInstallPermission(PluginCall call) {
+        JSObject ret = new JSObject();
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !canInstallPackages()) {
+            Intent intent = new Intent(
+                Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                Uri.parse("package:" + getContext().getPackageName())
+            );
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            getContext().startActivity(intent);
+            ret.put("opened", true);
+        } else {
+            ret.put("opened", false);
+        }
+        call.resolve(ret);
+    }
+
+    @PluginMethod
+    public void downloadAndInstall(PluginCall call) {
+        String downloadUrl = call.getString("url", "");
+        String version = call.getString("version", "latest");
+
+        if (!isTrustedHttpsUrl(downloadUrl)) {
+            JSObject ret = new JSObject();
+            ret.put("started", false);
+            ret.put("error", "Untrusted update download URL.");
+            call.resolve(ret);
+            return;
+        }
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !canInstallPackages()) {
+            Intent intent = new Intent(
+                Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                Uri.parse("package:" + getContext().getPackageName())
+            );
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            getContext().startActivity(intent);
+            JSObject ret = new JSObject();
+            ret.put("started", false);
+            ret.put("needsInstallPermission", true);
+            call.resolve(ret);
+            return;
+        }
+
+        if (!downloadInProgress.compareAndSet(false, true)) {
+            JSObject ret = new JSObject();
+            ret.put("started", true);
+            call.resolve(ret);
+            return;
+        }
+
+        JSObject immediate = new JSObject();
+        immediate.put("started", true);
+        call.resolve(immediate);
+
+        final Context appCtx = getContext().getApplicationContext();
+
+        new Thread(() -> {
+            HttpURLConnection conn = null;
+            try {
+                emitProgress("downloading", 0, 0, -1, "Connecting to release package...");
+
+                String currentUrlStr = downloadUrl;
+                int redirects = 0;
+                while (redirects < 6) {
+                    if (!isTrustedHttpsUrl(currentUrlStr)) {
+                        throw new SecurityException("Blocked redirect to untrusted host.");
+                    }
+                    URL url = new URL(currentUrlStr);
+                    conn = (HttpURLConnection) url.openConnection();
+                    conn.setInstanceFollowRedirects(false);
+                    conn.setConnectTimeout(15000);
+                    conn.setReadTimeout(30000);
+                    conn.setRequestProperty("User-Agent", "AviatorPredict-Android-Updater");
+                    conn.connect();
+
+                    int code = conn.getResponseCode();
+                    if (code == HttpURLConnection.HTTP_MOVED_PERM
+                        || code == HttpURLConnection.HTTP_MOVED_TEMP
+                        || code == HttpURLConnection.HTTP_SEE_OTHER
+                        || code == 307
+                        || code == 308) {
+                        String location = conn.getHeaderField("Location");
+                        conn.disconnect();
+                        conn = null;
+                        if (location == null || location.trim().isEmpty()) {
+                            throw new Exception("Update redirect missing location.");
+                        }
+                        URL nextUrl = new URL(url, location);
+                        currentUrlStr = nextUrl.toString();
+                        redirects++;
+                        continue;
+                    }
+
+                    if (code < 200 || code >= 300) {
+                        throw new Exception("Download failed (HTTP " + code + ").");
+                    }
+                    break;
+                }
+
+                if (conn == null) {
+                    throw new Exception("Too many redirects while downloading update.");
+                }
+
+                long totalBytes = conn.getContentLengthLong();
+                File updatesDir = new File(appCtx.getCacheDir(), "updates");
+                if (!updatesDir.exists() && !updatesDir.mkdirs()) {
+                    throw new Exception("Could not create update cache folder.");
+                }
+                File partFile = new File(updatesDir, "Aviator-Predict-update.apk.part");
+                File finalApk = new File(updatesDir, "Aviator-Predict-update.apk");
+                if (partFile.exists()) partFile.delete();
+
+                long downloaded = 0;
+                long lastEmitMs = 0;
+                byte[] buffer = new byte[16384];
+
+                try (
+                    InputStream in = new BufferedInputStream(conn.getInputStream());
+                    FileOutputStream out = new FileOutputStream(partFile)
+                ) {
+                    int read;
+                    while ((read = in.read(buffer)) != -1) {
+                        out.write(buffer, 0, read);
+                        downloaded += read;
+                        long now = System.currentTimeMillis();
+                        if (now - lastEmitMs >= 120) {
+                            lastEmitMs = now;
+                            int pct = totalBytes > 0
+                                ? (int) Math.min(99, Math.round((downloaded * 100.0) / totalBytes))
+                                : 50;
+                            emitProgress(
+                                "downloading",
+                                pct,
+                                downloaded,
+                                totalBytes,
+                                "Downloading v" + version + " (" + pct + "%)..."
+                            );
+                        }
+                    }
+                    out.flush();
+                }
+
+                if (downloaded < 100_000L) {
+                    partFile.delete();
+                    throw new Exception("Downloaded update file is incomplete or invalid.");
+                }
+
+                if (finalApk.exists()) finalApk.delete();
+                if (!partFile.renameTo(finalApk)) {
+                    throw new Exception("Could not prepare APK file for installation.");
+                }
+
+                emitProgress(
+                    "installing",
+                    100,
+                    downloaded,
+                    totalBytes > 0 ? totalBytes : downloaded,
+                    "Download complete — opening Android installer..."
+                );
+
+                Uri apkUri = FileProvider.getUriForFile(
+                    appCtx,
+                    appCtx.getPackageName() + ".fileprovider",
+                    finalApk
+                );
+
+                Intent installIntent = new Intent(Intent.ACTION_VIEW);
+                installIntent.setDataAndType(apkUri, "application/vnd.android.package-archive");
+                installIntent.addFlags(
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK
+                );
+                appCtx.startActivity(installIntent);
+            } catch (Exception e) {
+                String msg = e.getMessage() != null ? e.getMessage() : "In-app update download failed.";
+                emitProgress("error", 0, 0, -1, msg);
+            } finally {
+                if (conn != null) {
+                    try {
+                        conn.disconnect();
+                    } catch (Exception ignored) {
+                    }
+                }
+                downloadInProgress.set(false);
+            }
+        }).start();
+    }
+}
+`;
+
+// 5. values-v35/styles.xml: Dark status/nav bar + API 35 safe-area enforcement
 const stylesV35Xml = `<?xml version="1.0" encoding="utf-8"?>
 <resources>
     <style name="AppTheme.NoActionBar" parent="Theme.AppCompat.DayNight.NoActionBar">
@@ -804,9 +1070,27 @@ fs.writeFileSync(
   floatingOverlayServiceJava,
   'utf8'
 );
+fs.writeFileSync(
+  path.join(javaDir, 'InAppUpdaterPlugin.java'),
+  inAppUpdaterPluginJava,
+  'utf8'
+);
 fs.writeFileSync(path.join(stylesV35Dir, 'styles.xml'), stylesV35Xml, 'utf8');
 
-// 5. Patch AndroidManifest.xml with SYSTEM_ALERT_WINDOW, FOREGROUND_SERVICE_SPECIAL_USE, and service declaration
+// Ensure FileProvider exposes cache/updates/ for in-app APK installation
+const xmlDir = path.join(androidRoot, 'app', 'src', 'main', 'res', 'xml');
+fs.mkdirSync(xmlDir, { recursive: true });
+const filePathsXmlPath = path.join(xmlDir, 'file_paths.xml');
+const filePathsXml = `<?xml version="1.0" encoding="utf-8"?>
+<paths xmlns:android="http://schemas.android.com/apk/res/android">
+    <external-path name="my_images" path="." />
+    <cache-path name="my_cache_images" path="." />
+    <cache-path name="apk_updates" path="updates/" />
+</paths>
+`;
+fs.writeFileSync(filePathsXmlPath, filePathsXml, 'utf8');
+
+// 6. Patch AndroidManifest.xml with SYSTEM_ALERT_WINDOW, FOREGROUND_SERVICE_SPECIAL_USE, REQUEST_INSTALL_PACKAGES, and service declaration
 if (fs.existsSync(manifestPath)) {
   let manifest = fs.readFileSync(manifestPath, 'utf8');
 
@@ -815,6 +1099,7 @@ if (fs.existsSync(manifestPath)) {
     '<uses-permission android:name="android.permission.FOREGROUND_SERVICE" />',
     '<uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />',
     '<uses-permission android:name="android.permission.POST_NOTIFICATIONS" />',
+    '<uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />',
   ];
 
   const missingPerms = permissions.filter((p) => !manifest.includes(p));
