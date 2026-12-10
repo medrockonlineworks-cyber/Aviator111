@@ -13,6 +13,7 @@ import {
   getParetoStateProbs,
 } from './analysis';
 import { computeThreeMethodAnalysis } from './threeMethodEngine';
+import { computeClosestRangeForecast } from './scientific/closestRangeEngine';
 
 const STORAGE_KEY = 'sequencelab_adaptive_memory_v1';
 const MAX_SEGMENTS = 60;
@@ -49,6 +50,7 @@ export interface VerificationEntry {
   stateHit: boolean;
   colorHit?: boolean;
   rangeHit: boolean;
+  distanceFromRange?: number;
   errorDelta?: number;
   source: 'manual' | 'auto-overlap';
 }
@@ -246,6 +248,11 @@ export function ingestSequenceToMemory(
       const rangeHit =
         actualNext >= lastPendingPrediction.rangeLow - 1e-4 &&
         actualNext <= lastPendingPrediction.rangeHigh + 1e-4;
+      const distanceFromRange = rangeHit
+        ? 0
+        : actualNext < lastPendingPrediction.rangeLow
+          ? lastPendingPrediction.rangeLow - actualNext
+          : actualNext - lastPendingPrediction.rangeHigh;
 
       autoVerified = {
         id: `v-${now}-${Math.random().toString(36).slice(2, 7)}`,
@@ -261,6 +268,7 @@ export function ingestSequenceToMemory(
         stateHit,
         colorHit,
         rangeHit,
+        distanceFromRange: Number(distanceFromRange.toFixed(2)),
         errorDelta: actualNext - lastPendingPrediction.predictedValue,
         source: 'auto-overlap',
       };
@@ -379,6 +387,11 @@ export function recordManualVerification(
   const rangeHit =
     actualValue >= prediction.rangeLow - 1e-4 &&
     actualValue <= prediction.rangeHigh + 1e-4;
+  const distanceFromRange = rangeHit
+    ? 0
+    : actualValue < prediction.rangeLow
+      ? prediction.rangeLow - actualValue
+      : actualValue - prediction.rangeHigh;
 
   const entry: VerificationEntry = {
     id: `v-${now}-${Math.random().toString(36).slice(2, 7)}`,
@@ -394,6 +407,7 @@ export function recordManualVerification(
     stateHit,
     colorHit,
     rangeHit,
+    distanceFromRange: Number(distanceFromRange.toFixed(2)),
     errorDelta: actualValue - prediction.pointEstimate,
     source: 'manual',
   };
@@ -647,19 +661,36 @@ export function computeAdaptivePrediction(
       rationale: basePred.basisSummary,
     });
 
-    const bestState = classifyValue(threeMethods.bestPointEstimate, thresholds);
+    const closestRange = computeClosestRangeForecast({
+      allArchiveValues: activeValues,
+      activeValues,
+      anchorPoint: threeMethods.bestPointEstimate,
+      verifications: store.verifications,
+    });
+    const clampedPoint = Math.max(
+      closestRange.primaryLow,
+      Math.min(closestRange.primaryHigh, threeMethods.bestPointEstimate)
+    );
+    const bestState = classifyValue(clampedPoint, thresholds);
 
     return {
       prediction: {
         ...basePred,
         predictedState: bestState,
-        predictedColor: threeMethods.bestColor,
-        pointEstimate: threeMethods.bestPointEstimate,
-        rangeLow: threeMethods.bestRangeLow,
-        rangeHigh: threeMethods.bestRangeHigh,
-        confidence: threeMethods.bestConfidence,
-        basisSummary: `Best of 3 methods (${threeMethods.selectionReason})`,
-        threeMethods,
+        predictedColor: classifyAviatorColor(clampedPoint),
+        pointEstimate: clampedPoint,
+        rangeLow: closestRange.primaryLow,
+        rangeHigh: closestRange.primaryHigh,
+        confidence: closestRange.primaryCoveragePct,
+        basisSummary: `Closest HDI range (${closestRange.calibrationNote})`,
+        threeMethods: {
+          ...threeMethods,
+          bestPointEstimate: clampedPoint,
+          bestRangeLow: closestRange.primaryLow,
+          bestRangeHigh: closestRange.primaryHigh,
+          bestColor: classifyAviatorColor(clampedPoint),
+        },
+        closestRange,
       },
       calibration: {
         weights: { ...DEFAULT_WEIGHTS },
@@ -1071,8 +1102,20 @@ export function computeAdaptivePrediction(
     }
   );
 
-  const bestState = classifyValue(threeMethods.bestPointEstimate, thresholds);
-  const basisSummary = `Best scenario from 3 methods · ${threeMethods.selectionReason} (${tables.totalSeen.toLocaleString()} rounds)`;
+  const closestRange = computeClosestRangeForecast({
+    allArchiveValues,
+    activeValues,
+    anchorPoint: threeMethods.bestPointEstimate,
+    verifications: store.verifications,
+  });
+
+  const calibratedPoint = Math.max(
+    closestRange.primaryLow,
+    Math.min(closestRange.primaryHigh, threeMethods.bestPointEstimate)
+  );
+  const bestColor = classifyAviatorColor(calibratedPoint);
+  const bestState = classifyValue(calibratedPoint, thresholds);
+  const basisSummary = `${closestRange.calibrationNote} · ${threeMethods.selectionReason}`;
 
   return {
     prediction: {
@@ -1080,17 +1123,24 @@ export function computeAdaptivePrediction(
       lastValue: activeValues[n - 1],
       lastState: s1,
       predictedState: bestState,
-      predictedColor: threeMethods.bestColor,
-      pointEstimate: threeMethods.bestPointEstimate,
-      rangeLow: threeMethods.bestRangeLow,
-      rangeHigh: threeMethods.bestRangeHigh,
-      confidence: threeMethods.bestConfidence,
+      predictedColor: bestColor,
+      pointEstimate: calibratedPoint,
+      rangeLow: closestRange.primaryLow,
+      rangeHigh: closestRange.primaryHigh,
+      confidence: closestRange.primaryCoveragePct,
       scenarios,
       basisSummary,
       threeGramMatches: totalTriMatches,
       markovTransitions: totalMarkovTransitions,
       expertInsights,
-      threeMethods,
+      threeMethods: {
+        ...threeMethods,
+        bestColor,
+        bestPointEstimate: calibratedPoint,
+        bestRangeLow: closestRange.primaryLow,
+        bestRangeHigh: closestRange.primaryHigh,
+      },
+      closestRange,
     },
     calibration,
     backgroundRoundCount: tables.totalSeen,

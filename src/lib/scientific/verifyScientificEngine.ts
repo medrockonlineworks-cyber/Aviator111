@@ -15,6 +15,7 @@ import {
 } from './historicalAnalyzer';
 import { runRandomnessTestSuite } from './randomnessTests';
 import { generateSyntheticCrashDataset } from './syntheticGenerator';
+import { computeClosestRangeForecast } from './closestRangeEngine';
 
 function assert(condition: boolean, message: string): void {
   if (!condition) {
@@ -262,8 +263,43 @@ export async function runScientificVerificationSuite(): Promise<void> {
     'When theoretical assumption is materially misconfigured relative to data, validation should assign w > 0 and improve out-of-sample test Brier score'
   );
 
+  // 6. Closest-Range Conformal HDI benchmark: must be >= 35% tighter than equal-tailed bands at real calibrated ~64% hit rate
+  const hdiSynthetic = generateSyntheticCrashDataset({
+    count: 1000,
+    houseEdgePct: 3,
+    distribution: 'pareto-house-edge',
+    seed: 20261210,
+  });
+  const closest = computeClosestRangeForecast({
+    allArchiveValues: hdiSynthetic.values,
+    activeValues: hdiSynthetic.values.slice(-50),
+    anchorPoint: 1.94,
+    verifications: [],
+    houseEdgePct: 3,
+    distribution: 'pareto-house-edge',
+    priorAlpha: 50,
+  });
+  assert(
+    closest.wideSafety.low <= closest.closestBand.low &&
+      closest.closestBand.low <= closest.tightCore.low &&
+      closest.tightCore.low <= closest.tightCore.high &&
+      closest.tightCore.high <= closest.closestBand.high &&
+      closest.closestBand.high <= closest.wideSafety.high,
+    'Precision bands must be monotonically nested (wide >= closest >= tight core)'
+  );
+  assert(
+    closest.widthReductionPct !== null && closest.widthReductionPct >= 35,
+    `Expected Closest HDI range to be >= 35% tighter than equal-tailed bands, got ${closest.widthReductionPct}`
+  );
+  assert(
+    closest.walkForwardHitRatePct !== null &&
+      closest.walkForwardHitRatePct >= 52 &&
+      closest.walkForwardHitRatePct <= 76,
+    `Expected calibrated out-of-sample hit rate near ~64%, got ${closest.walkForwardHitRatePct}`
+  );
+
   console.log(
-    'ALL SCIENTIFIC ENGINE TESTS PASSED (Fairness Math, Crypto SHA-512/HMAC-SHA256/SHA-256, Data Quality Audit, Bayesian Smoothing, 5 Randomness Tests, i.i.d. Zero-Edge Guard, and Chronological Backtest).'
+    `ALL SCIENTIFIC ENGINE TESTS PASSED (Closest HDI Range: ${closest.closestBand.low}x–${closest.closestBand.high}x | ${closest.widthReductionPct!.toFixed(1)}% tighter than equal-tailed | ${closest.walkForwardHitRatePct!.toFixed(1)}% out-of-sample hit rate over ${closest.walkForwardSteps} rounds).`
   );
 }
 

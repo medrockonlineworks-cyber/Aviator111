@@ -1,3 +1,5 @@
+import type { ClosestRangeForecast } from './scientific/closestRangeEngine';
+
 export type StateCategory = 'Low' | 'Medium' | 'High';
 
 export const STATE_ORDER: readonly StateCategory[] = ['Low', 'Medium', 'High'] as const;
@@ -657,6 +659,7 @@ export interface NextRoundPrediction {
   markovTransitions: number;
   expertInsights?: ExpertInsights;
   threeMethods?: ThreeMethodAnalysis;
+  closestRange?: ClosestRangeForecast;
 }
 
 function computeQuantile(sorted: number[], q: number): number {
