@@ -10,6 +10,7 @@ import {
   ChevronUp,
   Database,
   Download,
+  FlaskConical,
   ImageUp,
   LayoutDashboard,
   Loader2,
@@ -37,6 +38,7 @@ import { MarkovMatrix } from './components/MarkovMatrix';
 import { NGramMatcher } from './components/NGramMatcher';
 import { NextRoundSuggestion } from './components/NextRoundSuggestion';
 import { ProbabilityCalculatorView } from './components/ProbabilityCalculatorView';
+import { ScientificLabView } from './components/ScientificLabView';
 import { ScreenshotScannerView } from './components/ScreenshotScannerView';
 import { SequenceChart } from './components/SequenceChart';
 import { SettingsView } from './components/SettingsView';
@@ -62,6 +64,10 @@ import {
   triggerBinaryDownload,
   triggerTextDownload,
 } from './lib/csvTools';
+import {
+  StoredFairnessAuditRecord,
+  loadFairnessAuditLog,
+} from './lib/fairness';
 import {
   AdaptiveMemoryStore,
   VerificationEntry,
@@ -94,6 +100,7 @@ type SectionId =
   | 'add'
   | 'scanner'
   | 'history'
+  | 'scientific'
   | 'ai'
   | 'probability'
   | 'simulator'
@@ -148,6 +155,14 @@ const NAV_SECTIONS: NavSectionItem[] = [
     icon: Database,
     description:
       'Searchable, filterable offline SQLite ledger of all recorded multipliers with inline editing and CSV export.',
+  },
+  {
+    id: 'scientific',
+    label: 'Scientific Lab',
+    group: 'Analysis & Math',
+    icon: FlaskConical,
+    description:
+      'Configurable fairness mathematics, Bayesian smoothing, randomness tests, validation-weighted probabilities, and chronological backtesting.',
   },
   {
     id: 'ai',
@@ -328,8 +343,11 @@ export default function App() {
     saveSessionGuard(next);
   };
 
-  // Offline SQLite reactivity counter
+  // Offline SQLite reactivity counter & local fairness audit log
   const [dbVersion, setDbVersion] = useState<number>(0);
+  const [fairnessAuditLog, setFairnessAuditLog] = useState<
+    StoredFairnessAuditRecord[]
+  >(() => loadFairnessAuditLog());
 
   // Persistent background memory & self-correction store
   const [memoryStore, setMemoryStore] = useState<AdaptiveMemoryStore>(
@@ -431,6 +449,11 @@ export default function App() {
   const dbStats = useMemo(() => {
     void dbVersion;
     return sqliteDb.getStats();
+  }, [dbVersion]);
+
+  const allSqliteRows = useMemo(() => {
+    void dbVersion;
+    return sqliteDb.getAllRoundsChronological();
   }, [dbVersion]);
 
   const handleGithubRepoChange = (value: string) => {
@@ -1638,6 +1661,18 @@ export default function App() {
             />
           )}
 
+          {/* 5b. Scientific Lab (Combined Fairness Math & Historical Probability Engine) */}
+          {activeSection === 'scientific' && (
+            <ScientificLabView
+              actualValues={analysis.values}
+              isSampleData={isSampleData}
+              sqliteRows={allSqliteRows}
+              fairnessAuditLog={fairnessAuditLog}
+              onOpenFairnessChecker={() => selectSection('fairness')}
+              onExportCsv={handleExportCsv}
+            />
+          )}
+
           {/* 6. AI Analysis */}
           {activeSection === 'ai' && (
             <AiAnalysisView
@@ -1661,7 +1696,11 @@ export default function App() {
           )}
 
           {/* 9. Fairness Checker */}
-          {activeSection === 'fairness' && <FairnessCheckerView />}
+          {activeSection === 'fairness' && (
+            <FairnessCheckerView
+              onVerified={() => setFairnessAuditLog(loadFairnessAuditLog())}
+            />
+          )}
 
           {/* 10. Settings */}
           {activeSection === 'settings' && (

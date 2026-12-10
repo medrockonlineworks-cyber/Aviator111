@@ -10,10 +10,17 @@ import {
   FairnessVerificationInput,
   FairnessVerificationResult,
   SAMPLE_FAIRNESS_VECTOR,
+  recordFairnessAuditResult,
   verifyProvablyFairRound,
 } from '../lib/fairness';
 
-export const FairnessCheckerView: React.FC = () => {
+interface FairnessCheckerViewProps {
+  onVerified?: () => void;
+}
+
+export const FairnessCheckerView: React.FC<FairnessCheckerViewProps> = ({
+  onVerified,
+}) => {
   const [form, setForm] = useState<FairnessVerificationInput>(
     SAMPLE_FAIRNESS_VECTOR
   );
@@ -28,6 +35,8 @@ export const FairnessCheckerView: React.FC = () => {
     try {
       const res = await verifyProvablyFairRound(form);
       setResult(res);
+      recordFairnessAuditResult(form, res);
+      onVerified?.();
     } catch (err: unknown) {
       setResult(null);
       setError(
@@ -64,7 +73,7 @@ export const FairnessCheckerView: React.FC = () => {
               Offline Provably Fair Cryptographic Verifier
             </h2>
             <p className="text-xs text-slate-400 mt-0.5">
-              Independently recompute crash multipliers from revealed Server &amp; Client seeds using built-in browser/Android Web Crypto (SHA-512 / HMAC-SHA256) — 100% offline.
+              Independently recompute crash multipliers from revealed Server &amp; Client seeds using built-in browser/Android Web Crypto (SHA-512, HMAC-SHA256, and SHA-256) — 100% offline.
             </p>
           </div>
           <button
@@ -79,7 +88,7 @@ export const FairnessCheckerView: React.FC = () => {
 
         {/* Scheme Selector */}
         <div
-          className="inline-flex items-center p-0.5 bg-[#0B0E14] border border-white/[0.08] rounded-lg"
+          className="inline-flex flex-wrap items-center gap-0.5 p-0.5 bg-[#0B0E14] border border-white/[0.08] rounded-lg"
           role="group"
           aria-label="Fairness algorithm"
         >
@@ -87,11 +96,15 @@ export const FairnessCheckerView: React.FC = () => {
             [
               {
                 id: 'spribe-sha512' as FairnessScheme,
-                label: 'Spribe Aviator (SHA-512 · 3 Client Seeds)',
+                label: 'SHA-512 · 3 Client Seeds (Reference)',
               },
               {
                 id: 'hmac-sha256-crash' as FairnessScheme,
-                label: 'Standard Crash (HMAC-SHA256 · Nonce)',
+                label: 'HMAC-SHA256 · Nonce',
+              },
+              {
+                id: 'sha256-seed-nonce' as FairnessScheme,
+                label: 'SHA-256 · Seed : Client : Nonce',
               },
             ] as const
           ).map((opt) => (
@@ -279,6 +292,9 @@ export const FairnessCheckerView: React.FC = () => {
           </div>
 
           <div className="p-6 space-y-3">
+            <div className="rounded-lg bg-amber-500/[0.06] border border-amber-500/20 px-3.5 py-2.5 text-[11px] text-amber-100/90 leading-relaxed">
+              {result.documentationNote}
+            </div>
             <h3 className="text-xs font-semibold text-slate-300">
               Step-by-Step Cryptographic Derivation
             </h3>
