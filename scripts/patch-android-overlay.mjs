@@ -545,10 +545,12 @@ public class FloatingOverlayService extends Service {
     private static final Pattern POPUP_ROUND_ID_PATTERN =
         Pattern.compile("\\\\bROUND\\\\s*#?\\\\s*[0-9OoIl]{4,}\\\\b", Pattern.CASE_INSENSITIVE);
     private static final Pattern POPUP_MULT_FIND_PATTERN =
-        Pattern.compile("([0-9OoIl]{1,5}[.,][0-9OoIl]{1,2})\\\\s*[xX×]");
+        Pattern.compile("([0-9OoIl]{1,5}\\\\s*[.,]\\\\s*[0-9OoIl]{1,2})\\\\s*[xX×]");
+    private static final Pattern POPUP_HEADER_DECIMAL_PATTERN =
+        Pattern.compile("(?<![0-9A-Fa-f:])([0-9OoIl]{1,5}\\\\s*[.,]\\\\s*[0-9OoIl]{2})(?![0-9A-Fa-f:])");
     private static final Pattern POPUP_TIME_HMS_PATTERN =
         Pattern.compile(
-            "(?<![0-9A-Fa-f])([0-2OoIl]?[0-9OoIl])\\\\s*[:;]\\\\s*([0-5OoIl][0-9OoIl])\\\\s*[:;]\\\\s*([0-5OoIl][0-9OoIl])(?:\\\\s*(AM|PM))?(?:\\\\s*(UTC|GMT))?(?![0-9A-Fa-f])",
+            "(?<![0-9A-Fa-f])([0-2OoIl]?[0-9OoIl])\\\\s*[:;]\\\\s*([0-5OoIl][0-9OoIl])\\\\s*[:;.]\\\\s*([0-5OoIl][0-9OoIl])(?:\\\\s*(AM|PM))?(?:\\\\s*(UTC|GMT))?(?![0-9A-Fa-f])",
             Pattern.CASE_INSENSITIVE
         );
     private static final Pattern POPUP_TIME_HM_PATTERN =
@@ -1350,14 +1352,18 @@ public class FloatingOverlayService extends Service {
     private static class PopupLine {
         final String text;
         final String upper;
+        final int left;
+        final int right;
         final int top;
         final int centerY;
         final int height;
         final int multCount;
 
-        PopupLine(String text, int top, int centerY, int height, int multCount) {
+        PopupLine(String text, int left, int right, int top, int centerY, int height, int multCount) {
             this.text = text;
             this.upper = text.toUpperCase(Locale.US);
+            this.left = left;
+            this.right = right;
             this.top = top;
             this.centerY = centerY;
             this.height = Math.max(12, height);
@@ -1373,13 +1379,34 @@ public class FloatingOverlayService extends Service {
             .replace('l', '1');
     }
 
-    private static Double extractSinglePopupMultiplier(String lineText) {
+    private static Double extractSinglePopupMultiplier(String lineText, boolean allowBareHeaderDecimal) {
         if (lineText == null || lineText.isEmpty()) return null;
         if (HEX_NOISE_PATTERN.matcher(lineText).find()) return null;
         Matcher m = POPUP_MULT_FIND_PATTERN.matcher(lineText);
         Double found = null;
         while (m.find()) {
-            String numStr = cleanOcrDigits(m.group(1)).replace(',', '.');
+            String numStr = cleanOcrDigits(m.group(1)).replace(" ", "").replace(',', '.');
+            try {
+                double val = Double.parseDouble(numStr);
+                if (val >= 1.00 && val <= 50000.0) {
+                    double rounded = Math.round(val * 100.0) / 100.0;
+                    if (found == null || rounded > found) {
+                        found = rounded;
+                    }
+                }
+            } catch (NumberFormatException ignored) {
+            }
+        }
+        if (found != null || !allowBareHeaderDecimal) {
+            return found;
+        }
+        // Fallback strictly for the top ROUND <id> <odd> <HH:mm:ss> header row when small colored 'x' is dropped by OCR
+        String stripped = POPUP_TIME_HMS_PATTERN.matcher(lineText).replaceAll(" ");
+        stripped = POPUP_TIME_HM_PATTERN.matcher(stripped).replaceAll(" ");
+        stripped = POPUP_ROUND_ID_PATTERN.matcher(stripped).replaceAll(" ");
+        Matcher mDec = POPUP_HEADER_DECIMAL_PATTERN.matcher(stripped);
+        while (mDec.find()) {
+            String numStr = cleanOcrDigits(mDec.group(1)).replace(" ", "").replace(',', '.');
             try {
                 double val = Double.parseDouble(numStr);
                 if (val >= 1.00 && val <= 50000.0) {
@@ -1550,11 +1577,13 @@ public class FloatingOverlayService extends Service {
                 String trimmed = txt.trim();
                 if (trimmed.isEmpty()) continue;
                 Rect box = line.getBoundingBox();
+                int left = box != null ? box.left : 0;
+                int right = box != null ? box.right : 0;
                 int top = box != null ? box.top : 0;
                 int centerY = box != null ? box.centerY() : 0;
                 int h = box != null ? Math.max(12, box.height()) : 20;
                 int mCount = countPopupMultipliersInLine(trimmed);
-                PopupLine pl = new PopupLine(trimmed, top, centerY, h, mCount);
+                PopupLine pl = new PopupLine(trimmed, left, right, top, centerY, h, mCount);
                 lines.add(pl);
 
                 if (pl.upper.contains("SERVER SEED")
@@ -1569,7 +1598,9 @@ public class FloatingOverlayService extends Service {
                 }
                 if (roundHeaderLine == null
                     && !pl.upper.contains("HISTORY")
-                    && POPUP_ROUND_ID_PATTERN.matcher(trimmed).find()) {
+                    && (POPUP_ROUND_ID_PATTERN.matcher(trimmed).find()
+                        || pl.upper.equals("ROUND")
+                        || pl.upper.startsWith("ROUND "))) {
                     roundHeaderLine = pl;
                 }
                 if (resultLabelLine == null && pl.upper.contains("RESULT")) {
@@ -1657,21 +1688,31 @@ public class FloatingOverlayService extends Service {
         // 2) Find the round's own multiplier (ignoring dimmed background history rows)
         Double roundOdd = null;
 
-        // Priority A: same row / immediately adjacent to ROUND header or timestamp line
+        // Priority A: top header row (ROUND <id>   <odd>   <HH:mm:ss>) — prefer token between round number and time
         if (roundHeaderLine != null || timeLine != null) {
             int anchorY = roundHeaderLine != null ? roundHeaderLine.centerY : timeLine.centerY;
             int anchorH = roundHeaderLine != null ? roundHeaderLine.height : timeLine.height;
             int bandTol = Math.round(anchorH * 1.8f);
-            int bestDist = Integer.MAX_VALUE;
+            int bestScore = Integer.MAX_VALUE;
             for (int i = 0; i < lineCount; i++) {
                 if (isHistoryRow[i]) continue;
                 PopupLine pl = lines.get(i);
                 int dist = Math.abs(pl.centerY - anchorY);
                 if (dist <= bandTol) {
-                    Double cand = extractSinglePopupMultiplier(pl.text);
-                    if (cand != null && dist < bestDist) {
-                        bestDist = dist;
-                        roundOdd = cand;
+                    Double cand = extractSinglePopupMultiplier(pl.text, true);
+                    if (cand != null) {
+                        int score = dist;
+                        // Strongly prefer the middle slot positioned between ROUND <id> and HH:mm:ss
+                        if (roundHeaderLine != null && timeLine != null
+                            && roundHeaderLine != timeLine
+                            && pl.left >= roundHeaderLine.left
+                            && pl.right <= timeLine.right + 16) {
+                            score -= 1000;
+                        }
+                        if (score < bestScore) {
+                            bestScore = score;
+                            roundOdd = cand;
+                        }
                     }
                 }
             }
@@ -1684,7 +1725,7 @@ public class FloatingOverlayService extends Service {
                 if (isHistoryRow[i]) continue;
                 PopupLine pl = lines.get(i);
                 if (Math.abs(pl.centerY - resultLabelLine.centerY) <= bandTol) {
-                    Double cand = extractSinglePopupMultiplier(pl.text);
+                    Double cand = extractSinglePopupMultiplier(pl.text, false);
                     if (cand != null) {
                         roundOdd = cand;
                         break;
@@ -1703,7 +1744,7 @@ public class FloatingOverlayService extends Service {
                 if (isHistoryRow[i]) continue;
                 PopupLine pl = lines.get(i);
                 if (pl.centerY > maxY) continue;
-                Double cand = extractSinglePopupMultiplier(pl.text);
+                Double cand = extractSinglePopupMultiplier(pl.text, false);
                 if (cand != null) {
                     int dist = Math.abs(pl.centerY - anchorY);
                     if (dist < bestDist) {
