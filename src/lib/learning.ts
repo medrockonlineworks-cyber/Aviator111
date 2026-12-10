@@ -14,7 +14,11 @@ import {
 } from './analysis';
 import { computeThreeMethodAnalysis } from './threeMethodEngine';
 import { computeClosestRangeForecast } from './scientific/closestRangeEngine';
-import { computeColorRhythmForecast } from './colorRhythmEngine';
+import {
+  buildBackfilledTimestamps,
+  computeColorRhythmForecast,
+  ensureMonotonicTimestamps,
+} from './colorRhythmEngine';
 
 const STORAGE_KEY = 'sequencelab_adaptive_memory_v1';
 const MAX_SEGMENTS = 60;
@@ -24,6 +28,8 @@ const MAX_VERIFICATION_LOG = 40;
 export interface SequenceSegment {
   id: string;
   values: number[];
+  /** Per-round epoch timestamps (ms) aligned 1:1 with values for 5/10/15/20/30m cycle tracking */
+  timestamps?: number[];
   source: 'manual' | 'screenshot' | 'sample';
   createdAt: number;
   updatedAt: number;
@@ -224,7 +230,11 @@ export function ingestSequenceToMemory(
   }
 
   const now = Date.now();
-  let segments = store.segments.map((s) => ({ ...s, values: [...s.values] }));
+  let segments = store.segments.map((s) => ({
+    ...s,
+    values: [...s.values],
+    timestamps: s.timestamps ? [...s.timestamps] : undefined,
+  }));
   let verifications = [...store.verifications];
   let autoVerified: VerificationEntry | null = null;
   let lastPendingPrediction = store.lastPendingPrediction;
@@ -308,7 +318,22 @@ export function ingestSequenceToMemory(
 
     if (isDirectExtension) {
       const newTail = values.slice(latestSeg.values.length);
+      const baseTs = ensureMonotonicTimestamps(
+        latestSeg.values,
+        latestSeg.timestamps,
+        latestSeg.updatedAt || now
+      );
+      const tailTs =
+        newTail.length === 1
+          ? [Math.max(now, (baseTs[baseTs.length - 1] ?? now - 12000) + 4000)]
+          : (() => {
+              const built = buildBackfilledTimestamps(newTail, now);
+              const prevEnd = baseTs[baseTs.length - 1] ?? 0;
+              const shift = built[0] <= prevEnd ? prevEnd + 8000 - built[0] : 0;
+              return built.map((t) => t + shift);
+            })();
       latestSeg.values.push(...newTail);
+      latestSeg.timestamps = [...baseTs, ...tailTs];
       latestSeg.updatedAt = now;
       addedRounds = newTail.length;
       mergedWithPrevious = true;
@@ -318,7 +343,16 @@ export function ingestSequenceToMemory(
       if (overlap >= 3) {
         const newTail = values.slice(overlap);
         if (newTail.length > 0) {
+          const baseTs = ensureMonotonicTimestamps(
+            latestSeg.values,
+            latestSeg.timestamps,
+            latestSeg.updatedAt || now
+          );
+          const built = buildBackfilledTimestamps(newTail, now);
+          const prevEnd = baseTs[baseTs.length - 1] ?? 0;
+          const shift = built[0] <= prevEnd ? prevEnd + 8000 - built[0] : 0;
           latestSeg.values.push(...newTail);
+          latestSeg.timestamps = [...baseTs, ...built.map((t) => t + shift)];
           latestSeg.updatedAt = now;
           addedRounds = newTail.length;
           mergedWithPrevious = true;
@@ -327,6 +361,7 @@ export function ingestSequenceToMemory(
         segments.push({
           id: `seg-${now}-${Math.random().toString(36).slice(2, 7)}`,
           values: [...values],
+          timestamps: buildBackfilledTimestamps(values, now),
           source,
           createdAt: now,
           updatedAt: now,
@@ -338,6 +373,7 @@ export function ingestSequenceToMemory(
     segments.push({
       id: `seg-${now}-${Math.random().toString(36).slice(2, 7)}`,
       values: [...values],
+      timestamps: buildBackfilledTimestamps(values, now),
       source,
       createdAt: now,
       updatedAt: now,
@@ -738,8 +774,11 @@ export function computeAdaptivePrediction(
     };
   }
 
-  // Build ordered list of training segments (stored background segments + active if not already the tail)
+  // Build ordered list of training segments + aligned per-round timestamps
   const trainingSegments: number[][] = store.segments.map((s) => s.values);
+  const trainingTimestamps: number[][] = store.segments.map((s) =>
+    ensureMonotonicTimestamps(s.values, s.timestamps, s.updatedAt || Date.now())
+  );
   if (activeValues.length > 0) {
     const lastSeg = trainingSegments[trainingSegments.length - 1];
     const alreadyPresent =
@@ -750,6 +789,7 @@ export function computeAdaptivePrediction(
       );
     if (!alreadyPresent) {
       trainingSegments.push(activeValues);
+      trainingTimestamps.push(buildBackfilledTimestamps(activeValues, Date.now()));
     }
   }
 
@@ -1135,7 +1175,17 @@ export function computeAdaptivePrediction(
     }
   );
 
-  const colorRhythm = computeColorRhythmForecast(allArchiveValues, activeValues);
+  const allArchiveTimestamps = trainingTimestamps.flat();
+  const activeTimestamps =
+    allArchiveTimestamps.length >= activeValues.length
+      ? allArchiveTimestamps.slice(-activeValues.length)
+      : buildBackfilledTimestamps(activeValues, Date.now());
+  const colorRhythm = computeColorRhythmForecast(
+    allArchiveValues,
+    activeValues,
+    allArchiveTimestamps,
+    activeTimestamps
+  );
   const closestBase = computeClosestRangeForecast({
     allArchiveValues,
     activeValues,

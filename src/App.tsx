@@ -74,10 +74,13 @@ import {
 import {
   buildOverlayPayload,
   checkOverlayPermission,
+  isAutoRecordRunning,
   isFloatingOverlayRunning,
   isNativeAndroidOverlaySupported,
   requestOverlayPermission,
+  startAutoRecord,
   startFloatingOverlay,
+  stopAutoRecord,
   stopFloatingOverlay,
   subscribeFloatingOverlayEvents,
   updateFloatingOverlay,
@@ -383,6 +386,8 @@ export default function App() {
   const [overlayPermissionGranted, setOverlayPermissionGranted] =
     useState<boolean>(false);
   const [overlayRunning, setOverlayRunning] = useState<boolean>(false);
+  const [overlayAutoRecordActive, setOverlayAutoRecordActive] =
+    useState<boolean>(false);
   const [overlayStatusMsg, setOverlayStatusMsg] = useState<string | null>(null);
 
   // Persistent background memory & self-correction store
@@ -1210,19 +1215,96 @@ export default function App() {
     [activeSection]
   );
 
-  // Keep a fresh ref to handleAddSingleOdd so native overlay odd entries always use latest state
+  // Keep fresh refs so native overlay events always use latest React state
   const overlayAddOddRef = useRef<(v: number) => void>(() => {});
   overlayAddOddRef.current = (v: number) => {
     handleAddSingleOdd(v, 'live');
   };
+
+  const overlayHistorySyncRef = useRef<(valuesNewestFirst: number[]) => void>(
+    () => {}
+  );
+  overlayHistorySyncRef.current = (valuesNewestFirst: number[]) => {
+    if (valuesNewestFirst.length === 0) return;
+    setRefreshNotice(null);
+    const incomingOrdered =
+      orderMode === 'newest-first'
+        ? valuesNewestFirst
+        : [...valuesNewestFirst].reverse();
+    const existingValues = isSampleData
+      ? []
+      : parseNumberInput(rawInput).values;
+    const mergedResult = mergeSequencesDeduplicated(
+      existingValues,
+      incomingOrdered,
+      orderMode
+    );
+    if (!isSampleData && mergedResult.addedCount === 0) {
+      // Bar already matches our latest history — still push fresh prediction back to overlay
+      const payload = buildOverlayPayload(
+        adaptiveResult.prediction,
+        latestVerification,
+        analysis.values.length
+      );
+      void updateFloatingOverlay(payload);
+      return;
+    }
+    if (
+      !isSampleData &&
+      existingValues.length > 0 &&
+      mergedResult.addedCount === 1 &&
+      adaptiveResult.prediction &&
+      memoryStore.enabled
+    ) {
+      handleRecordActual(valuesNewestFirst[0], 'live');
+      return;
+    }
+    const formatted = formatSequenceRows(mergedResult.merged);
+    updateUserInput(formatted, orderMode);
+    setDedupeNotice(null);
+    runAnalysis(formatted, DEFAULT_THRESHOLDS, {
+      source: 'manual',
+      sqliteSource: 'live',
+      recordInBackground: true,
+    });
+  };
+
+  // Queue rapid multi-crash emissions (e.g. 2 instant 1.00x crashes) so each commits sequentially
+  const overlayOddQueueRef = useRef<number[]>([]);
+  const overlayQueueTimerRef = useRef<ReturnType<typeof setTimeout> | null>(
+    null
+  );
+
+  const enqueueOverlayOdd = useCallback((val: number) => {
+    const drainNext = () => {
+      const next = overlayOddQueueRef.current.shift();
+      if (typeof next === 'number') {
+        overlayAddOddRef.current(next);
+        overlayQueueTimerRef.current = setTimeout(drainNext, 120);
+      } else {
+        overlayQueueTimerRef.current = null;
+      }
+    };
+
+    if (overlayQueueTimerRef.current === null) {
+      overlayAddOddRef.current(val);
+      overlayQueueTimerRef.current = setTimeout(drainNext, 120);
+    } else {
+      overlayOddQueueRef.current.push(val);
+    }
+  }, []);
 
   const refreshOverlayStatus = useCallback(async () => {
     const perm = await checkOverlayPermission();
     setOverlaySupported(perm.supported || isNativeAndroidOverlaySupported());
     setOverlayPermissionGranted(perm.granted);
     if (perm.supported) {
-      const running = await isFloatingOverlayRunning();
+      const [running, autoActive] = await Promise.all([
+        isFloatingOverlayRunning(),
+        isAutoRecordRunning(),
+      ]);
       setOverlayRunning(running);
+      setOverlayAutoRecordActive(running && autoActive);
     }
   }, []);
 
@@ -1237,10 +1319,20 @@ export default function App() {
     document.addEventListener('visibilitychange', onFocusOrVisible);
     const unsubscribe = subscribeFloatingOverlayEvents({
       onOddAdded: (val) => {
-        overlayAddOddRef.current(val);
+        enqueueOverlayOdd(val);
+      },
+      onHistorySynced: (valuesNewestFirst) => {
+        overlayHistorySyncRef.current(valuesNewestFirst);
+      },
+      onAutoRecordStateChanged: ({ active, status }) => {
+        setOverlayAutoRecordActive(active);
+        if (status) {
+          setOverlayStatusMsg(status);
+        }
       },
       onClosed: () => {
         setOverlayRunning(false);
+        setOverlayAutoRecordActive(false);
         setOverlayStatusMsg('Floating overlay closed.');
       },
     });
@@ -1248,8 +1340,12 @@ export default function App() {
       window.removeEventListener('focus', onFocusOrVisible);
       document.removeEventListener('visibilitychange', onFocusOrVisible);
       unsubscribe();
+      if (overlayQueueTimerRef.current !== null) {
+        clearTimeout(overlayQueueTimerRef.current);
+        overlayQueueTimerRef.current = null;
+      }
     };
-  }, [refreshOverlayStatus]);
+  }, [refreshOverlayStatus, enqueueOverlayOdd]);
 
   // Push live Closest-Range prediction updates straight into the active Android Floating Overlay
   useEffect(() => {
@@ -1290,7 +1386,7 @@ export default function App() {
     if (res.started) {
       setOverlayRunning(true);
       setOverlayStatusMsg(
-        'Floating overlay is now active — switch to any app or browser and drag it where you want.'
+        'Floating overlay is active — open your game and tap Auto on the overlay to read crashed odds automatically.'
       );
     }
   };
@@ -1298,7 +1394,41 @@ export default function App() {
   const handleStopFloatingOverlay = async () => {
     await stopFloatingOverlay();
     setOverlayRunning(false);
+    setOverlayAutoRecordActive(false);
     setOverlayStatusMsg('Floating overlay stopped.');
+  };
+
+  const handleStartAutoRecord = async () => {
+    if (!overlayRunning) {
+      const payload = buildOverlayPayload(
+        adaptiveResult.prediction,
+        latestVerification,
+        analysis.values.length
+      );
+      const startedRes = await startFloatingOverlay(payload);
+      if (startedRes.needsPermission) {
+        setOverlayPermissionGranted(false);
+        await handleRequestOverlayPermission();
+        return;
+      }
+      if (startedRes.started) {
+        setOverlayRunning(true);
+      }
+    }
+    setOverlayStatusMsg(
+      'Approve Android screen capture ("Entire screen") to auto-read Aviator crashed odds.'
+    );
+    const res = await startAutoRecord();
+    if (res.needsOverlayPermission) {
+      setOverlayPermissionGranted(false);
+      await handleRequestOverlayPermission();
+    }
+  };
+
+  const handleStopAutoRecord = async () => {
+    await stopAutoRecord();
+    setOverlayAutoRecordActive(false);
+    setOverlayStatusMsg('Auto-Record stopped.');
   };
 
   const selectSection = (id: SectionId) => {
@@ -1995,6 +2125,7 @@ export default function App() {
                       supported={overlaySupported}
                       permissionGranted={overlayPermissionGranted}
                       running={overlayRunning}
+                      autoRecordActive={overlayAutoRecordActive}
                       statusMessage={overlayStatusMsg}
                       onRequestPermission={() => {
                         void handleRequestOverlayPermission();
@@ -2004,6 +2135,12 @@ export default function App() {
                       }}
                       onStopOverlay={() => {
                         void handleStopFloatingOverlay();
+                      }}
+                      onStartAutoRecord={() => {
+                        void handleStartAutoRecord();
+                      }}
+                      onStopAutoRecord={() => {
+                        void handleStopAutoRecord();
                       }}
                     />
                   </div>
@@ -2057,6 +2194,7 @@ export default function App() {
                 supported={overlaySupported}
                 permissionGranted={overlayPermissionGranted}
                 running={overlayRunning}
+                autoRecordActive={overlayAutoRecordActive}
                 statusMessage={overlayStatusMsg}
                 onRequestPermission={() => {
                   void handleRequestOverlayPermission();
@@ -2066,6 +2204,12 @@ export default function App() {
                 }}
                 onStopOverlay={() => {
                   void handleStopFloatingOverlay();
+                }}
+                onStartAutoRecord={() => {
+                  void handleStartAutoRecord();
+                }}
+                onStopAutoRecord={() => {
+                  void handleStopAutoRecord();
                 }}
               />
               <SplitScreenLiveMode
@@ -2194,6 +2338,7 @@ export default function App() {
                 supported={overlaySupported}
                 permissionGranted={overlayPermissionGranted}
                 running={overlayRunning}
+                autoRecordActive={overlayAutoRecordActive}
                 statusMessage={overlayStatusMsg}
                 onRequestPermission={() => {
                   void handleRequestOverlayPermission();
@@ -2203,6 +2348,12 @@ export default function App() {
                 }}
                 onStopOverlay={() => {
                   void handleStopFloatingOverlay();
+                }}
+                onStartAutoRecord={() => {
+                  void handleStartAutoRecord();
+                }}
+                onStopAutoRecord={() => {
+                  void handleStopAutoRecord();
                 }}
               />
               <SettingsView

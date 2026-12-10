@@ -86,7 +86,7 @@ public class MainActivity extends BridgeActivity {
 }
 `;
 
-// 2. FloatingOverlayPlugin.java: Capacitor plugin bridging JS <-> Android SYSTEM_ALERT_WINDOW & FloatingOverlayService
+// 2. FloatingOverlayPlugin.java: Capacitor plugin bridging JS <-> Android SYSTEM_ALERT_WINDOW, MediaProjection Auto-Record & FloatingOverlayService
 const floatingOverlayPluginJava = `package com.aviatorpredict.app;
 
 import android.content.Context;
@@ -94,6 +94,7 @@ import android.content.Intent;
 import android.net.Uri;
 import android.os.Build;
 import android.provider.Settings;
+import com.getcapacitor.JSArray;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
@@ -124,6 +125,25 @@ public class FloatingOverlayPlugin extends Plugin {
         JSObject data = new JSObject();
         data.put("value", value);
         activeInstance.notifyListeners("overlayOddAdded", data, true);
+    }
+
+    public static void emitHistorySynced(double[] valuesNewestFirst) {
+        if (activeInstance == null || valuesNewestFirst == null || valuesNewestFirst.length == 0) return;
+        JSArray arr = new JSArray();
+        for (double v : valuesNewestFirst) {
+            arr.put(v);
+        }
+        JSObject data = new JSObject();
+        data.put("values", arr);
+        activeInstance.notifyListeners("overlayHistorySynced", data, true);
+    }
+
+    public static void emitAutoRecordState(boolean active, String status) {
+        if (activeInstance == null) return;
+        JSObject data = new JSObject();
+        data.put("active", active);
+        data.put("status", status != null ? status : "");
+        activeInstance.notifyListeners("overlayAutoRecordState", data, true);
     }
 
     public static void emitOverlayClosed() {
@@ -224,22 +244,111 @@ public class FloatingOverlayPlugin extends Plugin {
         call.resolve(ret);
     }
 
+    @PluginMethod
+    public void startAutoRecord(PluginCall call) {
+        JSObject ret = new JSObject();
+        if (!canDrawOverlays()) {
+            ret.put("requested", false);
+            ret.put("needsOverlayPermission", true);
+            call.resolve(ret);
+            return;
+        }
+        Intent permIntent = new Intent(getContext(), ScreenCapturePermissionActivity.class);
+        permIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        getContext().startActivity(permIntent);
+        ret.put("requested", true);
+        call.resolve(ret);
+    }
+
+    @PluginMethod
+    public void stopAutoRecord(PluginCall call) {
+        Intent intent = new Intent(getContext(), FloatingOverlayService.class);
+        intent.setAction(FloatingOverlayService.ACTION_STOP_AUTO_RECORD);
+        if (FloatingOverlayService.isServiceRunning()) {
+            getContext().startService(intent);
+        }
+        JSObject ret = new JSObject();
+        ret.put("stopped", true);
+        call.resolve(ret);
+    }
+
+    @PluginMethod
+    public void isAutoRecordRunning(PluginCall call) {
+        JSObject ret = new JSObject();
+        ret.put("active", FloatingOverlayService.isAutoRecordActive());
+        call.resolve(ret);
+    }
+
     private void attachPayload(Intent intent, PluginCall call) {
         intent.putExtra("pointText", call.getString("pointText", "--"));
         intent.putExtra("colorLabel", call.getString("colorLabel", "Blue"));
         intent.putExtra("rangeText", call.getString("rangeText", "1.00x – 2.85x"));
         intent.putExtra("subBandsText", call.getString("subBandsText", ""));
         intent.putExtra("coverageText", call.getString("coverageText", ""));
-        intent.putExtra("lastOddText", call.getString("lastOddText", "Last: --"));
+        intent.putExtra("lastOddText", call.getString("lastOddText", "After --"));
         intent.putExtra("verdictText", call.getString("verdictText", ""));
         intent.putExtra("roundCount", call.getInt("roundCount", 0));
     }
 }
 `;
 
-// 3. FloatingOverlayService.java: Draggable, collapsible native floating mini-panel over any app/website
+// 2b. ScreenCapturePermissionActivity.java: Translucent activity that asks Android MediaProjection consent over the game
+const screenCapturePermissionActivityJava = `package com.aviatorpredict.app;
+
+import android.app.Activity;
+import android.content.Context;
+import android.content.Intent;
+import android.media.projection.MediaProjectionManager;
+import android.os.Build;
+import android.os.Bundle;
+
+public class ScreenCapturePermissionActivity extends Activity {
+
+    private static final int REQ_MEDIA_PROJECTION = 9412;
+
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        MediaProjectionManager mpm =
+            (MediaProjectionManager) getSystemService(Context.MEDIA_PROJECTION_SERVICE);
+        if (mpm == null) {
+            FloatingOverlayPlugin.emitAutoRecordState(false, "Screen capture unavailable on this device.");
+            finish();
+            return;
+        }
+        try {
+            startActivityForResult(mpm.createScreenCaptureIntent(), REQ_MEDIA_PROJECTION);
+        } catch (Exception e) {
+            FloatingOverlayPlugin.emitAutoRecordState(false, "Could not request screen capture permission.");
+            finish();
+        }
+    }
+
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == REQ_MEDIA_PROJECTION && resultCode == RESULT_OK && data != null) {
+            Intent svc = new Intent(this, FloatingOverlayService.class);
+            svc.setAction(FloatingOverlayService.ACTION_START_AUTO_RECORD);
+            svc.putExtra(FloatingOverlayService.EXTRA_RESULT_CODE, resultCode);
+            svc.putExtra(FloatingOverlayService.EXTRA_RESULT_DATA, data);
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                startForegroundService(svc);
+            } else {
+                startService(svc);
+            }
+        } else {
+            FloatingOverlayPlugin.emitAutoRecordState(false, "Auto-record permission cancelled.");
+        }
+        finish();
+    }
+}
+`;
+
+// 3. FloatingOverlayService.java: Draggable floating panel + Live Auto-Record Aviator history-bar OCR reader
 const floatingOverlayServiceJava = `package com.aviatorpredict.app;
 
+import android.app.Activity;
 import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
@@ -248,16 +357,28 @@ import android.app.Service;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.ServiceInfo;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.Paint;
 import android.graphics.PixelFormat;
+import android.graphics.Rect;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
+import android.hardware.display.DisplayManager;
+import android.hardware.display.VirtualDisplay;
+import android.media.Image;
+import android.media.ImageReader;
+import android.media.projection.MediaProjection;
+import android.media.projection.MediaProjectionManager;
 import android.os.Build;
 import android.os.Handler;
+import android.os.HandlerThread;
 import android.os.IBinder;
 import android.os.Looper;
 import android.provider.Settings;
 import android.text.InputType;
+import android.util.DisplayMetrics;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.MotionEvent;
@@ -269,21 +390,48 @@ import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import androidx.core.app.NotificationCompat;
+import com.google.mlkit.vision.common.InputImage;
+import com.google.mlkit.vision.text.Text;
+import com.google.mlkit.vision.text.TextRecognition;
+import com.google.mlkit.vision.text.TextRecognizer;
+import com.google.mlkit.vision.text.latin.TextRecognizerOptions;
+import java.nio.ByteBuffer;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Locale;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 public class FloatingOverlayService extends Service {
 
     public static final String ACTION_START_OR_UPDATE = "com.aviatorpredict.app.OVERLAY_UPDATE";
     public static final String ACTION_STOP = "com.aviatorpredict.app.OVERLAY_STOP";
+    public static final String ACTION_START_AUTO_RECORD = "com.aviatorpredict.app.START_AUTO_RECORD";
+    public static final String ACTION_STOP_AUTO_RECORD = "com.aviatorpredict.app.STOP_AUTO_RECORD";
+    public static final String EXTRA_RESULT_CODE = "media_proj_result_code";
+    public static final String EXTRA_RESULT_DATA = "media_proj_result_data";
+
     private static final String CHANNEL_ID = "aviator_floating_overlay_ch";
     private static final int NOTIFICATION_ID = 7071;
+    private static final long SCAN_INTERVAL_MS = 1100L;
+
+    private static final Pattern MULTIPLIER_X_PATTERN =
+        Pattern.compile("^([0-9OoIl]{1,4}[.,][0-9OoIl]{1,2})[xX×]$");
+    private static final Pattern MULTIPLIER_NUM_PATTERN =
+        Pattern.compile("^([0-9OoIl]{1,4}[.,][0-9OoIl]{1,2})$");
 
     private static volatile boolean running = false;
+    private static volatile boolean autoRecordActive = false;
 
     private WindowManager windowManager;
     private WindowManager.LayoutParams layoutParams;
     private LinearLayout rootContainer;
     private LinearLayout bodyContainer;
     private TextView headerTitle;
+    private TextView autoBtn;
     private TextView toggleBtn;
     private TextView lastOddTextView;
     private TextView colorTextView;
@@ -293,8 +441,39 @@ public class FloatingOverlayService extends Service {
     private boolean isCollapsed = false;
     private boolean isFocusable = false;
 
+    // Overlay screen bounds (in screen px) so OCR masks out our own widget
+    private volatile int overlayLeft = 0;
+    private volatile int overlayTop = 0;
+    private volatile int overlayRight = 0;
+    private volatile int overlayBottom = 0;
+
+    // MediaProjection + ML Kit live Auto-Record state
+    private final Handler mainHandler = new Handler(Looper.getMainLooper());
+    private HandlerThread captureThread;
+    private Handler captureHandler;
+    private MediaProjection mediaProjection;
+    private VirtualDisplay virtualDisplay;
+    private ImageReader imageReader;
+    private TextRecognizer textRecognizer;
+    private final AtomicBoolean ocrBusy = new AtomicBoolean(false);
+    private int screenWidth = 1080;
+    private int screenHeight = 1920;
+    private int captureWidth = 720;
+    private int captureHeight = 1280;
+    private float captureScale = 1f;
+
+    // Shift-detection & debounce state
+    private List<Double> lastConfirmedBar = null;
+    private List<Double> pendingBar = null;
+    private int pendingStreak = 0;
+    private int mismatchStreak = 0;
+
     public static boolean isServiceRunning() {
         return running;
+    }
+
+    public static boolean isAutoRecordActive() {
+        return autoRecordActive;
     }
 
     @Override
@@ -309,7 +488,7 @@ public class FloatingOverlayService extends Service {
             stopSelf();
             return;
         }
-        startAsForeground();
+        startAsForeground(false);
         createOverlayView();
         running = true;
     }
@@ -317,6 +496,7 @@ public class FloatingOverlayService extends Service {
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
         if (intent != null && ACTION_STOP.equals(intent.getAction())) {
+            stopAutoRecordCapture(false);
             stopSelf();
             return START_NOT_STICKY;
         }
@@ -325,18 +505,31 @@ public class FloatingOverlayService extends Service {
             return START_NOT_STICKY;
         }
         if (rootContainer == null) {
-            startAsForeground();
+            startAsForeground(false);
             createOverlayView();
         }
         running = true;
+
         if (intent != null) {
-            updateOverlayUi(intent);
+            String action = intent.getAction();
+            if (ACTION_START_AUTO_RECORD.equals(action)) {
+                int resultCode = intent.getIntExtra(EXTRA_RESULT_CODE, Activity.RESULT_CANCELED);
+                Intent data = intent.getParcelableExtra(EXTRA_RESULT_DATA);
+                if (resultCode == Activity.RESULT_OK && data != null) {
+                    startAutoRecordCapture(resultCode, data);
+                }
+            } else if (ACTION_STOP_AUTO_RECORD.equals(action)) {
+                stopAutoRecordCapture(true);
+            } else {
+                updateOverlayUi(intent);
+            }
         }
         return START_STICKY;
     }
 
     @Override
     public void onDestroy() {
+        stopAutoRecordCapture(false);
         running = false;
         if (windowManager != null && rootContainer != null) {
             try {
@@ -349,7 +542,7 @@ public class FloatingOverlayService extends Service {
         super.onDestroy();
     }
 
-    private void startAsForeground() {
+    private void startAsForeground(boolean includeMediaProjection) {
         NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && nm != null) {
             NotificationChannel channel = new NotificationChannel(
@@ -357,7 +550,7 @@ public class FloatingOverlayService extends Service {
                 "Aviator Predict Floating Overlay",
                 NotificationManager.IMPORTANCE_LOW
             );
-            channel.setDescription("Keeps the draggable closest-range overlay active over other apps");
+            channel.setDescription("Keeps the draggable overlay and optional auto-recorder active");
             channel.setShowBadge(false);
             nm.createNotificationChannel(channel);
         }
@@ -373,9 +566,16 @@ public class FloatingOverlayService extends Service {
         stopIntent.setAction(ACTION_STOP);
         PendingIntent stopPending = PendingIntent.getService(this, 1, stopIntent, piFlags);
 
+        String title = includeMediaProjection
+            ? "Aviator Predict · Auto-Recording Live"
+            : "Aviator Predict Overlay Active";
+        String body = includeMediaProjection
+            ? "Reading crashed odds from game history bar automatically"
+            : "Drag panel on screen or tap Auto to read game odds";
+
         Notification notif = new NotificationCompat.Builder(this, CHANNEL_ID)
-            .setContentTitle("Aviator Predict Overlay Active")
-            .setContentText("Drag panel on screen or tap to open full app")
+            .setContentTitle(title)
+            .setContentText(body)
             .setSmallIcon(android.R.drawable.ic_dialog_info)
             .setOngoing(true)
             .setPriority(NotificationCompat.PRIORITY_LOW)
@@ -384,9 +584,485 @@ public class FloatingOverlayService extends Service {
             .build();
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-            startForeground(NOTIFICATION_ID, notif, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE);
+            int fgsTypes = ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE;
+            if (includeMediaProjection) {
+                fgsTypes |= ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION;
+            }
+            startForeground(NOTIFICATION_ID, notif, fgsTypes);
+        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && includeMediaProjection) {
+            startForeground(NOTIFICATION_ID, notif, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION);
         } else {
             startForeground(NOTIFICATION_ID, notif);
+        }
+    }
+
+    private void syncOverlayBounds() {
+        if (rootContainer == null || layoutParams == null) return;
+        int w = rootContainer.getWidth();
+        int h = rootContainer.getHeight();
+        overlayLeft = layoutParams.x;
+        overlayTop = layoutParams.y;
+        overlayRight = layoutParams.x + (w > 0 ? w : dp(254));
+        overlayBottom = layoutParams.y + (h > 0 ? h : dp(210));
+    }
+
+    private void updateAutoButtonUi(boolean active) {
+        mainHandler.post(() -> {
+            if (autoBtn == null) return;
+            if (active) {
+                autoBtn.setText("Auto ●");
+                autoBtn.setTextColor(Color.parseColor("#34D399"));
+                autoBtn.setBackground(roundedBg("#064E3B", "#10B981", 6));
+            } else {
+                autoBtn.setText("Auto");
+                autoBtn.setTextColor(Color.parseColor("#CBD5E1"));
+                autoBtn.setBackground(roundedBg("#1E293B", "#334155", 6));
+            }
+        });
+    }
+
+    private void startAutoRecordCapture(int resultCode, Intent data) {
+        stopAutoRecordCapture(false);
+        try {
+            // Android 10–15 strictly requires mediaProjection FGS type BEFORE getMediaProjection()
+            startAsForeground(true);
+
+            MediaProjectionManager mpm =
+                (MediaProjectionManager) getSystemService(Context.MEDIA_PROJECTION_SERVICE);
+            if (mpm == null) {
+                FloatingOverlayPlugin.emitAutoRecordState(false, "MediaProjection service unavailable.");
+                return;
+            }
+
+            DisplayMetrics dm = getResources().getDisplayMetrics();
+            screenWidth = Math.max(480, dm.widthPixels);
+            screenHeight = Math.max(800, dm.heightPixels);
+            captureScale = screenWidth > 900 ? (900f / screenWidth) : 1f;
+            captureWidth = Math.max(360, Math.round(screenWidth * captureScale));
+            captureHeight = Math.max(640, Math.round(screenHeight * captureScale));
+            int captureDpi = Math.max(120, Math.round(dm.densityDpi * captureScale));
+
+            captureThread = new HandlerThread("AviatorAutoScan");
+            captureThread.start();
+            captureHandler = new Handler(captureThread.getLooper());
+
+            mediaProjection = mpm.getMediaProjection(resultCode, data);
+            if (mediaProjection == null) {
+                stopAutoRecordCapture(true);
+                FloatingOverlayPlugin.emitAutoRecordState(false, "Could not start screen reader.");
+                return;
+            }
+
+            // Android 14+ requires registering a callback BEFORE createVirtualDisplay()
+            mediaProjection.registerCallback(new MediaProjection.Callback() {
+                @Override
+                public void onStop() {
+                    mainHandler.post(() -> stopAutoRecordCapture(true));
+                }
+            }, captureHandler);
+
+            imageReader = ImageReader.newInstance(
+                captureWidth,
+                captureHeight,
+                PixelFormat.RGBA_8888,
+                2
+            );
+
+            virtualDisplay = mediaProjection.createVirtualDisplay(
+                "AviatorAutoHistoryReader",
+                captureWidth,
+                captureHeight,
+                captureDpi,
+                DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,
+                imageReader.getSurface(),
+                null,
+                captureHandler
+            );
+
+            textRecognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS);
+            lastConfirmedBar = null;
+            pendingBar = null;
+            pendingStreak = 0;
+            mismatchStreak = 0;
+            ocrBusy.set(false);
+            autoRecordActive = true;
+
+            updateAutoButtonUi(true);
+            FloatingOverlayPlugin.emitAutoRecordState(
+                true,
+                "Auto-Record active — watching Aviator history bar live"
+            );
+
+            captureHandler.postDelayed(scanRunnable, 900L);
+        } catch (Exception e) {
+            stopAutoRecordCapture(true);
+            String msg = e.getMessage() != null ? e.getMessage() : "Auto-record failed to start.";
+            FloatingOverlayPlugin.emitAutoRecordState(false, msg);
+        }
+    }
+
+    private void stopAutoRecordCapture(boolean emitState) {
+        boolean wasActive = autoRecordActive;
+        autoRecordActive = false;
+        if (captureHandler != null) {
+            captureHandler.removeCallbacksAndMessages(null);
+        }
+        if (virtualDisplay != null) {
+            try {
+                virtualDisplay.release();
+            } catch (Exception ignored) {
+            }
+            virtualDisplay = null;
+        }
+        if (imageReader != null) {
+            try {
+                imageReader.close();
+            } catch (Exception ignored) {
+            }
+            imageReader = null;
+        }
+        if (mediaProjection != null) {
+            try {
+                mediaProjection.stop();
+            } catch (Exception ignored) {
+            }
+            mediaProjection = null;
+        }
+        if (textRecognizer != null) {
+            try {
+                textRecognizer.close();
+            } catch (Exception ignored) {
+            }
+            textRecognizer = null;
+        }
+        if (captureThread != null) {
+            try {
+                captureThread.quitSafely();
+            } catch (Exception ignored) {
+            }
+            captureThread = null;
+            captureHandler = null;
+        }
+        lastConfirmedBar = null;
+        pendingBar = null;
+        pendingStreak = 0;
+        mismatchStreak = 0;
+        ocrBusy.set(false);
+
+        if (running && wasActive) {
+            try {
+                startAsForeground(false);
+            } catch (Exception ignored) {
+            }
+        }
+        updateAutoButtonUi(false);
+        if (emitState) {
+            FloatingOverlayPlugin.emitAutoRecordState(false, "Auto-Record stopped.");
+        }
+    }
+
+    private final Runnable scanRunnable = new Runnable() {
+        @Override
+        public void run() {
+            if (!autoRecordActive || imageReader == null || textRecognizer == null) return;
+
+            if (ocrBusy.compareAndSet(false, true)) {
+                Image image = null;
+                Bitmap fullBitmap = null;
+                Bitmap cropped = null;
+                try {
+                    image = imageReader.acquireLatestImage();
+                    if (image != null) {
+                        Image.Plane[] planes = image.getPlanes();
+                        ByteBuffer buffer = planes[0].getBuffer();
+                        int pixelStride = planes[0].getPixelStride();
+                        int rowStride = planes[0].getRowStride();
+                        int rowPadding = rowStride - pixelStride * captureWidth;
+
+                        fullBitmap = Bitmap.createBitmap(
+                            captureWidth + rowPadding / pixelStride,
+                            captureHeight,
+                            Bitmap.Config.ARGB_8888
+                        );
+                        fullBitmap.copyPixelsFromBuffer(buffer);
+                        image.close();
+                        image = null;
+
+                        // Crop top history zone (7% to 52% of screen height — covers browser & APK layouts)
+                        int cropTop = Math.max(0, Math.round(captureHeight * 0.07f));
+                        int cropH = Math.min(
+                            captureHeight - cropTop,
+                            Math.max(120, Math.round(captureHeight * 0.45f))
+                        );
+                        cropped = Bitmap.createBitmap(fullBitmap, 0, cropTop, captureWidth, cropH);
+                        fullBitmap.recycle();
+                        fullBitmap = null;
+
+                        // Mask out our own Floating Overlay bounds so OCR never reads our own prediction
+                        Canvas maskCanvas = new Canvas(cropped);
+                        Paint maskPaint = new Paint();
+                        maskPaint.setColor(Color.BLACK);
+                        maskPaint.setStyle(Paint.Style.FILL);
+                        int mLeft = Math.round(overlayLeft * captureScale) - 6;
+                        int mTop = Math.round(overlayTop * captureScale) - cropTop - 6;
+                        int mRight = Math.round(overlayRight * captureScale) + 6;
+                        int mBottom = Math.round(overlayBottom * captureScale) + 6 - cropTop;
+                        if (mBottom > 0 && mTop < cropH && mRight > 0 && mLeft < captureWidth) {
+                            maskCanvas.drawRect(
+                                Math.max(0, mLeft),
+                                Math.max(0, mTop),
+                                Math.min(captureWidth, mRight),
+                                Math.min(cropH, mBottom),
+                                maskPaint
+                            );
+                        }
+
+                        final Bitmap bitmapForOcr = cropped;
+                        cropped = null;
+                        InputImage inputImage = InputImage.fromBitmap(bitmapForOcr, 0);
+                        textRecognizer.process(inputImage)
+                            .addOnSuccessListener(visionText -> {
+                                try {
+                                    List<Double> bar = extractHistoryBar(visionText, cropH);
+                                    if (bar != null && bar.size() >= 3) {
+                                        processScannedBar(bar);
+                                    }
+                                } finally {
+                                    bitmapForOcr.recycle();
+                                    ocrBusy.set(false);
+                                }
+                            })
+                            .addOnFailureListener(e -> {
+                                bitmapForOcr.recycle();
+                                ocrBusy.set(false);
+                            });
+                    } else {
+                        ocrBusy.set(false);
+                    }
+                } catch (Exception e) {
+                    if (image != null) {
+                        try { image.close(); } catch (Exception ignored) {}
+                    }
+                    if (fullBitmap != null && !fullBitmap.isRecycled()) {
+                        fullBitmap.recycle();
+                    }
+                    if (cropped != null && !cropped.isRecycled()) {
+                        cropped.recycle();
+                    }
+                    ocrBusy.set(false);
+                }
+            }
+
+            if (autoRecordActive && captureHandler != null) {
+                captureHandler.postDelayed(this, SCAN_INTERVAL_MS);
+            }
+        }
+    };
+
+    private static class ChipToken {
+        final double value;
+        final int left;
+        final int centerY;
+        final int height;
+
+        ChipToken(double value, int left, int centerY, int height) {
+            this.value = value;
+            this.left = left;
+            this.centerY = centerY;
+            this.height = height;
+        }
+    }
+
+    private Double parseOcrMultiplier(String raw, boolean requireXSuffix) {
+        if (raw == null) return null;
+        String cleaned = raw.trim().replace(" ", "");
+        Matcher m = requireXSuffix
+            ? MULTIPLIER_X_PATTERN.matcher(cleaned)
+            : MULTIPLIER_NUM_PATTERN.matcher(cleaned);
+        if (!m.matches()) return null;
+        String numStr = m.group(1)
+            .replace('O', '0')
+            .replace('o', '0')
+            .replace('I', '1')
+            .replace('l', '1')
+            .replace(',', '.');
+        try {
+            double val = Double.parseDouble(numStr);
+            if (val >= 1.00 && val <= 50000.0) {
+                return Math.round(val * 100.0) / 100.0;
+            }
+        } catch (NumberFormatException ignored) {
+        }
+        return null;
+    }
+
+    private List<Double> extractHistoryBar(Text visionText, int cropHeight) {
+        List<ChipToken> tokens = new ArrayList<>();
+        int maxChipHeight = Math.max(36, Math.round(cropHeight * 0.14f));
+
+        for (Text.TextBlock block : visionText.getTextBlocks()) {
+            for (Text.Line line : block.getLines()) {
+                List<Text.Element> elements = line.getElements();
+                for (int i = 0; i < elements.size(); i++) {
+                    Text.Element el = elements.get(i);
+                    Rect box = el.getBoundingBox();
+                    if (box == null) continue;
+                    int h = box.height();
+                    // Ignore giant center flying multiplier (e.g. 1.65x)
+                    if (h <= 0 || h > maxChipHeight) continue;
+
+                    String txt = el.getText();
+                    Double val = parseOcrMultiplier(txt, true);
+                    if (val == null && i + 1 < elements.size()) {
+                        String nextTxt = elements.get(i + 1).getText().trim();
+                        if ("x".equalsIgnoreCase(nextTxt) || "×".equals(nextTxt)) {
+                            val = parseOcrMultiplier(txt, false);
+                        }
+                    }
+                    if (val != null) {
+                        tokens.add(new ChipToken(val, box.left, box.centerY(), h));
+                    }
+                }
+            }
+        }
+
+        if (tokens.size() < 3) return null;
+
+        // Group x-suffixed chips into horizontal rows by centerY
+        List<List<ChipToken>> rows = new ArrayList<>();
+        for (ChipToken tok : tokens) {
+            boolean placed = false;
+            for (List<ChipToken> row : rows) {
+                int avgY = 0;
+                int avgH = 0;
+                for (ChipToken r : row) {
+                    avgY += r.centerY;
+                    avgH += r.height;
+                }
+                avgY /= row.size();
+                avgH /= row.size();
+                int yTol = Math.max(18, Math.round(avgH * 1.15f));
+                if (Math.abs(tok.centerY - avgY) <= yTol) {
+                    row.add(tok);
+                    placed = true;
+                    break;
+                }
+            }
+            if (!placed) {
+                List<ChipToken> newRow = new ArrayList<>();
+                newRow.add(tok);
+                rows.add(newRow);
+            }
+        }
+
+        // Choose the best horizontal row (>= 3 chips, preferring most chips then smaller/top bar)
+        List<ChipToken> bestRow = null;
+        for (List<ChipToken> row : rows) {
+            if (row.size() < 3) continue;
+            if (bestRow == null || row.size() > bestRow.size()) {
+                bestRow = row;
+            }
+        }
+        if (bestRow == null) return null;
+
+        Collections.sort(bestRow, Comparator.comparingInt(a -> a.left));
+        List<Double> result = new ArrayList<>(bestRow.size());
+        for (ChipToken t : bestRow) {
+            result.add(t.value);
+        }
+        return result;
+    }
+
+    private boolean approxEqual(double a, double b) {
+        return Math.abs(a - b) < 0.006;
+    }
+
+    private boolean samePrefix(List<Double> a, List<Double> b, int len) {
+        if (a == null || b == null || len <= 0) return false;
+        if (a.size() < len || b.size() < len) return false;
+        for (int i = 0; i < len; i++) {
+            if (!approxEqual(a.get(i), b.get(i))) return false;
+        }
+        return true;
+    }
+
+    private double[] toDoubleArray(List<Double> list) {
+        double[] arr = new double[list.size()];
+        for (int i = 0; i < list.size(); i++) {
+            arr[i] = list.get(i);
+        }
+        return arr;
+    }
+
+    private void processScannedBar(List<Double> bar) {
+        int checkLen = Math.min(4, bar.size());
+        if (pendingBar != null && samePrefix(bar, pendingBar, Math.min(checkLen, pendingBar.size()))) {
+            pendingStreak++;
+        } else {
+            pendingBar = new ArrayList<>(bar);
+            pendingStreak = 1;
+        }
+
+        // Wait for 2 consecutive identical frames (~2.2s) to eliminate OCR flicker
+        if (pendingStreak < 2) return;
+
+        // First lock: sync visible history bar into the app
+        if (lastConfirmedBar == null) {
+            lastConfirmedBar = new ArrayList<>(bar);
+            mismatchStreak = 0;
+            FloatingOverlayPlugin.emitHistorySynced(toDoubleArray(bar));
+            return;
+        }
+
+        int overlapCompare = Math.min(4, Math.min(bar.size(), lastConfirmedBar.size()));
+        if (samePrefix(bar, lastConfirmedBar, overlapCompare)) {
+            mismatchStreak = 0;
+            return;
+        }
+
+        // Detect right-shift k = 1..3 (1 to 3 newly crashed odds pushed onto the left of the bar)
+        int detectedShift = -1;
+        for (int k = 1; k <= 3; k++) {
+            int avail = Math.min(bar.size() - k, lastConfirmedBar.size());
+            if (avail < 2) continue;
+            int exactMatches = 0;
+            for (int j = 0; j < avail; j++) {
+                if (approxEqual(bar.get(k + j), lastConfirmedBar.get(j))) {
+                    exactMatches++;
+                }
+            }
+            boolean strongMatch = (avail <= 3 && exactMatches == avail)
+                || (avail >= 4 && exactMatches >= avail - 1 && approxEqual(bar.get(k), lastConfirmedBar.get(0)));
+            if (strongMatch) {
+                detectedShift = k;
+                break;
+            }
+        }
+
+        if (detectedShift > 0) {
+            lastConfirmedBar = new ArrayList<>(bar);
+            mismatchStreak = 0;
+
+            // Emit newly crashed odd(s) in chronological order (oldest new first, newest last)
+            for (int idx = detectedShift - 1; idx >= 0; idx--) {
+                final double newOdd = bar.get(idx);
+                if (idx == 0) {
+                    mainHandler.post(() -> {
+                        if (lastOddTextView != null) {
+                            lastOddTextView.setText(String.format(Locale.US, "After %.2fx ...", newOdd));
+                        }
+                    });
+                }
+                FloatingOverlayPlugin.emitOddAdded(newOdd);
+            }
+        } else {
+            // If user navigated to a different table/history, re-anchor cleanly after 3 steady frames
+            mismatchStreak++;
+            if (mismatchStreak >= 3 && bar.size() >= 4) {
+                lastConfirmedBar = new ArrayList<>(bar);
+                mismatchStreak = 0;
+                FloatingOverlayPlugin.emitHistorySynced(toDoubleArray(bar));
+            }
         }
     }
 
@@ -434,7 +1110,7 @@ public class FloatingOverlayService extends Service {
             : WindowManager.LayoutParams.TYPE_PHONE;
 
         layoutParams = new WindowManager.LayoutParams(
-            dp(254),
+            dp(260),
             WindowManager.LayoutParams.WRAP_CONTENT,
             overlayType,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
@@ -443,12 +1119,13 @@ public class FloatingOverlayService extends Service {
         );
         layoutParams.gravity = Gravity.TOP | Gravity.START;
         layoutParams.x = dp(16);
-        layoutParams.y = dp(96);
+        layoutParams.y = dp(240);
 
         rootContainer = new LinearLayout(this);
         rootContainer.setOrientation(LinearLayout.VERTICAL);
         rootContainer.setBackground(roundedBg("#F20E131D", "#334155", 14));
         rootContainer.setElevation(dp(10));
+        rootContainer.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> syncOverlayBounds());
 
         // Release keyboard focus when user taps outside the overlay
         rootContainer.setOnTouchListener((v, event) -> {
@@ -458,15 +1135,15 @@ public class FloatingOverlayService extends Service {
             return false;
         });
 
-        // Header Bar (Drag Handle + Collapse + Close)
+        // Header Bar (Drag Handle + Auto Toggle + App + Collapse + Close)
         LinearLayout headerBar = new LinearLayout(this);
         headerBar.setOrientation(LinearLayout.HORIZONTAL);
         headerBar.setGravity(Gravity.CENTER_VERTICAL);
-        headerBar.setPadding(dp(11), dp(8), dp(8), dp(8));
+        headerBar.setPadding(dp(10), dp(7), dp(7), dp(7));
         headerBar.setBackground(roundedBg("#141B29", "#263244", 12));
 
         headerTitle = new TextView(this);
-        headerTitle.setText("Aviator Predict");
+        headerTitle.setText("Aviator");
         headerTitle.setTextColor(Color.parseColor("#F8FAFC"));
         headerTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
         headerTitle.setTypeface(Typeface.DEFAULT_BOLD);
@@ -474,6 +1151,35 @@ public class FloatingOverlayService extends Service {
             0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f
         );
         headerBar.addView(headerTitle, titleLp);
+
+        // Live Auto-Record toggle right on the floating overlay header
+        autoBtn = new TextView(this);
+        autoBtn.setText(autoRecordActive ? "Auto ●" : "Auto");
+        autoBtn.setTextColor(Color.parseColor(autoRecordActive ? "#34D399" : "#CBD5E1"));
+        autoBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10);
+        autoBtn.setTypeface(Typeface.DEFAULT_BOLD);
+        autoBtn.setPadding(dp(7), dp(3), dp(7), dp(3));
+        autoBtn.setBackground(roundedBg(
+            autoRecordActive ? "#064E3B" : "#1E293B",
+            autoRecordActive ? "#10B981" : "#334155",
+            6
+        ));
+        LinearLayout.LayoutParams autoLp = new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.WRAP_CONTENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT
+        );
+        autoLp.setMargins(0, 0, dp(4), 0);
+        autoBtn.setOnClickListener(v -> {
+            hideKeyboardAndReleaseFocus();
+            if (autoRecordActive) {
+                stopAutoRecordCapture(true);
+            } else {
+                Intent permIntent = new Intent(this, ScreenCapturePermissionActivity.class);
+                permIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                startActivity(permIntent);
+            }
+        });
+        headerBar.addView(autoBtn, autoLp);
 
         TextView openBtn = makeHeaderIconButton("App", "#38BDF8");
         openBtn.setOnClickListener(v -> {
@@ -489,12 +1195,13 @@ public class FloatingOverlayService extends Service {
             isCollapsed = !isCollapsed;
             bodyContainer.setVisibility(isCollapsed ? View.GONE : View.VISIBLE);
             toggleBtn.setText(isCollapsed ? "+" : "–");
-            layoutParams.width = isCollapsed ? dp(178) : dp(254);
+            layoutParams.width = isCollapsed ? dp(200) : dp(260);
             if (isCollapsed) {
                 hideKeyboardAndReleaseFocus();
             }
             try {
                 windowManager.updateViewLayout(rootContainer, layoutParams);
+                syncOverlayBounds();
             } catch (Exception ignored) {
             }
         });
@@ -525,6 +1232,7 @@ public class FloatingOverlayService extends Service {
                         layoutParams.y = initialY + Math.round(event.getRawY() - initialTouchY);
                         try {
                             windowManager.updateViewLayout(rootContainer, layoutParams);
+                            syncOverlayBounds();
                         } catch (Exception ignored) {
                         }
                         return true;
@@ -559,7 +1267,7 @@ public class FloatingOverlayService extends Service {
             if (event.getAction() == MotionEvent.ACTION_UP) {
                 setOverlayFocusable(true);
                 oddInput.requestFocus();
-                new Handler(Looper.getMainLooper()).postDelayed(() -> {
+                mainHandler.postDelayed(() -> {
                     InputMethodManager imm = (InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE);
                     if (imm != null) {
                         imm.showSoftInput(oddInput, InputMethodManager.SHOW_IMPLICIT);
@@ -591,7 +1299,7 @@ public class FloatingOverlayService extends Service {
                 double val = Double.parseDouble(raw);
                 if (val >= 1.0 && val <= 1000000.0) {
                     oddInput.setText("");
-                    lastOddTextView.setText(String.format("After %.2fx ...", val));
+                    lastOddTextView.setText(String.format(Locale.US, "After %.2fx ...", val));
                     FloatingOverlayPlugin.emitOddAdded(val);
                     hideKeyboardAndReleaseFocus();
                 }
@@ -713,6 +1421,7 @@ public class FloatingOverlayService extends Service {
         rootContainer.addView(bodyContainer);
 
         windowManager.addView(rootContainer, layoutParams);
+        syncOverlayBounds();
     }
 
     private TextView makeHeaderIconButton(String label, String colorHex) {
@@ -721,7 +1430,7 @@ public class FloatingOverlayService extends Service {
         tv.setTextColor(Color.parseColor(colorHex));
         tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
         tv.setTypeface(Typeface.DEFAULT_BOLD);
-        tv.setPadding(dp(7), dp(3), dp(7), dp(3));
+        tv.setPadding(dp(6), dp(3), dp(6), dp(3));
         return tv;
     }
 
@@ -1066,6 +1775,11 @@ fs.writeFileSync(
   'utf8'
 );
 fs.writeFileSync(
+  path.join(javaDir, 'ScreenCapturePermissionActivity.java'),
+  screenCapturePermissionActivityJava,
+  'utf8'
+);
+fs.writeFileSync(
   path.join(javaDir, 'FloatingOverlayService.java'),
   floatingOverlayServiceJava,
   'utf8'
@@ -1090,7 +1804,20 @@ const filePathsXml = `<?xml version="1.0" encoding="utf-8"?>
 `;
 fs.writeFileSync(filePathsXmlPath, filePathsXml, 'utf8');
 
-// 6. Patch AndroidManifest.xml with SYSTEM_ALERT_WINDOW, FOREGROUND_SERVICE_SPECIAL_USE, REQUEST_INSTALL_PACKAGES, and service declaration
+// 6. Patch android/app/build.gradle to bundle offline ML Kit Text Recognition for Live Auto-Record
+const appBuildGradlePath = path.join(androidRoot, 'app', 'build.gradle');
+if (fs.existsSync(appBuildGradlePath)) {
+  let gradle = fs.readFileSync(appBuildGradlePath, 'utf8');
+  if (!gradle.includes('com.google.mlkit:text-recognition')) {
+    gradle = gradle.replace(
+      /dependencies\s*\{/,
+      'dependencies {\n    implementation "com.google.mlkit:text-recognition:16.0.1"'
+    );
+    fs.writeFileSync(appBuildGradlePath, gradle, 'utf8');
+  }
+}
+
+// 7. Patch AndroidManifest.xml with SYSTEM_ALERT_WINDOW, FOREGROUND_SERVICE_MEDIA_PROJECTION, REQUEST_INSTALL_PACKAGES, service & permission activity
 if (fs.existsSync(manifestPath)) {
   let manifest = fs.readFileSync(manifestPath, 'utf8');
 
@@ -1098,6 +1825,7 @@ if (fs.existsSync(manifestPath)) {
     '<uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />',
     '<uses-permission android:name="android.permission.FOREGROUND_SERVICE" />',
     '<uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />',
+    '<uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />',
     '<uses-permission android:name="android.permission.POST_NOTIFICATIONS" />',
     '<uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />',
   ];
@@ -1110,25 +1838,41 @@ if (fs.existsSync(manifestPath)) {
     );
   }
 
+  if (!manifest.includes('android:name=".ScreenCapturePermissionActivity"')) {
+    const activityBlock = `
+        <activity
+            android:name=".ScreenCapturePermissionActivity"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar"
+            android:excludeFromRecents="true"
+            android:exported="false" />
+    </application>`;
+    manifest = manifest.replace('</application>', activityBlock);
+  }
+
   if (!manifest.includes('android:name=".FloatingOverlayService"')) {
     const serviceBlock = `
         <service
             android:name=".FloatingOverlayService"
             android:enabled="true"
             android:exported="false"
-            android:foregroundServiceType="specialUse">
+            android:foregroundServiceType="specialUse|mediaProjection">
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="Draggable floating probability overlay displayed over other apps at user request" />
         </service>
     </application>`;
     manifest = manifest.replace('</application>', serviceBlock);
+  } else {
+    manifest = manifest.replace(
+      'android:foregroundServiceType="specialUse"',
+      'android:foregroundServiceType="specialUse|mediaProjection"'
+    );
   }
 
   fs.writeFileSync(manifestPath, manifest, 'utf8');
 }
 
-// 6. Install custom Aviator APK launcher icons (all densities + Android 8+ adaptive icon)
+// 8. Install custom Aviator APK launcher icons (all densities + Android 8+ adaptive icon)
 const resDir = path.join(androidRoot, 'app', 'src', 'main', 'res');
 const iconSourceDir = path.resolve(process.cwd(), 'public', 'icons', 'android');
 const densities = ['mdpi', 'hdpi', 'xhdpi', 'xxhdpi', 'xxxhdpi'];
@@ -1173,5 +1917,5 @@ if (fs.existsSync(iconSourceDir)) {
 }
 
 console.log(
-  'Patched Android project with Aviator APK launcher icons, Safe-Area WindowInsets, FloatingOverlayPlugin, FloatingOverlayService, and SYSTEM_ALERT_WINDOW manifest permissions.'
+  'Patched Android project with Aviator APK launcher icons, Safe-Area WindowInsets, FloatingOverlayPlugin, Live Auto-Record (MediaProjection + ML Kit OCR), InAppUpdaterPlugin, and manifest permissions.'
 );

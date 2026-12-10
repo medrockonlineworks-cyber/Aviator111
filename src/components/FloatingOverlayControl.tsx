@@ -1,24 +1,30 @@
 import React from 'react';
-import { Layers, ShieldCheck, Square, ExternalLink } from 'lucide-react';
+import { Layers, ShieldCheck, Square, ExternalLink, Radio } from 'lucide-react';
 
 interface FloatingOverlayControlProps {
   supported: boolean;
   permissionGranted: boolean;
   running: boolean;
+  autoRecordActive: boolean;
   statusMessage: string | null;
   onRequestPermission: () => void;
   onStartOverlay: () => void;
   onStopOverlay: () => void;
+  onStartAutoRecord: () => void;
+  onStopAutoRecord: () => void;
 }
 
 export const FloatingOverlayControl: React.FC<FloatingOverlayControlProps> = ({
   supported,
   permissionGranted,
   running,
+  autoRecordActive,
   statusMessage,
   onRequestPermission,
   onStartOverlay,
   onStopOverlay,
+  onStartAutoRecord,
+  onStopAutoRecord,
 }) => {
   return (
     <section className="bg-[#121722] border border-white/[0.08] rounded-xl p-4 space-y-3">
@@ -29,10 +35,10 @@ export const FloatingOverlayControl: React.FC<FloatingOverlayControlProps> = ({
           </div>
           <div className="min-w-0">
             <h2 className="text-sm font-semibold text-slate-100 leading-tight">
-              Android Floating Overlay (Display Over Other Apps)
+              Android Floating Overlay &amp; Auto-Record
             </h2>
             <p className="text-xs text-slate-400 mt-0.5 leading-relaxed">
-              Float a draggable mini-panel with live Closest Range and quick odd entry on top of any other app or browser.
+              Float live predictions over the game and tap Auto to read newly crashed odds directly from the game history bar.
             </p>
           </div>
         </div>
@@ -52,14 +58,28 @@ export const FloatingOverlayControl: React.FC<FloatingOverlayControlProps> = ({
               Grant &ldquo;Display Over Other Apps&rdquo;
             </button>
           ) : running ? (
-            <button
-              type="button"
-              onClick={onStopOverlay}
-              className="flex-1 sm:flex-none min-h-[40px] inline-flex items-center justify-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-rose-100 bg-rose-500/20 hover:bg-rose-500/30 border border-rose-500/35 rounded-lg transition-colors cursor-pointer"
-            >
-              <Square className="w-3.5 h-3.5" />
-              Stop Floating Overlay
-            </button>
+            <>
+              <button
+                type="button"
+                onClick={autoRecordActive ? onStopAutoRecord : onStartAutoRecord}
+                className={`flex-1 sm:flex-none min-h-[40px] inline-flex items-center justify-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-lg border transition-colors cursor-pointer ${
+                  autoRecordActive
+                    ? 'text-emerald-200 bg-emerald-500/20 hover:bg-emerald-500/30 border-emerald-500/40'
+                    : 'text-sky-200 bg-sky-500/15 hover:bg-sky-500/25 border-sky-500/35'
+                }`}
+              >
+                <Radio className="w-3.5 h-3.5" />
+                {autoRecordActive ? 'Auto-Record ON' : 'Auto-Record Game'}
+              </button>
+              <button
+                type="button"
+                onClick={onStopOverlay}
+                className="flex-1 sm:flex-none min-h-[40px] inline-flex items-center justify-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-rose-100 bg-rose-500/20 hover:bg-rose-500/30 border border-rose-500/35 rounded-lg transition-colors cursor-pointer"
+              >
+                <Square className="w-3.5 h-3.5" />
+                Stop Overlay
+              </button>
+            </>
           ) : (
             <button
               type="button"
@@ -77,10 +97,15 @@ export const FloatingOverlayControl: React.FC<FloatingOverlayControlProps> = ({
         <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-white/[0.06] text-[11px] text-slate-400">
           <span className="inline-flex items-center gap-1.5 text-emerald-300 font-medium">
             <ShieldCheck className="w-3.5 h-3.5" />
-            Permission granted · {running ? 'Overlay active on screen' : 'Ready to launch'}
+            Permission granted ·{' '}
+            {running
+              ? autoRecordActive
+                ? 'Auto-reading game history bar'
+                : 'Overlay active on screen'
+              : 'Ready to launch'}
           </span>
           <span>
-            Drag header to move · Tap – to minimize · Type odd right inside overlay
+            Tap Auto on overlay to record crashes live · Keep top game bar uncovered
           </span>
         </div>
       )}

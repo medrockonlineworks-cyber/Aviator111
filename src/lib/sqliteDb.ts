@@ -6,6 +6,10 @@ import {
   classifyAviatorColor,
   classifyValue,
 } from './analysis';
+import {
+  buildBackfilledTimestamps,
+  estimateAviatorRoundDurationMs,
+} from './colorRhythmEngine';
 import { AdaptiveMemoryStore, VerificationEntry } from './learning';
 
 export type RoundSource = 'manual' | 'screenshot' | 'csv' | 'live' | 'migrated';
@@ -259,13 +263,29 @@ class OfflineSqliteService {
   appendRounds(
     chronologicalValues: number[],
     source: RoundSource,
-    sessionLabel?: string
+    sessionLabel?: string,
+    providedTimestamps?: number[]
   ): number {
     if (!this.db || chronologicalValues.length === 0) return 0;
-    const valid = chronologicalValues.filter((v) => Number.isFinite(v) && v >= 1.0);
+    const valid: number[] = [];
+    const validTs: number[] = [];
+    const hasProvided =
+      Array.isArray(providedTimestamps) &&
+      providedTimestamps.length === chronologicalValues.length;
+    for (let i = 0; i < chronologicalValues.length; i++) {
+      const v = chronologicalValues[i];
+      if (Number.isFinite(v) && v >= 1.0) {
+        valid.push(v);
+        if (hasProvided) validTs.push(providedTimestamps![i]);
+      }
+    }
     if (valid.length === 0) return 0;
 
     const now = Date.now();
+    const resolvedTs =
+      hasProvided && validTs.length === valid.length
+        ? validTs
+        : buildBackfilledTimestamps(valid, now);
     const sessionId = `sess-${now}-${Math.random().toString(36).slice(2, 6)}`;
     let nextSeq = this.getScalarNumber('SELECT COALESCE(MAX(seq_order), 0) FROM rounds') + 1;
 
@@ -279,7 +299,8 @@ class OfflineSqliteService {
         'INSERT INTO rounds (session_id, seq_order, multiplier, aviator_color, state_category, source, recorded_at) VALUES (?, ?, ?, ?, ?, ?, ?)'
       );
       try {
-        for (const val of valid) {
+        for (let i = 0; i < valid.length; i++) {
+          const val = valid[i];
           stmt.run([
             sessionId,
             nextSeq++,
@@ -287,7 +308,7 @@ class OfflineSqliteService {
             classifyAviatorColor(val),
             classifyValue(val, DEFAULT_THRESHOLDS),
             source,
-            now,
+            resolvedTs[i],
           ]);
         }
       } finally {
@@ -304,12 +325,57 @@ class OfflineSqliteService {
 
   replaceAllRounds(chronologicalValues: number[], source: RoundSource): number {
     if (!this.db) return 0;
+    const now = Date.now();
+    const prevRows = this.getAllRoundsChronological();
+
+    // Preserve real per-round timestamps when extending an existing sequence
+    let nextTimestamps: number[] | undefined;
+    if (prevRows.length > 0 && chronologicalValues.length > 0) {
+      const isPrefixExtension =
+        chronologicalValues.length >= prevRows.length &&
+        prevRows.every(
+          (row, idx) => Math.abs(row.multiplier - chronologicalValues[idx]) < 1e-4
+        );
+      if (isPrefixExtension) {
+        const preserved = prevRows.map((r) => r.recordedAt);
+        const addedCount = chronologicalValues.length - prevRows.length;
+        if (addedCount === 0) {
+          nextTimestamps = preserved;
+        } else if (addedCount === 1) {
+          const lastPrev = preserved[preserved.length - 1] ?? now - 15000;
+          const nextVal = chronologicalValues[chronologicalValues.length - 1];
+          const minStep = Math.max(
+            lastPrev + 4000,
+            lastPrev + Math.min(12000, estimateAviatorRoundDurationMs(nextVal) * 0.4)
+          );
+          nextTimestamps = [...preserved, Math.max(now, minStep)];
+        } else {
+          const newSlice = chronologicalValues.slice(prevRows.length);
+          const tailTs = buildBackfilledTimestamps(newSlice, now);
+          const lastPrev = preserved[preserved.length - 1] ?? 0;
+          const shift = tailTs[0] <= lastPrev ? lastPrev + 8000 - tailTs[0] : 0;
+          nextTimestamps = [...preserved, ...tailTs.map((t) => t + shift)];
+        }
+      } else if (
+        chronologicalValues.length < prevRows.length &&
+        chronologicalValues.every(
+          (v, idx) => Math.abs(prevRows[idx].multiplier - v) < 1e-4
+        )
+      ) {
+        // Undo last odd: keep remaining prefix timestamps intact
+        nextTimestamps = prevRows
+          .slice(0, chronologicalValues.length)
+          .map((r) => r.recordedAt);
+      }
+    }
+
     this.db.run('DELETE FROM rounds');
     this.db.run('DELETE FROM sessions');
     const inserted = this.appendRounds(
       chronologicalValues,
       source,
-      `Synced ${source} sequence`
+      `Synced ${source} sequence`,
+      nextTimestamps
     );
     this.schedulePersist();
     return inserted;

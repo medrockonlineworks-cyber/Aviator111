@@ -10,27 +10,31 @@ export type DetectedPatternType =
   | 'alternating'
   | 'paired-wave'
   | 'periodic-cycle'
+  | 'block-echo'
+  | 'time-cycle'
   | 'purple-series'
   | 'blue-series'
   | 'pink-cluster'
   | 'pink-watch'
   | 'ngram-match'
+  | 'technical-squeeze'
   | 'balanced';
 
 export type ColorExpertId =
+  | 'blockEcho'
+  | 'timeCycle'
   | 'rhythm'
-  | 'streak'
   | 'ngram'
+  | 'technical'
   | 'flow'
-  | 'pink'
   | 'baseline';
 
 export interface ColorExpertWeightInfo {
   id: ColorExpertId;
   label: string;
-  /** Current online-adapted weight percentage (0..100, sums to 100 across all 6 experts) */
+  /** Current online-adapted weight percentage (0..100, sums to 100 across all 7 experts) */
   weightPct: number;
-  /** Weight shift caused by studying the most recent round (e.g. +3.4 or -2.1) */
+  /** Weight shift caused by studying the most recent round (e.g. +1.8 or -1.4) */
   deltaPct: number;
   /** Strictly out-of-sample color hit rate for this expert across recent studied rounds */
   recentAccuracyPct: number | null;
@@ -87,11 +91,24 @@ export interface ColorRhythmForecast {
   tightCoreHigh: number;
   wideSafeLow: number;
   wideSafeHigh: number;
-  /** Pink pattern tracker */
+  /** Pink & time-gap pattern tracker */
   roundsSincePink: number;
   avgPinkGap: number | null;
   pinkWatchLevel: 'normal' | 'elevated' | 'high';
   pinkWatchNote: string;
+  /** 5/10/15/20/30 minute time-gap cycle telemetry */
+  minutesSincePink: number | null;
+  activeTimeWindowMin: number | null;
+  timeWindowColor: 'Pink' | 'Purple' | null;
+  timeCycleNote: string;
+  /** Run-length mirror / block-echo telemetry (e.g. 4P -> 4P, 4B -> 4B) */
+  activeEchoTarget: {
+    color: 'Blue' | 'Purple';
+    currentLen: number;
+    targetLen: number;
+    phase: 'building' | 'completed' | 'overextended';
+  } | null;
+  blockEchoNote: string;
   /** Matched exact suffix n-gram summary */
   matchedNGramLength: number;
   matchedNGramCount: number;
@@ -107,32 +124,114 @@ export interface ColorRhythmForecast {
 type BinaryColor = 'Blue' | 'High'; // Blue (<2x) vs Purple/Pink (>=2x)
 type ColorDist = Record<AviatorColor, number>;
 
+const TIME_CYCLE_TARGETS_MIN = [5, 10, 15, 20, 30] as const;
+
 const EXPERT_ORDER: ColorExpertId[] = [
+  'blockEcho',
+  'timeCycle',
   'rhythm',
-  'streak',
   'ngram',
+  'technical',
   'flow',
-  'pink',
   'baseline',
 ];
 
 const EXPERT_LABELS: Record<ColorExpertId, string> = {
+  blockEcho: 'Block Mirror (4B/4P)',
+  timeCycle: '5–30m Time Cycle',
   rhythm: 'Color Rhythm',
-  streak: 'Streak & Rebound',
-  ngram: 'Exact N-Gram',
+  ngram: 'Exact Color Pattern',
+  technical: 'Tech Volatility & RSI',
   flow: 'Recent Flow',
-  pink: 'Pink Cadence',
-  baseline: '97% RTP Base',
+  baseline: '97% RTP Anchor',
 };
 
 const INITIAL_EXPERT_WEIGHTS: Record<ColorExpertId, number> = {
-  rhythm: 0.24,
-  streak: 0.18,
-  ngram: 0.18,
-  flow: 0.16,
-  pink: 0.1,
-  baseline: 0.14,
+  blockEcho: 0.22,
+  timeCycle: 0.14,
+  rhythm: 0.17,
+  ngram: 0.16,
+  technical: 0.15,
+  flow: 0.08,
+  baseline: 0.08,
 };
+
+/**
+ * Estimates a realistic Aviator round duration in milliseconds from its crash multiplier:
+ * ~8.5s betting countdown + crash reset, plus exponential flight time ln(m)/0.062 seconds.
+ * Matches observed live cadence (~12–16s per Blue round, ~25–35s for 3–5x Purple, ~45–65s for Pink).
+ */
+export function estimateAviatorRoundDurationMs(multiplier: number): number {
+  const m = Number.isFinite(multiplier) && multiplier >= 1.0 ? multiplier : 1.0;
+  const flightSec = Math.min(88, Math.log(m) / 0.062);
+  return Math.round((8.5 + flightSec) * 1000);
+}
+
+/**
+ * Generates realistic backwards timestamps ending at `endTimeMs` for sequences imported
+ * in bulk (e.g. screenshot OCR or pasted history) where per-round clock times were absent.
+ */
+export function buildBackfilledTimestamps(
+  values: number[],
+  endTimeMs: number = Date.now()
+): number[] {
+  const n = values.length;
+  if (n === 0) return [];
+  const out = new Array<number>(n);
+  out[n - 1] = endTimeMs;
+  for (let i = n - 2; i >= 0; i--) {
+    const dur = estimateAviatorRoundDurationMs(values[i + 1]);
+    out[i] = out[i + 1] - dur;
+  }
+  return out;
+}
+
+/**
+ * Ensures we always have a clean monotonically increasing timestamp array aligned 1:1 with `values`.
+ * Real wall-clock timestamps from live round logging are preserved; flat/duplicate bulk timestamps
+ * are automatically repaired using Aviator's flight-duration physics.
+ */
+export function ensureMonotonicTimestamps(
+  values: number[],
+  provided?: number[],
+  endTimeMs: number = Date.now()
+): number[] {
+  const n = values.length;
+  if (n === 0) return [];
+  if (!provided || provided.length !== n) {
+    return buildBackfilledTimestamps(values, endTimeMs);
+  }
+
+  // Check if timestamps are all identical (e.g. legacy bulk import with one shared timestamp)
+  const first = provided[0];
+  const last = provided[n - 1];
+  const validAll = provided.every((t) => typeof t === 'number' && Number.isFinite(t) && t > 0);
+  if (!validAll || (n >= 2 && last - first < 1500)) {
+    const anchor = validAll && last > 0 ? last : endTimeMs;
+    return buildBackfilledTimestamps(values, anchor);
+  }
+
+  // Preserve real live gaps, and smoothly backfill any flat contiguous blocks inside the array
+  const out = [...provided];
+  let idx = n - 1;
+  while (idx > 0) {
+    if (out[idx] - out[idx - 1] < 1000) {
+      // Find start of flat/non-monotonic plateau ending at idx
+      let start = idx - 1;
+      while (start > 0 && out[idx] - out[start - 1] < 1000) {
+        start -= 1;
+      }
+      // Backfill start..idx-1 from out[idx]
+      for (let j = idx - 1; j >= start; j--) {
+        out[j] = out[j + 1] - estimateAviatorRoundDurationMs(values[j + 1]);
+      }
+      idx = start;
+    } else {
+      idx -= 1;
+    }
+  }
+  return out;
+}
 
 function toBinary(c: AviatorColor): BinaryColor {
   return c === 'Blue' ? 'Blue' : 'High';
@@ -188,7 +287,7 @@ function getColorSamplesQuantile(
     .sort((a, b) => a - b);
   if (logs.length === 0) return theo;
 
-  const empW = logs.length / (logs.length + 4);
+  const empW = logs.length / (logs.length + 3.5);
   const blended = Math.exp(quantile(logs, u) * empW + Math.log(theo) * (1 - empW));
   return clampColorMultiplier(blended, color);
 }
@@ -203,7 +302,8 @@ function normalizeDist(d: ColorDist): ColorDist {
 
 function pickPredictedColor(dist: ColorDist): AviatorColor {
   const highProb = dist.Purple + dist.Pink;
-  if (dist.Pink >= 0.32 && dist.Pink >= dist.Purple * 0.72) {
+  // Allow genuine Pink calls when Pink time-window + cluster/pattern align strongly
+  if (dist.Pink >= 0.24 && dist.Pink >= dist.Purple * 0.58 && highProb >= dist.Blue * 0.9) {
     return 'Pink';
   }
   return highProb > dist.Blue ? 'Purple' : 'Blue';
@@ -216,7 +316,7 @@ function colorBrierLoss(dist: ColorDist, actual: AviatorColor): number {
     const diff = dist[c] - target;
     loss += diff * diff;
   }
-  return loss; // 0 (perfect) to 2 (worst)
+  return loss;
 }
 
 function normalizeExpertWeights(
@@ -225,7 +325,8 @@ function normalizeExpertWeights(
   const out = { ...raw };
   let sum = 0;
   for (const id of EXPERT_ORDER) {
-    out[id] = Math.max(0.04, out[id]);
+    // Keep weights bounded [0.055 .. 0.34] to prevent whipsawing after 2 noisy rounds
+    out[id] = Math.max(0.055, Math.min(0.34, out[id]));
     sum += out[id];
   }
   for (const id of EXPERT_ORDER) {
@@ -244,12 +345,6 @@ interface PeriodicRhythmMatch {
   kind: 'alternating' | 'paired-wave' | 'periodic-cycle';
 }
 
-/**
- * Detects repeating visual color rhythms in the most recent sequence tail:
- *  - Period 2: Alternating (B P B P B P ...)
- *  - Period 4: Paired Wave (P P B B P P B ... or B B P P B B P ...)
- *  - Period 3 / 5 / 6: Repeating color cycles (e.g. B B P B B P, P P B P P B)
- */
 function detectPeriodicRhythm(
   recentColors: AviatorColor[]
 ): PeriodicRhythmMatch | null {
@@ -259,7 +354,7 @@ function detectPeriodicRhythm(
 
   const candidates: PeriodicRhythmMatch[] = [];
 
-  // 1. Check Period-2 Alternation (B P B P ...) over trailing window
+  // 1. Period-2 Alternation (B P B P ...)
   {
     let altRun = 1;
     for (let i = n - 1; i >= 1; i--) {
@@ -303,7 +398,7 @@ function detectPeriodicRhythm(
     }
   }
 
-  // 2. Check Period-4 Paired Wave (PP BB PP B... or BB PP BB P...)
+  // 2. Period-4 Paired Wave (PP BB PP B... or BB PP BB P...)
   if (n >= 6) {
     const windowLen = Math.min(n, 12);
     const tail = bin.slice(-windowLen);
@@ -347,7 +442,7 @@ function detectPeriodicRhythm(
     }
   }
 
-  // 3. Check Period-3, Period-5, Period-6 repeating color motifs (e.g. B B P B B P)
+  // 3. Period-3, Period-5, Period-6 repeating color cycles
   for (const period of [3, 5, 6]) {
     if (n < period + 2) continue;
     const windowLen = Math.min(n, period * 3);
@@ -392,26 +487,51 @@ function detectPeriodicRhythm(
   return candidates[0];
 }
 
+interface CompletedRunRecord {
+  color: BinaryColor;
+  length: number;
+  precededByPink: boolean;
+  endedAtIdx: number;
+}
+
 interface NGramMatchInfo {
   length: number;
   matches: number;
   counts: Record<AviatorColor, number>;
   nextValues: Record<AviatorColor, number[]>;
+  usedBinaryFallback: boolean;
 }
 
-/**
- * Incremental online state maintained strictly causally across rounds so
- * round-by-round adaptive learning runs in O(1) per round (< 2ms on mobile).
- */
 interface OnlineColorMemory {
+  // Recency-weighted exact 3-color n-grams (orders 2..6)
   ngramCounts: Map<string, Record<AviatorColor, number>>;
+  ngramWeighted: Map<string, Record<AviatorColor, number>>;
   ngramValues: Map<string, Record<AviatorColor, number[]>>;
-  streakTransitions: Map<string, Record<AviatorColor, number>>;
+  // Binary (B/H) n-grams (orders 3..5) for structural fallback
+  binNGramWeighted: Map<string, Record<AviatorColor, number>>;
+  binNGramCounts: Map<string, number>;
+  // Completed run-length history for Block-Mirror Echoes (e.g. 4P -> 4P, 4B -> 4B)
+  completedRuns: Record<BinaryColor, CompletedRunRecord[]>;
+  activeRunColor: BinaryColor | null;
+  activeRunLen: number;
+  activeRunPrecededByPink: boolean;
+  // Post-Pink lag behavior (lags 1..4 after any Pink >= 10x)
+  postPinkLagCounts: Record<number, Record<AviatorColor, number>>;
+  // Value reservoirs & technical indicators
   valuesByColor: Record<AviatorColor, number[]>;
+  recentLogVals: number[];
+  recentBinaryWindow: BinaryColor[];
+  emaFastLog: number;
+  emaSlowLog: number;
   ewmaFlow: ColorDist;
+  // Pink & Strong-Purple timestamps for 5/10/15/20/30m Time-Gap Cycle expert
   pinkIndices: number[];
+  pinkTimestamps: number[];
+  strongPurpleTimestamps: number[]; // Purple >= 3.5x surges
+  anyPurpleTimestamps: number[];
   pinkClusterHits: number;
   pinkClusterOpps: number;
+  totalRecorded: number;
 }
 
 function emptyColorCounts(): Record<AviatorColor, number> {
@@ -425,13 +545,33 @@ function emptyColorValues(): Record<AviatorColor, number[]> {
 function createOnlineColorMemory(paretoPrior: ColorDist): OnlineColorMemory {
   return {
     ngramCounts: new Map(),
+    ngramWeighted: new Map(),
     ngramValues: new Map(),
-    streakTransitions: new Map(),
+    binNGramWeighted: new Map(),
+    binNGramCounts: new Map(),
+    completedRuns: { Blue: [], High: [] },
+    activeRunColor: null,
+    activeRunLen: 0,
+    activeRunPrecededByPink: false,
+    postPinkLagCounts: {
+      1: emptyColorCounts(),
+      2: emptyColorCounts(),
+      3: emptyColorCounts(),
+      4: emptyColorCounts(),
+    },
     valuesByColor: emptyColorValues(),
+    recentLogVals: [],
+    recentBinaryWindow: [],
+    emaFastLog: Math.log(1.94),
+    emaSlowLog: Math.log(1.94),
     ewmaFlow: { ...paretoPrior },
     pinkIndices: [],
+    pinkTimestamps: [],
+    strongPurpleTimestamps: [],
+    anyPurpleTimestamps: [],
     pinkClusterHits: 0,
     pinkClusterOpps: 0,
+    totalRecorded: 0,
   };
 }
 
@@ -443,54 +583,697 @@ function makeNGramKey(colors: AviatorColor[], endExclusive: number, order: numbe
   return key;
 }
 
+function makeBinNGramKey(colors: AviatorColor[], endExclusive: number, order: number): string {
+  let key = '';
+  for (let j = endExclusive - order; j < endExclusive; j++) {
+    key += toBinary(colors[j]) === 'Blue' ? 'B' : 'H';
+  }
+  return key;
+}
+
 function lookupOnlineNGram(
   mem: OnlineColorMemory,
   recentColors: AviatorColor[]
 ): NGramMatchInfo {
-  const maxOrder = Math.min(5, recentColors.length);
+  const maxOrder = Math.min(6, recentColors.length);
   for (let order = maxOrder; order >= 2; order--) {
     const key = makeNGramKey(recentColors, recentColors.length, order);
-    const counts = mem.ngramCounts.get(key);
-    if (!counts) continue;
-    const total = counts.Blue + counts.Purple + counts.Pink;
+    const rawCounts = mem.ngramCounts.get(key);
+    const weighted = mem.ngramWeighted.get(key);
+    if (!rawCounts || !weighted) continue;
+    const total = rawCounts.Blue + rawCounts.Purple + rawCounts.Pink;
     if (total >= 2) {
       return {
         length: order,
         matches: total,
-        counts,
+        counts: { ...weighted },
         nextValues: mem.ngramValues.get(key) ?? emptyColorValues(),
+        usedBinaryFallback: false,
       };
     }
   }
+
+  // Binary structural fallback (orders 5 down to 3)
+  const maxBin = Math.min(5, recentColors.length);
+  for (let order = maxBin; order >= 3; order--) {
+    const bKey = makeBinNGramKey(recentColors, recentColors.length, order);
+    const bCount = mem.binNGramCounts.get(bKey) ?? 0;
+    const bWeighted = mem.binNGramWeighted.get(bKey);
+    if (bCount >= 2 && bWeighted) {
+      return {
+        length: order,
+        matches: bCount,
+        counts: { ...bWeighted },
+        nextValues: emptyColorValues(),
+        usedBinaryFallback: true,
+      };
+    }
+  }
+
   return {
     length: 0,
     matches: 0,
     counts: emptyColorCounts(),
     nextValues: emptyColorValues(),
+    usedBinaryFallback: false,
   };
 }
 
-interface StepContextAnalysis {
-  experts: Record<ColorExpertId, ColorDist>;
-  periodicMatch: PeriodicRhythmMatch | null;
-  ngram: NGramMatchInfo;
-  binaryStreakLen: number;
-  lastColor: AviatorColor;
-  streakLength: number;
-  roundsSincePink: number;
-  avgPinkGap: number | null;
-  pinkClusterRate: number;
+function findMatchingTimeTargetMin(minutesElapsed: number): {
+  targetMin: number;
+  distanceMin: number;
+  closeness: number; // 0..1 (1 = dead center)
+} | null {
+  if (!Number.isFinite(minutesElapsed) || minutesElapsed < 3.4 || minutesElapsed > 34) {
+    return null;
+  }
+  let best: { targetMin: number; distanceMin: number; closeness: number } | null = null;
+  for (const target of TIME_CYCLE_TARGETS_MIN) {
+    const tol = target <= 10 ? 1.2 : 1.55;
+    const dist = Math.abs(minutesElapsed - target);
+    if (dist <= tol) {
+      const closeness = 1 - dist / tol;
+      if (!best || closeness > best.closeness) {
+        best = { targetMin: target, distanceMin: dist, closeness };
+      }
+    }
+  }
+  return best;
+}
+
+function computeHarmonicAlignmentStats(timestamps: number[]): {
+  gapCount: number;
+  harmonicHits: number;
+  harmonicRate: number;
+  matchedTargets: Set<number>;
+  recentGapsMin: number[];
+} {
+  const matchedTargets = new Set<number>();
+  const recentGapsMin: number[] = [];
+  if (timestamps.length < 2) {
+    return {
+      gapCount: 0,
+      harmonicHits: 0,
+      harmonicRate: 0,
+      matchedTargets,
+      recentGapsMin,
+    };
+  }
+
+  let harmonicHits = 0;
+  let gapCount = 0;
+  const start = Math.max(1, timestamps.length - 16);
+  for (let i = start; i < timestamps.length; i++) {
+    const gapMin = (timestamps[i] - timestamps[i - 1]) / 60000;
+    if (gapMin < 1.5 || gapMin > 45) continue;
+    gapCount += 1;
+    recentGapsMin.push(gapMin);
+    const match = findMatchingTimeTargetMin(gapMin);
+    if (match) {
+      harmonicHits += 1;
+      matchedTargets.add(match.targetMin);
+    }
+  }
+
+  return {
+    gapCount,
+    harmonicHits,
+    harmonicRate: gapCount > 0 ? harmonicHits / gapCount : 0,
+    matchedTargets,
+    recentGapsMin,
+  };
+}
+
+interface BlockEchoEvaluation {
+  dist: ColorDist;
+  activeEchoTarget: {
+    color: 'Blue' | 'Purple';
+    currentLen: number;
+    targetLen: number;
+    phase: 'building' | 'completed' | 'overextended';
+  } | null;
+  strength: number; // 0..1
+  note: string;
+}
+
+/**
+ * Expert 1 — Block-Mirror & Run-Length Echo Expert:
+ * Directly models the recurring sequence-length behavior:
+ * "If 4 Purple (or 4 Blue) happened in history, a matching 4 Purple (or 4 Blue)
+ * sequence tends to echo later — continue while building toward the mirrored length,
+ * then flip cleanly once the mirrored block completes or overextends."
+ */
+function evaluateBlockEchoExpert(
+  mem: OnlineColorMemory,
+  lastBin: BinaryColor,
+  binaryStreakLen: number,
+  precededByPink: boolean,
+  paretoPrior: ColorDist
+): BlockEchoEvaluation {
+  const runs = mem.completedRuns[lastBin];
+  const colorLabel: 'Blue' | 'Purple' = lastBin === 'Blue' ? 'Blue' : 'Purple';
+
+  // Compute recency-weighted run length histogram & survival probability
+  let weightGeCurrent = 0;
+  let weightGtCurrent = 0;
+  const lengthScores = new Map<number, number>();
+  let anchorTargetLen: number | null = null;
+  let anchorBestScore = 0;
+
+  const recentSlice = runs.length > 32 ? runs.slice(-32) : runs;
+  const m = recentSlice.length;
+
+  for (let i = 0; i < m; i++) {
+    const rec = recentSlice[i];
+    const ageFromLatest = m - 1 - i;
+    const recencyW = Math.pow(0.88, ageFromLatest);
+    const anchorBoost =
+      precededByPink && rec.precededByPink && rec.length >= 3 ? 2.1 : 1.0;
+    const w = recencyW * anchorBoost;
+
+    if (rec.length >= binaryStreakLen) {
+      weightGeCurrent += w;
+      if (rec.length > binaryStreakLen) {
+        weightGtCurrent += w;
+      }
+    }
+
+    if (rec.length >= 3) {
+      // Score candidate mirror block lengths >= 3 (especially 3, 4, 5)
+      const prevScore = lengthScores.get(rec.length) ?? 0;
+      const nextScore = prevScore + w;
+      lengthScores.set(rec.length, nextScore);
+
+      if (precededByPink && rec.precededByPink && w > anchorBestScore) {
+        anchorBestScore = w;
+        anchorTargetLen = rec.length;
+      }
+    }
+  }
+
+  // Pick the strongest historical block length T >= 3 for this color
+  let dominantTargetLen: number | null = anchorTargetLen;
+  let dominantScore = anchorBestScore;
+  for (const [len, score] of lengthScores.entries()) {
+    // Require either recent sighting (score >= 0.45) or repeated occurrences
+    if (score > dominantScore && score >= 0.42) {
+      dominantScore = score;
+      dominantTargetLen = len;
+    }
+  }
+
+  // Check if the most recent completed run of this color was >= 3 (strong immediate mirror)
+  const latestRun = recentSlice[m - 1];
+  if (
+    latestRun &&
+    latestRun.length >= 3 &&
+    (dominantTargetLen === null ||
+      (binaryStreakLen >= 2 && latestRun.length >= binaryStreakLen))
+  ) {
+    // Prefer the latest run if it is still attainable or just matched
+    if (dominantTargetLen === null || (precededByPink && latestRun.precededByPink)) {
+      dominantTargetLen = latestRun.length;
+      dominantScore = Math.max(dominantScore, 1.0);
+    }
+  }
+
+  // Smooth empirical continuation probability
+  const geoPrior = lastBin === 'Blue' ? 0.48 : 0.46;
+  const empiricalCont =
+    (weightGtCurrent + geoPrior * 1.8) / (weightGeCurrent + 1.8);
+
+  const makeDistForBinary = (contProb: number): ColorDist => {
+    const pSame = Math.max(0.14, Math.min(0.84, contProb));
+    const pFlip = 1 - pSame;
+    if (lastBin === 'Blue') {
+      return normalizeDist({
+        Blue: pSame,
+        Purple: pFlip * 0.81,
+        Pink: pFlip * 0.19,
+      });
+    }
+    return normalizeDist({
+      Blue: pFlip,
+      Purple: pSame * 0.82,
+      Pink: pSame * 0.18,
+    });
+  };
+
+  // Case 1: Active multi-round run (L >= 2) with a clear historical block mirror T >= 3
+  if (dominantTargetLen !== null && binaryStreakLen >= 2) {
+    if (binaryStreakLen < dominantTargetLen) {
+      // BUILDING toward the mirrored block (e.g. at 2/4 or 3/4 of a historical 4P or 4B run!)
+      const closenessBoost = Math.min(0.18, dominantScore * 0.09);
+      const contProb = Math.min(
+        0.79,
+        Math.max(0.63, empiricalCont * 0.5 + 0.34 + closenessBoost)
+      );
+      return {
+        dist: makeDistForBinary(contProb),
+        activeEchoTarget: {
+          color: colorLabel,
+          currentLen: binaryStreakLen,
+          targetLen: dominantTargetLen,
+          phase: 'building',
+        },
+        strength: Math.min(0.92, 0.55 + dominantScore * 0.15),
+        note: `Mirroring ${dominantTargetLen}× ${colorLabel} block (${binaryStreakLen}/${dominantTargetLen}) → continue ${colorLabel}`,
+      };
+    }
+
+    if (binaryStreakLen === dominantTargetLen) {
+      // COMPLETED exact mirrored block (e.g. 4/4 Blues or 4/4 Purples) -> flip cleanly!
+      const hasLongerEcho = Array.from(lengthScores.entries()).some(
+        ([len, sc]) => len > dominantTargetLen! && sc >= dominantScore * 0.85
+      );
+      const flipProb = hasLongerEcho
+        ? Math.max(0.55, 1 - empiricalCont)
+        : Math.min(0.78, Math.max(0.65, 1 - empiricalCont * 0.65));
+      const nextColor = lastBin === 'Blue' ? 'Purple' : 'Blue';
+      return {
+        dist: makeDistForBinary(1 - flipProb),
+        activeEchoTarget: {
+          color: colorLabel,
+          currentLen: binaryStreakLen,
+          targetLen: dominantTargetLen,
+          phase: 'completed',
+        },
+        strength: Math.min(0.9, 0.6 + dominantScore * 0.14),
+        note: `Completed ${dominantTargetLen}× ${colorLabel} mirror (${binaryStreakLen}/${dominantTargetLen}) → switch to ${nextColor}`,
+      };
+    }
+
+    // OVEREXTENDED past the mirrored block (e.g. 5th Blue after 4B mirror) -> strong exhaustion flip!
+    const overshoot = binaryStreakLen - dominantTargetLen;
+    const flipProb = Math.min(0.85, 0.72 + overshoot * 0.06);
+    const nextColor = lastBin === 'Blue' ? 'Purple' : 'Blue';
+    return {
+      dist: makeDistForBinary(1 - flipProb),
+      activeEchoTarget: {
+        color: colorLabel,
+        currentLen: binaryStreakLen,
+        targetLen: dominantTargetLen,
+        phase: 'overextended',
+      },
+      strength: 0.92,
+      note: `${binaryStreakLen}× ${colorLabel} exceeded ${dominantTargetLen}× mirror → strong rebound to ${nextColor}`,
+    };
+  }
+
+  // Case 2: L === 1 right after Pink or when recent runs of this color strongly tend to form blocks
+  if (binaryStreakLen === 1 && dominantTargetLen !== null && dominantTargetLen >= 3) {
+    if (precededByPink && anchorTargetLen !== null && anchorTargetLen >= 3) {
+      return {
+        dist: makeDistForBinary(0.64),
+        activeEchoTarget: {
+          color: colorLabel,
+          currentLen: 1,
+          targetLen: anchorTargetLen,
+          phase: 'building',
+        },
+        strength: 0.62,
+        note: `Post-Pink ${anchorTargetLen}× ${colorLabel} pattern seen before (1/${anchorTargetLen}) → continue ${colorLabel}`,
+      };
+    }
+    if (empiricalCont >= 0.56) {
+      return {
+        dist: makeDistForBinary(Math.min(0.65, empiricalCont)),
+        activeEchoTarget: null,
+        strength: 0.35,
+        note: `${colorLabel} blocks often extend past 1 round (${Math.round(empiricalCont * 100)}% follow-through)`,
+      };
+    }
+  }
+
+  // Case 3: No T >= 3 mirror found yet, use empirical survival + natural exhaustion at L >= 4
+  if (binaryStreakLen >= 4) {
+    const flipProb = Math.min(0.82, 0.65 + (binaryStreakLen - 4) * 0.06);
+    const nextColor = lastBin === 'Blue' ? 'Purple' : 'Blue';
+    return {
+      dist: makeDistForBinary(1 - flipProb),
+      activeEchoTarget: null,
+      strength: 0.72,
+      note: `${binaryStreakLen}× ${colorLabel} run extended → rebound lean toward ${nextColor}`,
+    };
+  }
+
+  if (weightGeCurrent >= 2.5) {
+    return {
+      dist: makeDistForBinary(empiricalCont),
+      activeEchoTarget: null,
+      strength: 0.32,
+      note: `Historical ${colorLabel} run continuation ${Math.round(empiricalCont * 100)}%`,
+    };
+  }
+
+  return {
+    dist: { ...paretoPrior },
+    activeEchoTarget: null,
+    strength: 0,
+    note: 'Tracking color block lengths (e.g. 4P / 4B mirrors)',
+  };
+}
+
+interface TimeCycleEvaluation {
+  dist: ColorDist;
+  minutesSincePink: number | null;
+  activeTimeWindowMin: number | null;
+  timeWindowColor: 'Pink' | 'Purple' | null;
+  timeCycleNote: string;
+  windowStrength: number; // 0..1
   isRecentPinkCluster: boolean;
   pinkWatchLevel: 'normal' | 'elevated' | 'high';
   pinkWatchNote: string;
 }
 
 /**
- * Evaluates all 6 specialized color experts using ONLY information observed up to
- * `prefixColors` (strictly causal — zero future leakage).
+ * Expert 2 — 5 / 10 / 15 / 20 / 30 Minute Time-Gap Cycle Expert (Pink & Purple):
+ * Tracks exact elapsed minutes since the last Pink (>= 10x) and Strong Purple (>= 3.5x),
+ * evaluates whether the current round sits inside a 5/10/15/20/30-minute cycle window,
+ * and adaptively scales conviction based on whether THIS session's own history shows
+ * those minute gaps ("not always, but sometimes").
+ */
+function evaluateTimeCycleExpert(
+  mem: OnlineColorMemory,
+  currentTs: number,
+  roundsSincePink: number,
+  avgPinkGap: number | null,
+  paretoPrior: ColorDist
+): TimeCycleEvaluation {
+  const pinkClusterRate =
+    mem.pinkClusterOpps >= 4
+      ? (mem.pinkClusterHits + 0.4) / (mem.pinkClusterOpps + 4)
+      : paretoPrior.Pink;
+  const isRecentPinkCluster =
+    roundsSincePink >= 1 && roundsSincePink <= 3 && pinkClusterRate >= 0.16;
+
+  const lastPinkTs =
+    mem.pinkTimestamps.length > 0
+      ? mem.pinkTimestamps[mem.pinkTimestamps.length - 1]
+      : null;
+  const minutesSincePink =
+    lastPinkTs !== null ? Math.max(0, (currentTs - lastPinkTs) / 60000) : null;
+
+  const pinkHarmonics = computeHarmonicAlignmentStats(mem.pinkTimestamps);
+  const pinkWindow =
+    minutesSincePink !== null ? findMatchingTimeTargetMin(minutesSincePink) : null;
+
+  // Also check if current elapsed time matches the session's own most recent Pink minute-gap
+  const latestPinkGapMin =
+    pinkHarmonics.recentGapsMin.length > 0
+      ? pinkHarmonics.recentGapsMin[pinkHarmonics.recentGapsMin.length - 1]
+      : null;
+  const matchesSessionPinkGap =
+    minutesSincePink !== null &&
+    latestPinkGapMin !== null &&
+    latestPinkGapMin >= 4 &&
+    Math.abs(minutesSincePink - latestPinkGapMin) <= 1.2;
+
+  // Purple time-gap check (tracks Strong Purple >= 3.5x waves & Purple dry spells)
+  const lastStrongPurpleTs =
+    mem.strongPurpleTimestamps.length > 0
+      ? mem.strongPurpleTimestamps[mem.strongPurpleTimestamps.length - 1]
+      : null;
+  const minutesSinceStrongPurple =
+    lastStrongPurpleTs !== null
+      ? Math.max(0, (currentTs - lastStrongPurpleTs) / 60000)
+      : null;
+  const purpleHarmonics = computeHarmonicAlignmentStats(mem.strongPurpleTimestamps);
+  const purpleWindow =
+    minutesSinceStrongPurple !== null
+      ? findMatchingTimeTargetMin(minutesSinceStrongPurple)
+      : null;
+
+  const referencePinkGap = avgPinkGap ?? 10.3;
+  const pinkWatchLevel: 'normal' | 'elevated' | 'high' =
+    pinkWindow !== null ||
+    isRecentPinkCluster ||
+    roundsSincePink >= Math.max(12, Math.round(referencePinkGap * 1.45))
+      ? 'high'
+      : roundsSincePink >= Math.max(8, Math.round(referencePinkGap * 0.95))
+        ? 'elevated'
+        : 'normal';
+
+  // Priority 1: Active 5/10/15/20/30-min Pink Time-Gap Window
+  if (pinkWindow) {
+    const confirmedByHistory =
+      pinkHarmonics.matchedTargets.has(pinkWindow.targetMin) ||
+      pinkHarmonics.harmonicRate >= 0.35 ||
+      matchesSessionPinkGap;
+
+    const targetPink = confirmedByHistory
+      ? Math.min(0.56, 0.36 + pinkWindow.closeness * 0.18)
+      : Math.min(0.3, 0.2 + pinkWindow.closeness * 0.09);
+    const rem = 1 - targetPink;
+    const purpleShare = confirmedByHistory ? 0.62 : 0.55;
+
+    const dist = normalizeDist({
+      Blue: rem * (1 - purpleShare),
+      Purple: rem * purpleShare,
+      Pink: targetPink,
+    });
+    const minStr = minutesSincePink!.toFixed(1);
+    const note = confirmedByHistory
+      ? `${minStr}m since Pink — active ${pinkWindow.targetMin}m Pink cycle (confirmed in session)`
+      : `${minStr}m since Pink — entering ${pinkWindow.targetMin}m Pink time window`;
+
+    return {
+      dist,
+      minutesSincePink,
+      activeTimeWindowMin: pinkWindow.targetMin,
+      timeWindowColor: 'Pink',
+      timeCycleNote: note,
+      windowStrength: confirmedByHistory
+        ? 0.78 + pinkWindow.closeness * 0.2
+        : 0.45 + pinkWindow.closeness * 0.2,
+      isRecentPinkCluster,
+      pinkWatchLevel: 'high',
+      pinkWatchNote: note,
+    };
+  }
+
+  // Priority 2: Active Pink Cluster (1-3 rounds after a Pink when clustering is observed)
+  if (isRecentPinkCluster) {
+    const targetPink = Math.min(0.4, Math.max(0.23, pinkClusterRate * 1.15));
+    const rem = 1 - targetPink;
+    const note = `Recent Pink ${roundsSincePink} rd${roundsSincePink === 1 ? '' : 's'} ago · cluster rate ${(pinkClusterRate * 100).toFixed(0)}%`;
+    return {
+      dist: normalizeDist({
+        Blue: rem * 0.44,
+        Purple: rem * 0.56,
+        Pink: targetPink,
+      }),
+      minutesSincePink,
+      activeTimeWindowMin: null,
+      timeWindowColor: 'Pink',
+      timeCycleNote: note,
+      windowStrength: 0.62,
+      isRecentPinkCluster: true,
+      pinkWatchLevel: 'high',
+      pinkWatchNote: note,
+    };
+  }
+
+  // Priority 3: Active 5/10/15/20/30-min Purple Surge Time-Gap Window
+  if (purpleWindow) {
+    const confirmedPurple =
+      purpleHarmonics.matchedTargets.has(purpleWindow.targetMin) ||
+      purpleHarmonics.harmonicRate >= 0.35;
+    const purpleProb = confirmedPurple
+      ? Math.min(0.64, 0.52 + purpleWindow.closeness * 0.1)
+      : Math.min(0.54, 0.46 + purpleWindow.closeness * 0.06);
+    const pinkProb = Math.min(0.15, paretoPrior.Pink + 0.03);
+    const blueProb = Math.max(0.24, 1 - purpleProb - pinkProb);
+    const minStr = minutesSinceStrongPurple!.toFixed(1);
+    const note = `${minStr}m since strong Purple — ${purpleWindow.targetMin}m Purple cycle window`;
+
+    return {
+      dist: normalizeDist({
+        Blue: blueProb,
+        Purple: purpleProb,
+        Pink: pinkProb,
+      }),
+      minutesSincePink,
+      activeTimeWindowMin: purpleWindow.targetMin,
+      timeWindowColor: 'Purple',
+      timeCycleNote: note,
+      windowStrength: confirmedPurple ? 0.58 : 0.36,
+      isRecentPinkCluster: false,
+      pinkWatchLevel,
+      pinkWatchNote:
+        minutesSincePink !== null
+          ? `${minutesSincePink.toFixed(1)}m (${roundsSincePink} rds) since Pink`
+          : `${roundsSincePink} rds since Pink`,
+    };
+  }
+
+  // Priority 4: Round-count Pink watch fallback when elapsed minutes are between windows
+  let dist: ColorDist = { ...paretoPrior };
+  if (pinkWatchLevel === 'high') {
+    const targetPink = Math.min(0.22, paretoPrior.Pink + 0.095);
+    const rem = 1 - targetPink;
+    dist = normalizeDist({
+      Blue: rem * 0.48,
+      Purple: rem * 0.52,
+      Pink: targetPink,
+    });
+  } else if (pinkWatchLevel === 'elevated') {
+    const targetPink = paretoPrior.Pink + 0.04;
+    const rem = 1 - targetPink;
+    dist = normalizeDist({
+      Blue: rem * 0.51,
+      Purple: rem * 0.49,
+      Pink: targetPink,
+    });
+  }
+
+  const nextTarget =
+    minutesSincePink !== null
+      ? TIME_CYCLE_TARGETS_MIN.find((m) => m > minutesSincePink) ?? 30
+      : 5;
+  const pinkWatchNote =
+    minutesSincePink !== null
+      ? `${minutesSincePink.toFixed(1)}m (${roundsSincePink} rds) since Pink · next ${nextTarget}m mark`
+      : avgPinkGap !== null
+        ? `${roundsSincePink} rds since Pink (avg every ${avgPinkGap.toFixed(1)} rds)`
+        : `${roundsSincePink} rds since Pink (tracking 5–30m cycles)`;
+
+  return {
+    dist,
+    minutesSincePink,
+    activeTimeWindowMin: null,
+    timeWindowColor: null,
+    timeCycleNote: pinkWatchNote,
+    windowStrength: 0,
+    isRecentPinkCluster: false,
+    pinkWatchLevel,
+    pinkWatchNote,
+  };
+}
+
+interface TechnicalEvaluation {
+  dist: ColorDist;
+  isSqueezeBreakout: boolean;
+  note: string;
+}
+
+/**
+ * Expert 5 — Technical Quantitative Expert:
+ * Uses actual log-multipliers ln(m) rather than colors alone:
+ *  - Volatility Squeeze Ratio (5-round vs 24-round log-stddev)
+ *  - Color RSI (10-round High ratio) & Log-EMA(4) vs Log-EMA(14) momentum
+ *  - Learned Post-Pink Signature (lags +1..+4 after Pink >= 10x)
+ */
+function evaluateTechnicalExpert(
+  mem: OnlineColorMemory,
+  lastBin: BinaryColor,
+  binaryStreakLen: number,
+  roundsSincePink: number,
+  paretoPrior: ColorDist
+): TechnicalEvaluation {
+  const logs = mem.recentLogVals;
+  const n = logs.length;
+  if (n < 5) {
+    return {
+      dist: { ...paretoPrior },
+      isSqueezeBreakout: false,
+      note: 'Warming up volatility & EMA indicators',
+    };
+  }
+
+  // 1. Volatility Squeeze (short 5-round std vs baseline 24-round std of ln(m))
+  const stdOf = (arr: number[]): number => {
+    if (arr.length < 2) return 0;
+    const mean = arr.reduce((s, x) => s + x, 0) / arr.length;
+    const v = arr.reduce((s, x) => s + (x - mean) * (x - mean), 0) / arr.length;
+    return Math.sqrt(v);
+  };
+  const shortVol = stdOf(logs.slice(-5));
+  const baseVol = Math.max(0.25, stdOf(logs));
+  const volRatio = shortVol / baseVol;
+
+  // 2. Color RSI over last 10 rounds (% of High rounds)
+  const win10 = mem.recentBinaryWindow.slice(-10);
+  const highCount10 = win10.filter((b) => b === 'High').length;
+  const colorRsi = win10.length > 0 ? highCount10 / win10.length : 0.485;
+
+  // 3. Log-EMA momentum spread
+  const emaSpread = mem.emaFastLog - mem.emaSlowLog;
+
+  let blueProb = paretoPrior.Blue;
+  let purpleProb = paretoPrior.Purple;
+  let pinkProb = paretoPrior.Pink;
+  let isSqueezeBreakout = false;
+  let note = `Log-EMA ${emaSpread >= 0 ? '+' : ''}${emaSpread.toFixed(2)} · RSI ${Math.round(colorRsi * 100)}%`;
+
+  // Post-Pink lag signature (lags 1..4 right after a Pink)
+  if (roundsSincePink >= 1 && roundsSincePink <= 4) {
+    const lagCounts = mem.postPinkLagCounts[roundsSincePink];
+    const lagTotal = lagCounts.Blue + lagCounts.Purple + lagCounts.Pink;
+    if (lagTotal >= 2) {
+      const lagBlue = (lagCounts.Blue + paretoPrior.Blue * 1.2) / (lagTotal + 1.2);
+      const lagPurple =
+        (lagCounts.Purple + paretoPrior.Purple * 1.2) / (lagTotal + 1.2);
+      const lagPink = (lagCounts.Pink + paretoPrior.Pink * 1.2) / (lagTotal + 1.2);
+      // Blend learned post-Pink signature strongly when table shows clear behavior
+      blueProb = blueProb * 0.42 + lagBlue * 0.58;
+      purpleProb = purpleProb * 0.42 + lagPurple * 0.58;
+      pinkProb = pinkProb * 0.42 + lagPink * 0.58;
+      note = `Post-Pink +${roundsSincePink} signature (${lagCounts.Blue}B/${lagCounts.Purple}P/${lagCounts.Pink}K)`;
+    }
+  }
+
+  // Volatility squeeze + oversold Blue exhaustion -> breakout toward Purple/Pink
+  if (lastBin === 'Blue' && binaryStreakLen >= 4 && (volRatio < 0.55 || colorRsi <= 0.25)) {
+    const squeezeBoost = Math.min(0.28, 0.14 + (binaryStreakLen - 4) * 0.05 + (0.6 - Math.min(0.6, volRatio)) * 0.2);
+    blueProb = Math.max(0.18, blueProb - squeezeBoost);
+    purpleProb += squeezeBoost * 0.78;
+    pinkProb += squeezeBoost * 0.22;
+    isSqueezeBreakout = true;
+    note = `Volatility squeeze (${(volRatio * 100).toFixed(0)}%) + ${binaryStreakLen}B oversold → Purple/Pink breakout`;
+  } else if (lastBin === 'High' && binaryStreakLen >= 4 && colorRsi >= 0.75) {
+    // Hot overbought exhaustion -> cooldown toward Blue
+    const coolBoost = Math.min(0.25, 0.13 + (binaryStreakLen - 4) * 0.05);
+    blueProb += coolBoost;
+    purpleProb = Math.max(0.14, purpleProb - coolBoost * 0.8);
+    pinkProb = Math.max(0.03, pinkProb - coolBoost * 0.2);
+    note = `Overbought RSI ${Math.round(colorRsi * 100)}% (${binaryStreakLen}× High) → Blue cooldown`;
+  } else {
+    // Mild Log-EMA regime confirmation
+    const momShift = Math.max(-0.08, Math.min(0.08, emaSpread * 0.18));
+    blueProb = Math.max(0.2, blueProb - momShift);
+    purpleProb = Math.max(0.15, purpleProb + momShift * 0.82);
+    pinkProb = Math.max(0.04, pinkProb + momShift * 0.18);
+  }
+
+  return {
+    dist: normalizeDist({ Blue: blueProb, Purple: purpleProb, Pink: pinkProb }),
+    isSqueezeBreakout,
+    note,
+  };
+}
+
+interface StepContextAnalysis {
+  experts: Record<ColorExpertId, ColorDist>;
+  blockEcho: BlockEchoEvaluation;
+  timeCycle: TimeCycleEvaluation;
+  periodicMatch: PeriodicRhythmMatch | null;
+  ngram: NGramMatchInfo;
+  technical: TechnicalEvaluation;
+  binaryStreakLen: number;
+  lastColor: AviatorColor;
+  streakLength: number;
+  roundsSincePink: number;
+  avgPinkGap: number | null;
+}
+
+/**
+ * Evaluates all 7 specialized experts strictly causally using ONLY information
+ * observed up to `prefixColors` and `currentTs` (zero future leakage).
  */
 function evaluateAllExperts(
   prefixColors: AviatorColor[],
+  currentTs: number,
   mem: OnlineColorMemory,
   paretoPrior: ColorDist
 ): StepContextAnalysis {
@@ -509,8 +1292,11 @@ function evaluateAllExperts(
     if (toBinary(prefixColors[i]) === lastBin) binaryStreakLen += 1;
     else break;
   }
+  const runStartIdx = n - binaryStreakLen;
+  const precededByPink =
+    runStartIdx > 0 && prefixColors[runStartIdx - 1] === 'Pink';
 
-  // Pink cadence metrics
+  // Rounds since Pink
   let roundsSincePink = 0;
   for (let i = n - 1; i >= 0; i--) {
     if (prefixColors[i] === 'Pink') break;
@@ -524,35 +1310,33 @@ function evaluateAllExperts(
     }
     avgPinkGap = gapSum / (mem.pinkIndices.length - 1);
   }
-  const referencePinkGap = avgPinkGap ?? 10.3;
-  const pinkClusterRate =
-    mem.pinkClusterOpps >= 4
-      ? (mem.pinkClusterHits + 0.4) / (mem.pinkClusterOpps + 4)
-      : paretoPrior.Pink;
-  const isRecentPinkCluster =
-    roundsSincePink >= 1 && roundsSincePink <= 3 && pinkClusterRate >= 0.16;
-  const pinkWatchLevel: 'normal' | 'elevated' | 'high' =
-    roundsSincePink >= Math.max(12, Math.round(referencePinkGap * 1.45)) ||
-    isRecentPinkCluster
-      ? 'high'
-      : roundsSincePink >= Math.max(8, Math.round(referencePinkGap * 0.95))
-        ? 'elevated'
-        : 'normal';
 
-  const pinkWatchNote = isRecentPinkCluster
-    ? `Recent Pink ${roundsSincePink} rd${roundsSincePink === 1 ? '' : 's'} ago · cluster rate ${(pinkClusterRate * 100).toFixed(0)}%`
-    : avgPinkGap !== null
-      ? `${roundsSincePink} rds since Pink (avg every ${avgPinkGap.toFixed(1)} rds)`
-      : `${roundsSincePink} rds since Pink (typical ~10 rds)`;
+  // Expert 1: Block-Mirror & Run-Length Echo (4P -> 4P, 4B -> 4B)
+  const blockEcho = evaluateBlockEchoExpert(
+    mem,
+    lastBin,
+    binaryStreakLen,
+    precededByPink,
+    paretoPrior
+  );
 
-  // Expert 1: Rhythm & Cycle Expert (Alternating B↔P, Paired Wave PP↔BB, Periodic Cycles)
+  // Expert 2: 5/10/15/20/30-Min Pink & Purple Time-Gap Cycle
+  const timeCycle = evaluateTimeCycleExpert(
+    mem,
+    currentTs,
+    roundsSincePink,
+    avgPinkGap,
+    paretoPrior
+  );
+
+  // Expert 3: Visual Color Rhythm (Alternating B↔P, Paired Wave PP↔BB, Periodic Cycles)
   const tailForRhythm = n > 18 ? prefixColors.slice(-18) : prefixColors;
   const periodicMatch = detectPeriodicRhythm(tailForRhythm);
   let rhythmDist: ColorDist = { ...paretoPrior };
   if (periodicMatch) {
     const confidence = Math.min(
-      0.86,
-      0.64 + (periodicMatch.accuracy - 0.75) * 0.65 + Math.min(0.12, periodicMatch.matches * 0.025)
+      0.84,
+      0.64 + (periodicMatch.accuracy - 0.75) * 0.6 + Math.min(0.11, periodicMatch.matches * 0.024)
     );
     if (periodicMatch.expectedBinary === 'Blue') {
       rhythmDist = normalizeDist({
@@ -568,7 +1352,6 @@ function evaluateAllExperts(
       });
     }
   } else {
-    // Mild local flip-rate estimator when no exact cycle is locked
     const tail8 = n > 8 ? prefixColors.slice(-8) : prefixColors;
     let flips = 0;
     for (let i = 1; i < tail8.length; i++) {
@@ -581,7 +1364,7 @@ function evaluateAllExperts(
         ? 'High'
         : 'Blue'
       : lastBin;
-    const lean = Math.min(0.12, Math.abs(flipRate - 0.5) * 0.45);
+    const lean = Math.min(0.1, Math.abs(flipRate - 0.5) * 0.4);
     if (targetBin === 'Blue') {
       rhythmDist = normalizeDist({
         Blue: paretoPrior.Blue + lean,
@@ -597,117 +1380,64 @@ function evaluateAllExperts(
     }
   }
 
-  // Expert 2: Streak & Rebound Expert
-  const streakKey = `${lastBin}:${Math.min(binaryStreakLen, 4)}`;
-  const stCounts = mem.streakTransitions.get(streakKey);
-  const stTotal = stCounts ? stCounts.Blue + stCounts.Purple + stCounts.Pink : 0;
-  let streakDist: ColorDist = { ...paretoPrior };
-  if (stTotal >= 3 && binaryStreakLen >= 2) {
-    streakDist = normalizeDist({
-      Blue: (stCounts!.Blue + paretoPrior.Blue * 1.5) / (stTotal + 1.5),
-      Purple: (stCounts!.Purple + paretoPrior.Purple * 1.5) / (stTotal + 1.5),
-      Pink: (stCounts!.Pink + paretoPrior.Pink * 1.5) / (stTotal + 1.5),
-    });
-  } else if (binaryStreakLen >= 3) {
-    const shift = Math.min(0.24, 0.1 + (binaryStreakLen - 2) * 0.045);
-    if (lastBin === 'High') {
-      streakDist = normalizeDist({
-        Blue: Math.max(0.14, paretoPrior.Blue - shift),
-        Purple: paretoPrior.Purple + shift * 0.8,
-        Pink: paretoPrior.Pink + shift * 0.2,
-      });
-    } else if (binaryStreakLen >= 4) {
-      // Extended cold Blue series -> rebound watch toward Purple/Pink
-      streakDist = normalizeDist({
-        Blue: Math.max(0.16, paretoPrior.Blue - shift),
-        Purple: paretoPrior.Purple + shift * 0.82,
-        Pink: paretoPrior.Pink + shift * 0.18,
-      });
-    } else {
-      streakDist = normalizeDist({
-        Blue: paretoPrior.Blue + shift * 0.6,
-        Purple: Math.max(0.12, paretoPrior.Purple - shift * 0.5),
-        Pink: Math.max(0.03, paretoPrior.Pink - shift * 0.1),
-      });
-    }
-  }
-
-  // Expert 3: Exact Variable-Order Color N-Gram Expert (5-gram down to 2-gram)
+  // Expert 4: Recency-Weighted Exact Color Pattern (6-gram down to 2-gram + binary fallback)
   const ngram = lookupOnlineNGram(mem, prefixColors);
+  const ngSum = ngram.counts.Blue + ngram.counts.Purple + ngram.counts.Pink;
   const ngramDist: ColorDist =
-    ngram.matches >= 2
+    ngram.matches >= 2 && ngSum > 0.2
       ? normalizeDist({
-          Blue: (ngram.counts.Blue + paretoPrior.Blue * 1.4) / (ngram.matches + 1.4),
-          Purple:
-            (ngram.counts.Purple + paretoPrior.Purple * 1.4) / (ngram.matches + 1.4),
-          Pink: (ngram.counts.Pink + paretoPrior.Pink * 1.4) / (ngram.matches + 1.4),
+          Blue: (ngram.counts.Blue + paretoPrior.Blue * 1.1) / (ngSum + 1.1),
+          Purple: (ngram.counts.Purple + paretoPrior.Purple * 1.1) / (ngSum + 1.1),
+          Pink: (ngram.counts.Pink + paretoPrior.Pink * 1.1) / (ngSum + 1.1),
         })
       : { ...paretoPrior };
 
-  // Expert 4: Fast EWMA Recent Flow Expert
+  // Expert 5: Technical Volatility Squeeze, Log-EMA, Color RSI & Post-Pink Signature
+  const technical = evaluateTechnicalExpert(
+    mem,
+    lastBin,
+    binaryStreakLen,
+    roundsSincePink,
+    paretoPrior
+  );
+
+  // Expert 6: Smooth Short-Term Local Flow (EWMA)
   const flowDist = normalizeDist({
-    Blue: mem.ewmaFlow.Blue * 0.78 + paretoPrior.Blue * 0.22,
-    Purple: mem.ewmaFlow.Purple * 0.78 + paretoPrior.Purple * 0.22,
-    Pink: mem.ewmaFlow.Pink * 0.78 + paretoPrior.Pink * 0.22,
+    Blue: mem.ewmaFlow.Blue * 0.72 + paretoPrior.Blue * 0.28,
+    Purple: mem.ewmaFlow.Purple * 0.72 + paretoPrior.Purple * 0.28,
+    Pink: mem.ewmaFlow.Pink * 0.72 + paretoPrior.Pink * 0.28,
   });
 
-  // Expert 5: Pink Cadence & Cluster Expert
-  let pinkDist: ColorDist = { ...paretoPrior };
-  if (isRecentPinkCluster) {
-    const targetPink = Math.min(0.46, Math.max(0.24, pinkClusterRate * 1.15));
-    const rem = 1 - targetPink;
-    pinkDist = normalizeDist({
-      Blue: rem * 0.45,
-      Purple: rem * 0.55,
-      Pink: targetPink,
-    });
-  } else if (pinkWatchLevel === 'high') {
-    const targetPink = Math.min(0.24, paretoPrior.Pink + 0.11);
-    const rem = 1 - targetPink;
-    pinkDist = normalizeDist({
-      Blue: rem * 0.48,
-      Purple: rem * 0.52,
-      Pink: targetPink,
-    });
-  } else if (pinkWatchLevel === 'elevated') {
-    const targetPink = paretoPrior.Pink + 0.045;
-    const rem = 1 - targetPink;
-    pinkDist = normalizeDist({
-      Blue: rem * 0.51,
-      Purple: rem * 0.49,
-      Pink: targetPink,
-    });
-  }
-
-  // Expert 6: Theoretical 97% RTP Pareto Baseline Expert
+  // Expert 7: 97% RTP Theoretical Pareto Anchor
   const baselineDist: ColorDist = { ...paretoPrior };
 
   return {
     experts: {
+      blockEcho: blockEcho.dist,
+      timeCycle: timeCycle.dist,
       rhythm: rhythmDist,
-      streak: streakDist,
       ngram: ngramDist,
+      technical: technical.dist,
       flow: flowDist,
-      pink: pinkDist,
       baseline: baselineDist,
     },
+    blockEcho,
+    timeCycle,
     periodicMatch,
     ngram,
+    technical,
     binaryStreakLen,
     lastColor,
     streakLength,
     roundsSincePink,
     avgPinkGap,
-    pinkClusterRate,
-    isRecentPinkCluster,
-    pinkWatchLevel,
-    pinkWatchNote,
   };
 }
 
 /**
- * Combines the 6 online-weighted experts with dynamic situation boosts when a
- * crystal-clear rhythm (Alternating / Paired Wave / Pink Cluster) is live.
+ * Combines all 7 online-weighted experts with disciplined situational boosts when
+ * a crystal-clear Block Mirror (e.g. 4P/4B echo), 5–30m Time Window, Alternating/Paired
+ * Rhythm, or Volatility Squeeze Breakout is live.
  */
 function blendEnsembleDist(
   ctx: StepContextAnalysis,
@@ -724,25 +1454,43 @@ function blendEnsembleDist(
     k += d.Pink * w;
   }
 
-  // Amplify crisp active visual rhythms so the engine responds immediately on live tables
+  // Situational priority boosts (strictly bounded so ensemble stays balanced)
   if (ctx.periodicMatch) {
-    const rhythmShare = Math.min(
-      0.52,
-      0.26 + (ctx.periodicMatch.accuracy - 0.75) * 0.55 + weights.rhythm * 0.4
+    const share = Math.min(
+      0.46,
+      0.24 + (ctx.periodicMatch.accuracy - 0.75) * 0.5 + weights.rhythm * 0.35
     );
-    b = b * (1 - rhythmShare) + ctx.experts.rhythm.Blue * rhythmShare;
-    p = p * (1 - rhythmShare) + ctx.experts.rhythm.Purple * rhythmShare;
-    k = k * (1 - rhythmShare) + ctx.experts.rhythm.Pink * rhythmShare;
-  } else if (ctx.isRecentPinkCluster) {
-    const pinkShare = Math.min(0.42, 0.22 + weights.pink * 0.65);
-    b = b * (1 - pinkShare) + ctx.experts.pink.Blue * pinkShare;
-    p = p * (1 - pinkShare) + ctx.experts.pink.Purple * pinkShare;
-    k = k * (1 - pinkShare) + ctx.experts.pink.Pink * pinkShare;
-  } else if (ctx.binaryStreakLen >= 3) {
-    const stShare = Math.min(0.42, 0.18 + weights.streak * 0.55);
-    b = b * (1 - stShare) + ctx.experts.streak.Blue * stShare;
-    p = p * (1 - stShare) + ctx.experts.streak.Purple * stShare;
-    k = k * (1 - stShare) + ctx.experts.streak.Pink * stShare;
+    b = b * (1 - share) + ctx.experts.rhythm.Blue * share;
+    p = p * (1 - share) + ctx.experts.rhythm.Purple * share;
+    k = k * (1 - share) + ctx.experts.rhythm.Pink * share;
+  } else if (ctx.blockEcho.activeEchoTarget && ctx.blockEcho.strength >= 0.55) {
+    // Strong active Block Mirror (building 3/4 of a 4P/4B, completed 4/4, or overextended 5/4)
+    const share = Math.min(
+      0.52,
+      0.28 + ctx.blockEcho.strength * 0.2 + weights.blockEcho * 0.3
+    );
+    b = b * (1 - share) + ctx.experts.blockEcho.Blue * share;
+    p = p * (1 - share) + ctx.experts.blockEcho.Purple * share;
+    k = k * (1 - share) + ctx.experts.blockEcho.Pink * share;
+  }
+
+  // Apply 5/10/15/20/30-min Pink or Purple Time-Gap boost cleanly when active
+  if (ctx.timeCycle.windowStrength >= 0.35) {
+    const share = Math.min(
+      0.56,
+      0.18 + ctx.timeCycle.windowStrength * 0.34 + weights.timeCycle * 0.35
+    );
+    b = b * (1 - share) + ctx.experts.timeCycle.Blue * share;
+    p = p * (1 - share) + ctx.experts.timeCycle.Purple * share;
+    k = k * (1 - share) + ctx.experts.timeCycle.Pink * share;
+  }
+
+  // Apply Volatility Squeeze Breakout confirmation when active
+  if (ctx.technical.isSqueezeBreakout) {
+    const share = 0.24;
+    b = b * (1 - share) + ctx.experts.technical.Blue * share;
+    p = p * (1 - share) + ctx.experts.technical.Purple * share;
+    k = k * (1 - share) + ctx.experts.technical.Pink * share;
   }
 
   return normalizeDist({ Blue: b, Purple: p, Pink: k });
@@ -769,7 +1517,9 @@ function buildDynamicRanges(
   const highProb = normDist.Purple + normDist.Pink;
 
   const samplesFor = (col: AviatorColor): number[] => {
-    if (ngram.nextValues[col].length >= 2) return ngram.nextValues[col];
+    if (!ngram.usedBinaryFallback && ngram.nextValues[col].length >= 2) {
+      return ngram.nextValues[col];
+    }
     return mem.valuesByColor[col];
   };
 
@@ -805,8 +1555,8 @@ function buildDynamicRanges(
         : highProb;
 
   const focusWeight = Math.max(
-    0.35,
-    Math.min(0.85, (dominantConfidence - 0.45) * 1.8 + 0.4)
+    0.45,
+    Math.min(0.88, (dominantConfidence - 0.42) * 1.7 + 0.48)
   );
   const rawCenter = Math.exp(
     Math.log(predictedColorMedian) * focusWeight +
@@ -825,40 +1575,41 @@ function buildDynamicRanges(
 
   if (predictedColor === 'Blue') {
     const blueSamples = samplesFor('Blue');
-    const cTightLow = getColorSamplesQuantile(blueSamples, 'Blue', 0.2);
-    const cTightHigh = getColorSamplesQuantile(blueSamples, 'Blue', 0.85);
-    const mixCloseHigh = evalLiveMixtureQ(Math.min(0.76, normDist.Blue + 0.16));
+    const cTightLow = getColorSamplesQuantile(blueSamples, 'Blue', 0.18);
+    const cTightHigh = getColorSamplesQuantile(blueSamples, 'Blue', 0.84);
+    const mixCloseHigh = evalLiveMixtureQ(Math.min(0.74, normDist.Blue + 0.12));
 
-    tightCoreLow = Math.max(1.02, Math.min(pointEstimate - 0.08, cTightLow));
+    tightCoreLow = Math.max(1.01, Math.min(pointEstimate - 0.08, cTightLow));
     tightCoreHigh = Math.min(1.99, Math.max(pointEstimate + 0.12, cTightHigh));
 
     rangeLow = Math.max(
-      1.01,
-      Math.min(tightCoreLow, getColorSamplesQuantile(blueSamples, 'Blue', 0.08))
+      1.0,
+      Math.min(tightCoreLow, getColorSamplesQuantile(blueSamples, 'Blue', 0.06))
     );
     rangeHigh =
-      normDist.Blue >= 0.62
-        ? Math.min(2.15, Math.max(tightCoreHigh + 0.12, mixCloseHigh))
-        : Math.min(3.1, Math.max(tightCoreHigh + 0.25, mixCloseHigh));
+      normDist.Blue >= 0.6
+        ? Math.min(2.15, Math.max(tightCoreHigh + 0.1, mixCloseHigh))
+        : Math.min(2.75, Math.max(tightCoreHigh + 0.22, mixCloseHigh));
 
     wideSafeLow = 1.0;
-    wideSafeHigh = Math.max(rangeHigh + 0.45, Math.min(5.2, evalLiveMixtureQ(0.84)));
+    wideSafeHigh = Math.max(rangeHigh + 0.45, Math.min(4.6, evalLiveMixtureQ(0.82)));
   } else if (predictedColor === 'Purple') {
     const purpleSamples = samplesFor('Purple');
-    const p20 = getColorSamplesQuantile(purpleSamples, 'Purple', 0.15);
-    const p65 = getColorSamplesQuantile(purpleSamples, 'Purple', 0.62);
-    const p82 = getColorSamplesQuantile(purpleSamples, 'Purple', 0.78);
+    const p20 = getColorSamplesQuantile(purpleSamples, 'Purple', 0.16);
+    const p65 = getColorSamplesQuantile(purpleSamples, 'Purple', 0.64);
+    const p82 = getColorSamplesQuantile(purpleSamples, 'Purple', 0.8);
 
-    tightCoreLow = Math.max(1.85, Math.min(pointEstimate - 0.25, p20));
-    tightCoreHigh = Math.min(6.5, Math.max(pointEstimate + 0.45, p65));
+    tightCoreLow = Math.max(1.92, Math.min(pointEstimate - 0.22, p20));
+    tightCoreHigh = Math.min(6.4, Math.max(pointEstimate + 0.45, p65));
 
+    // Keep Purple closest range genuinely anchored near Purple (never collapsing to 1.04x)
     rangeLow =
-      highProb >= 0.6
-        ? Math.max(1.65, Math.min(tightCoreLow, evalLiveMixtureQ(0.24)))
-        : Math.max(1.32, Math.min(tightCoreLow, evalLiveMixtureQ(0.18)));
-    rangeHigh = Math.min(8.8, Math.max(tightCoreHigh + 0.5, p82));
+      highProb >= 0.62
+        ? Math.max(1.85, Math.min(tightCoreLow, p20 * 0.92))
+        : Math.max(1.55, Math.min(tightCoreLow, evalLiveMixtureQ(0.24)));
+    rangeHigh = Math.min(8.4, Math.max(tightCoreHigh + 0.45, p82));
 
-    wideSafeLow = Math.max(1.08, Math.min(rangeLow - 0.25, evalLiveMixtureQ(0.1)));
+    wideSafeLow = Math.max(1.15, Math.min(rangeLow - 0.25, evalLiveMixtureQ(0.12)));
     wideSafeHigh = Math.min(
       12.5,
       Math.max(rangeHigh + 1.2, evalLiveMixtureQ(0.88))
@@ -866,28 +1617,32 @@ function buildDynamicRanges(
   } else {
     const pinkSamples = samplesFor('Pink');
     const k20 = getColorSamplesQuantile(pinkSamples, 'Pink', 0.2);
-    const k70 = getColorSamplesQuantile(pinkSamples, 'Pink', 0.7);
-    tightCoreLow = Math.max(8.5, Math.min(pointEstimate - 1.2, k20));
-    tightCoreHigh = Math.min(25.0, Math.max(pointEstimate + 2.5, k70));
-    rangeLow = Math.max(5.5, Math.min(tightCoreLow, evalLiveMixtureQ(0.35)));
+    const k70 = getColorSamplesQuantile(pinkSamples, 'Pink', 0.72);
+    tightCoreLow = Math.max(8.8, Math.min(pointEstimate - 1.2, k20));
+    tightCoreHigh = Math.min(24.0, Math.max(pointEstimate + 2.5, k70));
+    rangeLow = Math.max(6.2, Math.min(tightCoreLow, evalLiveMixtureQ(0.36)));
     rangeHigh = Math.min(
-      35.0,
+      34.0,
       Math.max(tightCoreHigh + 2.5, getColorSamplesQuantile(pinkSamples, 'Pink', 0.85))
     );
-    wideSafeLow = Math.max(2.2, evalLiveMixtureQ(0.18));
+    wideSafeLow = Math.max(2.4, evalLiveMixtureQ(0.2));
     wideSafeHigh = Math.min(50.0, rangeHigh * 1.35);
   }
 
-  // Apply online-learned range scale factor around pointEstimate in log space (bounded [0.85 .. 1.28])
-  const scale = Math.max(0.85, Math.min(1.28, rangeScaleFactor));
+  // Apply gentle online-learned range scale factor in log space (bounded [0.88 .. 1.18])
+  const scale = Math.max(0.88, Math.min(1.18, rangeScaleFactor));
   if (Math.abs(scale - 1.0) > 0.01) {
     const logCenter = Math.log(Math.max(1.01, pointEstimate));
     const logLow = Math.log(Math.max(1.0, rangeLow));
     const logHigh = Math.log(Math.max(pointEstimate, rangeHigh));
     const scaledLow = Math.exp(logCenter - (logCenter - logLow) * scale);
     const scaledHigh = Math.exp(logCenter + (logHigh - logCenter) * scale);
-    rangeLow = Math.max(1.0, scaledLow);
-    rangeHigh = Math.min(predictedColor === 'Pink' ? 42 : predictedColor === 'Purple' ? 9.6 : 3.4, scaledHigh);
+    const minFloor =
+      predictedColor === 'Pink' ? 5.8 : predictedColor === 'Purple' ? 1.5 : 1.0;
+    const maxCeil =
+      predictedColor === 'Pink' ? 38.0 : predictedColor === 'Purple' ? 9.2 : 2.95;
+    rangeLow = Math.max(minFloor, scaledLow);
+    rangeHigh = Math.min(maxCeil, scaledHigh);
   }
 
   const round2 = (x: number) => Number(x.toFixed(2));
@@ -914,13 +1669,21 @@ function recordRoundIntoMemory(
   mem: OnlineColorMemory,
   colors: AviatorColor[],
   values: number[],
-  idx: number
+  timestamps: number[],
+  idx: number,
+  totalLen: number
 ): void {
   const c = colors[idx];
   const v = values[idx];
+  const ts = timestamps[idx];
+  const bin = toBinary(c);
 
-  // Record exact N-grams (orders 2..5) ending at idx - 1 -> next is idx
-  for (let order = 2; order <= 5; order++) {
+  // Exponential recency weight so recent sessions dominate over very old rounds
+  const distanceFromEnd = Math.max(0, totalLen - 1 - idx);
+  const recencyW = Math.max(0.25, Math.pow(0.988, distanceFromEnd));
+
+  // 1. Exact color N-grams (orders 2..6)
+  for (let order = 2; order <= 6; order++) {
     if (idx < order) continue;
     const key = makeNGramKey(colors, idx, order);
     let counts = mem.ngramCounts.get(key);
@@ -929,6 +1692,13 @@ function recordRoundIntoMemory(
       mem.ngramCounts.set(key, counts);
     }
     counts[c] += 1;
+
+    let weighted = mem.ngramWeighted.get(key);
+    if (!weighted) {
+      weighted = emptyColorCounts();
+      mem.ngramWeighted.set(key, weighted);
+    }
+    weighted[c] += recencyW;
 
     let vals = mem.ngramValues.get(key);
     if (!vals) {
@@ -939,23 +1709,49 @@ function recordRoundIntoMemory(
     if (vals[c].length > 40) vals[c].shift();
   }
 
-  // Record streak transition from idx - 1 -> idx
-  if (idx >= 1) {
-    const prevBin = toBinary(colors[idx - 1]);
-    let prevLen = 1;
-    for (let j = idx - 2; j >= 0 && prevLen < 4; j--) {
-      if (toBinary(colors[j]) === prevBin) prevLen += 1;
-      else break;
+  // 2. Binary structural N-grams (orders 3..5)
+  for (let order = 3; order <= 5; order++) {
+    if (idx < order) continue;
+    const bKey = makeBinNGramKey(colors, idx, order);
+    mem.binNGramCounts.set(bKey, (mem.binNGramCounts.get(bKey) ?? 0) + 1);
+    let bW = mem.binNGramWeighted.get(bKey);
+    if (!bW) {
+      bW = emptyColorCounts();
+      mem.binNGramWeighted.set(bKey, bW);
     }
-    const stKey = `${prevBin}:${prevLen}`;
-    let stCounts = mem.streakTransitions.get(stKey);
-    if (!stCounts) {
-      stCounts = emptyColorCounts();
-      mem.streakTransitions.set(stKey, stCounts);
-    }
-    stCounts[c] += 1;
+    bW[c] += recencyW;
+  }
 
-    // Pink cluster opportunity tracking
+  // 3. Completed Run-Length tracking for Block-Mirror Echoes
+  if (mem.activeRunColor === null) {
+    mem.activeRunColor = bin;
+    mem.activeRunLen = 1;
+    mem.activeRunPrecededByPink = idx > 0 && colors[idx - 1] === 'Pink';
+  } else if (mem.activeRunColor === bin) {
+    mem.activeRunLen += 1;
+  } else {
+    // Active run just ended -> record it in completedRuns
+    const bucket = mem.completedRuns[mem.activeRunColor];
+    bucket.push({
+      color: mem.activeRunColor,
+      length: mem.activeRunLen,
+      precededByPink: mem.activeRunPrecededByPink,
+      endedAtIdx: idx - 1,
+    });
+    if (bucket.length > 60) bucket.shift();
+
+    mem.activeRunColor = bin;
+    mem.activeRunLen = 1;
+    mem.activeRunPrecededByPink = idx > 0 && colors[idx - 1] === 'Pink';
+  }
+
+  // 4. Post-Pink lag behavior (lags 1..4) & Pink Cluster opportunities
+  if (idx >= 1) {
+    for (let lag = 1; lag <= 4; lag++) {
+      if (idx >= lag && colors[idx - lag] === 'Pink') {
+        mem.postPinkLagCounts[lag][c] += 1;
+      }
+    }
     const nearPink =
       colors[idx - 1] === 'Pink' ||
       (idx >= 2 && colors[idx - 2] === 'Pink') ||
@@ -966,23 +1762,47 @@ function recordRoundIntoMemory(
     }
   }
 
+  // 5. Pink & Purple timestamps for 5/10/15/20/30-min cycle detection
   if (c === 'Pink') {
     mem.pinkIndices.push(idx);
+    mem.pinkTimestamps.push(ts);
+  } else if (c === 'Purple') {
+    mem.anyPurpleTimestamps.push(ts);
+    if (v >= 3.5) {
+      mem.strongPurpleTimestamps.push(ts);
+    }
   }
 
-  // Update bounded color value reservoir
+  // 6. Value reservoir & technical indicators
   mem.valuesByColor[c].push(v);
   if (mem.valuesByColor[c].length > 90) {
     mem.valuesByColor[c].shift();
   }
 
-  // Fast EWMA local flow update (alpha = 0.22 -> immediate reaction to live wave shifts)
-  const alpha = 0.22;
+  const logV = Math.log(Math.max(1.0, v));
+  mem.recentLogVals.push(logV);
+  if (mem.recentLogVals.length > 26) mem.recentLogVals.shift();
+
+  mem.recentBinaryWindow.push(bin);
+  if (mem.recentBinaryWindow.length > 16) mem.recentBinaryWindow.shift();
+
+  if (mem.totalRecorded === 0) {
+    mem.emaFastLog = logV;
+    mem.emaSlowLog = logV;
+  } else {
+    mem.emaFastLog = mem.emaFastLog * 0.6 + logV * 0.4; // ~4-round EMA
+    mem.emaSlowLog = mem.emaSlowLog * 0.867 + logV * 0.133; // ~14-round EMA
+  }
+
+  // Smooth EWMA local flow (alpha = 0.16 — responsive without whipsawing)
+  const alpha = 0.16;
   mem.ewmaFlow = {
     Blue: mem.ewmaFlow.Blue * (1 - alpha) + (c === 'Blue' ? alpha : 0),
     Purple: mem.ewmaFlow.Purple * (1 - alpha) + (c === 'Purple' ? alpha : 0),
     Pink: mem.ewmaFlow.Pink * (1 - alpha) + (c === 'Pink' ? alpha : 0),
   };
+
+  mem.totalRecorded += 1;
 }
 
 function describePatternShort(
@@ -1010,13 +1830,40 @@ function describePatternShort(
       detail: `${ctx.periodicMatch.motifLabel} (${(ctx.periodicMatch.accuracy * 100).toFixed(0)}% match) — next phase leans ${predictedColor}.`,
     };
   }
-  if (ctx.isRecentPinkCluster) {
+
+  if (ctx.timeCycle.activeTimeWindowMin !== null && ctx.timeCycle.windowStrength >= 0.4) {
+    return {
+      type: 'time-cycle',
+      title: `${ctx.timeCycle.activeTimeWindowMin}m ${ctx.timeCycle.timeWindowColor ?? 'Pink'} Time-Gap Window`,
+      detail: `${ctx.timeCycle.timeCycleNote} → leaning ${predictedColor}.`,
+    };
+  }
+
+  if (ctx.blockEcho.activeEchoTarget) {
+    const t = ctx.blockEcho.activeEchoTarget;
+    return {
+      type: 'block-echo',
+      title: `${t.targetLen}× ${t.color} Mirror (${t.currentLen}/${t.targetLen})`,
+      detail: `${ctx.blockEcho.note}.`,
+    };
+  }
+
+  if (ctx.technical.isSqueezeBreakout) {
+    return {
+      type: 'technical-squeeze',
+      title: 'Volatility Squeeze Breakout',
+      detail: `${ctx.technical.note}.`,
+    };
+  }
+
+  if (ctx.timeCycle.isRecentPinkCluster) {
     return {
       type: 'pink-cluster',
       title: 'Pink Cluster Window',
-      detail: `${ctx.pinkWatchNote} — leaning ${predictedColor} with elevated Pink tail.`,
+      detail: `${ctx.timeCycle.pinkWatchNote} — leaning ${predictedColor} with elevated Pink tail.`,
     };
   }
+
   if (ctx.binaryStreakLen >= 3) {
     if (toBinary(ctx.lastColor) === 'High') {
       return {
@@ -1028,53 +1875,88 @@ function describePatternShort(
     return {
       type: 'blue-series',
       title: `Blue Series (${ctx.binaryStreakLen}× in a row)`,
-      detail: `${ctx.binaryStreakLen} consecutive <2.00x rounds — leaning ${predictedColor} (${
-        predictedColor === 'Blue' ? 'cold wave continuing' : 'rebound watch'
-      }).`,
+      detail: `${ctx.binaryStreakLen} consecutive <2.00x rounds — leaning ${predictedColor}.`,
     };
   }
+
   if (ctx.ngram.matches >= 2) {
     return {
       type: 'ngram-match',
-      title: `Matched ${ctx.ngram.length}-Color Pattern`,
-      detail: `Seen ${ctx.ngram.matches}× in history (Blue ${ctx.ngram.counts.Blue}, Purple ${ctx.ngram.counts.Purple}, Pink ${ctx.ngram.counts.Pink}) → leaning ${predictedColor}.`,
+      title: `Matched ${ctx.ngram.length}-Color Sequence`,
+      detail: `Pattern seen ${ctx.ngram.matches}× in history → leaning ${predictedColor}.`,
     };
   }
-  if (ctx.pinkWatchLevel === 'high') {
+
+  if (ctx.timeCycle.pinkWatchLevel === 'high') {
     return {
       type: 'pink-watch',
       title: `Pink Watch (${ctx.roundsSincePink} rds without Pink)`,
-      detail: `${ctx.pinkWatchNote} — main call ${predictedColor} with Pink alert.`,
+      detail: `${ctx.timeCycle.pinkWatchNote} — main call ${predictedColor}.`,
     };
   }
+
   return {
     type: 'balanced',
-    title: 'Adaptive Multi-Expert Flow',
-    detail: `Live ensemble adapting round-by-round — leaning ${predictedColor} next.`,
+    title: '7-Expert Adaptive Flow',
+    detail: `Live multi-expert ensemble (${ctx.technical.note}) → leaning ${predictedColor}.`,
   };
 }
 
 /**
- * Expert Color-Rhythm & Online Round-by-Round Self-Learning Engine.
+ * Expert Color-Sequence, Block-Mirror, 5–30m Time-Gap & Technical Online Learning Engine.
  *
- * Studies EVERY round strictly causally using 6 competing color experts
- * (Color Rhythm, Streak & Rebound, Exact N-Gram, Recent Flow, Pink Cadence,
- * and 97% RTP Baseline). After every round, each expert's weight is updated
- * via discounted Multiplicative Weights (Hedge on Brier score) and the
- * closest-range scale tightens or widens automatically.
+ * Strictly causal round-by-round evaluation across 7 competing experts:
+ *  1. Block Mirror (4P → 4P, 4B → 4B run-length echoes & completion flips)
+ *  2. 5–30m Time Cycle (5/10/15/20/30-minute Pink & Purple time-gap tracker)
+ *  3. Color Rhythm (Alternating B↔P, Paired Wave PP↔BB, Periodic cycles)
+ *  4. Exact Color Pattern (Recency-weighted 2–6 color n-grams + binary structural fallback)
+ *  5. Tech Volatility & RSI (Log-volatility squeeze, Log-EMA momentum, Color RSI, Post-Pink lag)
+ *  6. Recent Flow (Smooth EWMA color balance)
+ *  7. 97% RTP Anchor (Pareto theoretical stabilizer)
  */
 export function computeColorRhythmForecast(
   allArchiveValues: number[],
-  activeValues: number[]
+  activeValues: number[],
+  allArchiveTimestamps?: number[],
+  activeTimestamps?: number[]
 ): ColorRhythmForecast {
-  const cleanArchive = allArchiveValues.filter(
-    (v) => typeof v === 'number' && Number.isFinite(v) && v >= 1.0 && v <= 1000000
-  );
-  const cleanActive = activeValues.filter(
-    (v) => typeof v === 'number' && Number.isFinite(v) && v >= 1.0 && v <= 1000000
-  );
-  const sourceValues =
-    cleanArchive.length >= cleanActive.length ? cleanArchive : cleanActive;
+  const cleanArchive: number[] = [];
+  const cleanArchiveTs: number[] = [];
+  const hasArchiveTs =
+    Array.isArray(allArchiveTimestamps) &&
+    allArchiveTimestamps.length === allArchiveValues.length;
+  for (let i = 0; i < allArchiveValues.length; i++) {
+    const v = allArchiveValues[i];
+    if (typeof v === 'number' && Number.isFinite(v) && v >= 1.0 && v <= 1000000) {
+      cleanArchive.push(v);
+      if (hasArchiveTs) cleanArchiveTs.push(allArchiveTimestamps![i]);
+    }
+  }
+
+  const cleanActive: number[] = [];
+  const cleanActiveTs: number[] = [];
+  const hasActiveTs =
+    Array.isArray(activeTimestamps) &&
+    activeTimestamps.length === activeValues.length;
+  for (let i = 0; i < activeValues.length; i++) {
+    const v = activeValues[i];
+    if (typeof v === 'number' && Number.isFinite(v) && v >= 1.0 && v <= 1000000) {
+      cleanActive.push(v);
+      if (hasActiveTs) cleanActiveTs.push(activeTimestamps![i]);
+    }
+  }
+
+  const useArchive = cleanArchive.length >= cleanActive.length;
+  const sourceValues = useArchive ? cleanArchive : cleanActive;
+  const rawSourceTs = useArchive
+    ? hasArchiveTs
+      ? cleanArchiveTs
+      : undefined
+    : hasActiveTs
+      ? cleanActiveTs
+      : undefined;
+
+  const sourceTimestamps = ensureMonotonicTimestamps(sourceValues, rawSourceTs);
   const sourceColors = sourceValues.map(classifyAviatorColor);
   const activeColors = cleanActive.map(classifyAviatorColor);
   const n = activeColors.length;
@@ -1095,24 +1977,30 @@ export function computeColorRhythmForecast(
       patternType: 'balanced',
       patternTitle: 'Building Pattern History',
       patternDetail:
-        'Add more rounds to start round-by-round adaptive learning and pattern detection.',
+        'Add more rounds to start block-mirror, time-cycle, and technical adaptive learning.',
       colorProbs: {
         Blue: Number((paretoPrior.Blue * 100).toFixed(1)),
         Purple: Number((paretoPrior.Purple * 100).toFixed(1)),
         Pink: Number((paretoPrior.Pink * 100).toFixed(1)),
       },
       predictedColor: 'Blue',
-      pointEstimate: 1.94,
-      rangeLow: 1.08,
-      rangeHigh: 2.95,
-      tightCoreLow: 1.2,
-      tightCoreHigh: 2.25,
-      wideSafeLow: 1.02,
-      wideSafeHigh: 4.5,
+      pointEstimate: 1.54,
+      rangeLow: 1.04,
+      rangeHigh: 2.35,
+      tightCoreLow: 1.15,
+      tightCoreHigh: 1.92,
+      wideSafeLow: 1.01,
+      wideSafeHigh: 4.2,
       roundsSincePink: n,
       avgPinkGap: null,
       pinkWatchLevel: 'normal',
       pinkWatchNote: 'Awaiting more rounds for Pink spacing.',
+      minutesSincePink: null,
+      activeTimeWindowMin: null,
+      timeWindowColor: null,
+      timeCycleNote: 'Tracking 5 / 10 / 15 / 20 / 30 min Pink & Purple windows.',
+      activeEchoTarget: null,
+      blockEchoNote: 'Tracking recurring 4P / 4B color sequences.',
       matchedNGramLength: 0,
       matchedNGramCount: 0,
       streakColor: activeColors[n - 1] ?? 'Blue',
@@ -1120,10 +2008,10 @@ export function computeColorRhythmForecast(
       patternStrengthPct: 50,
       adaptiveLearning: {
         experts: emptyExperts,
-        leadingExpertId: 'rhythm',
-        leadingExpertLabel: EXPERT_LABELS.rhythm,
+        leadingExpertId: 'blockEcho',
+        leadingExpertLabel: EXPERT_LABELS.blockEcho,
         lastRoundReaction:
-          'Add at least 2 rounds so the engine can study outcomes and adjust weights live.',
+          'Add at least 2 rounds so the 7-expert engine can study outcomes and adjust weights live.',
         rangeScaleAdjustment: 'steady',
         rangeScaleFactor: 1.0,
         roundsStudied: 0,
@@ -1142,19 +2030,21 @@ export function computeColorRhythmForecast(
   let prevWeights: Record<ColorExpertId, number> = { ...INITIAL_EXPERT_WEIGHTS };
 
   const expertHits: Record<ColorExpertId, number> = {
+    blockEcho: 0,
+    timeCycle: 0,
     rhythm: 0,
-    streak: 0,
     ngram: 0,
+    technical: 0,
     flow: 0,
-    pink: 0,
     baseline: 0,
   };
   const expertTrials: Record<ColorExpertId, number> = {
+    blockEcho: 0,
+    timeCycle: 0,
     rhythm: 0,
-    streak: 0,
     ngram: 0,
+    technical: 0,
     flow: 0,
-    pink: 0,
     baseline: 0,
   };
 
@@ -1165,18 +2055,23 @@ export function computeColorRhythmForecast(
   let walkForwardRangeHits = 0;
   const auditTrail: RoundAdaptationRecord[] = [];
 
-  // Keep full-archive memory warmed up while running active online Hedge over recent <= 120 rounds
   const totalLen = sourceColors.length;
   const onlineStart = Math.max(3, totalLen - 120);
-  const eta = 0.72; // Responsive learning rate so each round visibly shifts expert weights
-  const decay = 0.94; // Mild forgetting factor so the engine adapts quickly when game regimes shift
+  // Smooth anti-whipsaw Hedge hyperparameters: adapts every round without flipping blindly after 2 misses
+  const eta = 0.38;
+  const decay = 0.97;
 
   let lastStudiedRecord: RoundAdaptationRecord | null = null;
 
   for (let i = 0; i < totalLen; i++) {
     if (i >= onlineStart) {
-      const prefix = sourceColors.slice(Math.max(0, i - 24), i);
-      const stepCtx = evaluateAllExperts(prefix, mem, paretoPrior);
+      const prefix = sourceColors.slice(Math.max(0, i - 28), i);
+      const stepCtx = evaluateAllExperts(
+        prefix,
+        sourceTimestamps[i],
+        mem,
+        paretoPrior
+      );
       const stepDist = blendEnsembleDist(stepCtx, weights);
       const stepRanges = buildDynamicRanges(
         stepDist,
@@ -1201,8 +2096,7 @@ export function computeColorRhythmForecast(
       if (colorHit) walkForwardColorHits += 1;
       if (rangeHit) walkForwardRangeHits += 1;
 
-      // Track current leading expert before updating
-      let stepLead: ColorExpertId = 'rhythm';
+      let stepLead: ColorExpertId = 'blockEcho';
       for (const id of EXPERT_ORDER) {
         if (weights[id] > weights[stepLead]) stepLead = id;
       }
@@ -1226,7 +2120,7 @@ export function computeColorRhythmForecast(
       if (auditTrail.length > 12) auditTrail.shift();
       lastStudiedRecord = rec;
 
-      // Update each expert's online weight using Brier loss on the true outcome
+      // Update each expert's online weight via smoothed Hedge on Brier score
       prevWeights = { ...weights };
       const updatedRaw = { ...weights };
       for (const id of EXPERT_ORDER) {
@@ -1236,31 +2130,35 @@ export function computeColorRhythmForecast(
         if (expVote === actualCol) expertHits[id] += 1;
 
         const loss = colorBrierLoss(expDist, actualCol);
-        // Discounted Hedge: gently pull toward uniform prior while rewarding accurate experts
         const decayed = Math.pow(weights[id], decay);
         updatedRaw[id] = decayed * Math.exp(-eta * loss);
       }
       weights = normalizeExpertWeights(updatedRaw);
 
-      // Online adaptive conformal range calibration
+      // Gentle conformal range calibration
       if (!rangeHit) {
-        const nextScale = Math.min(1.26, rangeScaleFactor + 0.045);
-        lastRangeAdjustment = nextScale > rangeScaleFactor + 0.001 ? 'widened' : 'steady';
+        const nextScale = Math.min(1.16, rangeScaleFactor + 0.025);
+        lastRangeAdjustment =
+          nextScale > rangeScaleFactor + 0.001 ? 'widened' : 'steady';
         rangeScaleFactor = nextScale;
       } else {
-        const nextScale = Math.max(0.86, rangeScaleFactor - 0.022);
-        lastRangeAdjustment = nextScale < rangeScaleFactor - 0.001 ? 'tightened' : 'steady';
+        const nextScale = Math.max(0.89, rangeScaleFactor - 0.015);
+        lastRangeAdjustment =
+          nextScale < rangeScaleFactor - 0.001 ? 'tightened' : 'steady';
         rangeScaleFactor = nextScale;
       }
     }
 
     // Ingest round i into causal memory AFTER grading round i
-    recordRoundIntoMemory(mem, sourceColors, sourceValues, i);
+    recordRoundIntoMemory(mem, sourceColors, sourceValues, sourceTimestamps, i, totalLen);
   }
 
-  // Final Live Forecast for the Upcoming Round (n + 1) using the freshly adapted weights
-  const livePrefix = activeColors.slice(-Math.min(24, n));
-  const finalCtx = evaluateAllExperts(livePrefix, mem, paretoPrior);
+  // Final Live Forecast for the Upcoming Round (n + 1)
+  const livePrefix = activeColors.slice(-Math.min(28, n));
+  const lastRecordedTs = sourceTimestamps[sourceTimestamps.length - 1] ?? Date.now();
+  // Upcoming round completes roughly ~15s after the last recorded round (or live clock if newer)
+  const upcomingTs = Math.max(Date.now(), lastRecordedTs + 15000);
+  const finalCtx = evaluateAllExperts(livePrefix, upcomingTs, mem, paretoPrior);
   const normDist = blendEnsembleDist(finalCtx, weights);
   const ranges = buildDynamicRanges(
     normDist,
@@ -1276,10 +2174,9 @@ export function computeColorRhythmForecast(
       .slice(-finalCtx.ngram.length)
       .map(colorShort)
       .join('→');
-    patternDetail = `Sequence ${seqStr} seen ${finalCtx.ngram.matches}× (Blue ${finalCtx.ngram.counts.Blue}, Purple ${finalCtx.ngram.counts.Purple}, Pink ${finalCtx.ngram.counts.Pink}) → leaning ${ranges.predictedColor}.`;
+    patternDetail = `Sequence ${seqStr} seen ${finalCtx.ngram.matches}× in history → leaning ${ranges.predictedColor}.`;
   }
 
-  // Assemble expert weight telemetry with exact last-round deltas
   const expertInfos: ColorExpertWeightInfo[] = EXPERT_ORDER.map((id) => {
     const expDist = finalCtx.experts[id];
     const voteColor = pickPredictedColor(expDist);
@@ -1310,7 +2207,7 @@ export function computeColorRhythmForecast(
   const biggestGainer = [...expertInfos].sort((a, b) => b.deltaPct - a.deltaPct)[0];
   const biggestLoser = [...expertInfos].sort((a, b) => a.deltaPct - b.deltaPct)[0];
 
-  let lastRoundReaction = `Active lead: ${leading.label} (${leading.weightPct.toFixed(0)}%) — add rounds to watch live round-by-round weight updates.`;
+  let lastRoundReaction = `Active lead: ${leading.label} (${leading.weightPct.toFixed(0)}%) — studying block echoes, 5–30m gaps & volatility live.`;
   if (lastStudiedRecord) {
     const verdictWord = lastStudiedRecord.rangeHit
       ? 'HIT in range'
@@ -1318,10 +2215,10 @@ export function computeColorRhythmForecast(
         ? `Color HIT, off range by ${lastStudiedRecord.distanceFromRange.toFixed(2)}x`
         : `MISSED (${lastStudiedRecord.predictedColor} called, off by ${lastStudiedRecord.distanceFromRange.toFixed(2)}x)`;
     const shiftParts: string[] = [];
-    if (biggestGainer && biggestGainer.deltaPct >= 0.3) {
+    if (biggestGainer && biggestGainer.deltaPct >= 0.2) {
       shiftParts.push(`${biggestGainer.label} +${biggestGainer.deltaPct.toFixed(1)}%`);
     }
-    if (biggestLoser && biggestLoser.deltaPct <= -0.3) {
+    if (biggestLoser && biggestLoser.deltaPct <= -0.2) {
       shiftParts.push(`${biggestLoser.label} ${biggestLoser.deltaPct.toFixed(1)}%`);
     }
     const rangeNote =
@@ -1339,7 +2236,7 @@ export function computeColorRhythmForecast(
   const maxProb = Math.max(normDist.Blue, normDist.Purple, normDist.Pink);
   const patternStrengthPct = Math.round(
     Math.min(
-      84,
+      85,
       Math.max(46, (ranges.predictedColor === 'Purple' ? highProb : maxProb) * 100)
     )
   );
@@ -1369,15 +2266,24 @@ export function computeColorRhythmForecast(
     wideSafeHigh: ranges.wideSafeHigh,
     roundsSincePink: finalCtx.roundsSincePink,
     avgPinkGap: finalCtx.avgPinkGap,
-    pinkWatchLevel: finalCtx.pinkWatchLevel,
-    pinkWatchNote: finalCtx.pinkWatchNote,
+    pinkWatchLevel: finalCtx.timeCycle.pinkWatchLevel,
+    pinkWatchNote: finalCtx.timeCycle.pinkWatchNote,
+    minutesSincePink:
+      finalCtx.timeCycle.minutesSincePink !== null
+        ? Number(finalCtx.timeCycle.minutesSincePink.toFixed(1))
+        : null,
+    activeTimeWindowMin: finalCtx.timeCycle.activeTimeWindowMin,
+    timeWindowColor: finalCtx.timeCycle.timeWindowColor,
+    timeCycleNote: finalCtx.timeCycle.timeCycleNote,
+    activeEchoTarget: finalCtx.blockEcho.activeEchoTarget,
+    blockEchoNote: finalCtx.blockEcho.note,
     matchedNGramLength: finalCtx.ngram.length,
     matchedNGramCount: finalCtx.ngram.matches,
     streakColor: finalCtx.lastColor,
     streakLength: finalCtx.streakLength,
     patternStrengthPct,
     adaptiveLearning: {
-      experts: sortedByWeight,
+      experts: expertInfos,
       leadingExpertId: leading.id,
       leadingExpertLabel: leading.label,
       lastRoundReaction,

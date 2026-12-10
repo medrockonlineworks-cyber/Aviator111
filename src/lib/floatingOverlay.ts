@@ -12,6 +12,19 @@ export interface FloatingOverlayPayload {
   roundCount: number;
 }
 
+interface OverlayEventPayload {
+  value?: number;
+  values?: unknown[];
+  active?: boolean;
+  status?: string;
+}
+
+type OverlayEventName =
+  | 'overlayOddAdded'
+  | 'overlayHistorySynced'
+  | 'overlayAutoRecordState'
+  | 'overlayClosed';
+
 interface CapacitorOverlayPlugin {
   checkPermission(): Promise<{ granted: boolean; supported: boolean }>;
   requestPermission(): Promise<{ opened: boolean }>;
@@ -22,9 +35,15 @@ interface CapacitorOverlayPlugin {
   updateData(payload: FloatingOverlayPayload): Promise<{ updated: boolean }>;
   stopOverlay(): Promise<{ stopped: boolean }>;
   isRunning(): Promise<{ running: boolean }>;
+  startAutoRecord?(): Promise<{
+    requested: boolean;
+    needsOverlayPermission?: boolean;
+  }>;
+  stopAutoRecord?(): Promise<{ stopped: boolean }>;
+  isAutoRecordRunning?(): Promise<{ active: boolean }>;
   addListener?(
-    eventName: 'overlayOddAdded' | 'overlayClosed',
-    listener: (data: { value?: number }) => void
+    eventName: OverlayEventName,
+    listener: (data: OverlayEventPayload) => void
   ): Promise<{ remove: () => Promise<void> }> | { remove: () => void };
 }
 
@@ -57,7 +76,7 @@ export function isNativeAndroidOverlaySupported(): boolean {
 
 export function buildOverlayPayload(
   prediction: NextRoundPrediction | null,
-  latestVerification: VerificationEntry | null,
+  _latestVerification: VerificationEntry | null,
   roundCount: number
 ): FloatingOverlayPayload {
   if (!prediction) {
@@ -162,8 +181,51 @@ export async function isFloatingOverlayRunning(): Promise<boolean> {
   }
 }
 
+export async function startAutoRecord(): Promise<{
+  requested: boolean;
+  needsOverlayPermission?: boolean;
+}> {
+  const plugin = getOverlayPlugin();
+  if (!plugin || typeof plugin.startAutoRecord !== 'function') {
+    return { requested: false };
+  }
+  try {
+    return await plugin.startAutoRecord();
+  } catch {
+    return { requested: false };
+  }
+}
+
+export async function stopAutoRecord(): Promise<boolean> {
+  const plugin = getOverlayPlugin();
+  if (!plugin || typeof plugin.stopAutoRecord !== 'function') {
+    return false;
+  }
+  try {
+    const res = await plugin.stopAutoRecord();
+    return Boolean(res?.stopped);
+  } catch {
+    return false;
+  }
+}
+
+export async function isAutoRecordRunning(): Promise<boolean> {
+  const plugin = getOverlayPlugin();
+  if (!plugin || typeof plugin.isAutoRecordRunning !== 'function') {
+    return false;
+  }
+  try {
+    const res = await plugin.isAutoRecordRunning();
+    return Boolean(res?.active);
+  } catch {
+    return false;
+  }
+}
+
 export function subscribeFloatingOverlayEvents(handlers: {
   onOddAdded: (value: number) => void;
+  onHistorySynced?: (valuesNewestFirst: number[]) => void;
+  onAutoRecordStateChanged?: (state: { active: boolean; status: string }) => void;
   onClosed: () => void;
 }): () => void {
   const plugin = getOverlayPlugin();
@@ -174,18 +236,25 @@ export function subscribeFloatingOverlayEvents(handlers: {
   const removers: Array<() => void> = [];
 
   const attach = (
-    eventName: 'overlayOddAdded' | 'overlayClosed',
-    cb: (data: { value?: number }) => void
+    eventName: OverlayEventName,
+    cb: (data: OverlayEventPayload) => void
   ) => {
     try {
       const handle = plugin.addListener!(eventName, cb);
-      if (handle && typeof (handle as Promise<{ remove: () => Promise<void> }>).then === 'function') {
+      if (
+        handle &&
+        typeof (handle as Promise<{ remove: () => Promise<void> }>).then ===
+          'function'
+      ) {
         void (handle as Promise<{ remove: () => Promise<void> }>).then((h) => {
           removers.push(() => {
             void h.remove();
           });
         });
-      } else if (handle && typeof (handle as { remove: () => void }).remove === 'function') {
+      } else if (
+        handle &&
+        typeof (handle as { remove: () => void }).remove === 'function'
+      ) {
         removers.push(() => (handle as { remove: () => void }).remove());
       }
     } catch {
@@ -198,6 +267,24 @@ export function subscribeFloatingOverlayEvents(handlers: {
     if (Number.isFinite(val) && val >= 1.0 && val <= 1000000) {
       handlers.onOddAdded(val);
     }
+  });
+
+  attach('overlayHistorySynced', (data) => {
+    if (!handlers.onHistorySynced || !Array.isArray(data?.values)) return;
+    const parsed = data.values
+      .map((item) => Number(item))
+      .filter((n) => Number.isFinite(n) && n >= 1.0 && n <= 1000000);
+    if (parsed.length > 0) {
+      handlers.onHistorySynced(parsed);
+    }
+  });
+
+  attach('overlayAutoRecordState', (data) => {
+    if (!handlers.onAutoRecordStateChanged) return;
+    handlers.onAutoRecordStateChanged({
+      active: Boolean(data?.active),
+      status: typeof data?.status === 'string' ? data.status : '',
+    });
   });
 
   attach('overlayClosed', () => {

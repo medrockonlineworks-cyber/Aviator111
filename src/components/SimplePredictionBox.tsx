@@ -157,7 +157,13 @@ export const SimplePredictionBox: React.FC<SimplePredictionBoxProps> = ({
                   {rhythm.colorProbs.Purple.toFixed(0)}% · K{' '}
                   {rhythm.colorProbs.Pink.toFixed(0)}%
                 </span>
-                <span className="text-slate-500">RNG estimate</span>
+                <span className="text-slate-400">
+                  {rhythm.activeTimeWindowMin
+                    ? `${rhythm.activeTimeWindowMin}m ${rhythm.timeWindowColor ?? 'Pink'} cycle`
+                    : rhythm.activeEchoTarget
+                      ? `${rhythm.activeEchoTarget.targetLen}× ${rhythm.activeEchoTarget.color} (${rhythm.activeEchoTarget.currentLen}/${rhythm.activeEchoTarget.targetLen})`
+                      : 'RNG estimate'}
+                </span>
               </div>
             </div>
           )}
