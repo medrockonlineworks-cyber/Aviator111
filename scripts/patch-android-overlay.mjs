@@ -537,11 +537,13 @@ public class FloatingOverlayService extends Service {
     private static final String KEY_PENDING_BAR_CSV = "pending_synced_bar_csv";
 
     private static final Pattern MULTIPLIER_X_PATTERN =
-        Pattern.compile("^([0-9OoIl]{1,4}[.,][0-9OoIl]{1,2})[xX×]$");
+        Pattern.compile("^([0-9OoIl]{1,5}[.,][0-9OoIl]{1,2})[xX×]$");
     private static final Pattern MULTIPLIER_FIND_PATTERN =
-        Pattern.compile("([0-9OoIl]{1,4}[.,][0-9OoIl]{1,2})[xX×]");
+        Pattern.compile("([0-9OoIl]{1,5}[.,][0-9OoIl]{1,2})[xX×]");
     private static final Pattern MULTIPLIER_NUM_PATTERN =
-        Pattern.compile("^([0-9OoIl]{1,4}[.,][0-9OoIl]{1,2})$");
+        Pattern.compile("^([0-9OoIl]{1,5}[.,][0-9OoIl]{1,2})$");
+    private static final Pattern STRICT_TWO_DEC_NUM_PATTERN =
+        Pattern.compile("^([0-9OoIl]{1,5}[.,][0-9OoIl]{2})$");
     private static final Pattern POPUP_ROUND_ID_PATTERN =
         Pattern.compile("\\\\bROUND\\\\s*#?\\\\s*[0-9OoIl]{4,}\\\\b", Pattern.CASE_INSENSITIVE);
     private static final Pattern POPUP_MULT_FIND_PATTERN =
@@ -1567,6 +1569,7 @@ public class FloatingOverlayService extends Service {
         List<PopupLine> lines = new ArrayList<>();
         boolean hasFairMarker = false;
         PopupLine roundHeaderLine = null;
+        PopupLine looseRoundLabelLine = null;
         PopupLine serverSeedLine = null;
         PopupLine resultLabelLine = null;
 
@@ -1598,10 +1601,12 @@ public class FloatingOverlayService extends Service {
                 }
                 if (roundHeaderLine == null
                     && !pl.upper.contains("HISTORY")
-                    && (POPUP_ROUND_ID_PATTERN.matcher(trimmed).find()
-                        || pl.upper.equals("ROUND")
-                        || pl.upper.startsWith("ROUND "))) {
+                    && POPUP_ROUND_ID_PATTERN.matcher(trimmed).find()) {
                     roundHeaderLine = pl;
+                } else if (looseRoundLabelLine == null
+                    && !pl.upper.contains("HISTORY")
+                    && (pl.upper.equals("ROUND") || pl.upper.startsWith("ROUND "))) {
+                    looseRoundLabelLine = pl;
                 }
                 if (resultLabelLine == null && pl.upper.contains("RESULT")) {
                     resultLabelLine = pl;
@@ -1609,9 +1614,12 @@ public class FloatingOverlayService extends Service {
             }
         }
 
-        // Only act when Spribe's Round Details / Provably Fair popup is actually open
+        // Only act when Spribe's Round Details / Provably Fair popup is actually open (never trigger on ROUND HISTORY)
         if (!hasFairMarker && roundHeaderLine == null) {
             return false;
+        }
+        if (roundHeaderLine == null && hasFairMarker) {
+            roundHeaderLine = looseRoundLabelLine;
         }
 
         Collections.sort(lines, (a, b) -> Integer.compare(a.centerY, b.centerY));
@@ -1795,7 +1803,13 @@ public class FloatingOverlayService extends Service {
         }
         FloatingOverlayPlugin.emitPinkTracked(pinkOdd, deviceCrashMs, true);
 
-        // Build instant device-clock confirmation banner showing tracked local time + next upcoming 5-60m slot
+        showTrackedPinkConfirmation(pinkOdd, deviceCrashMs, true);
+        return true;
+    }
+
+    private void showTrackedPinkConfirmation(double pinkOdd, long deviceCrashMs, boolean fromPopup) {
+        if (pinkOdd < 10.0 || deviceCrashMs <= 0L) return;
+        long nowMs = System.currentTimeMillis();
         boolean use24h = DateFormat.is24HourFormat(FloatingOverlayService.this);
         SimpleDateFormat timeFmt = new SimpleDateFormat(use24h ? "HH:mm" : "h:mm", Locale.getDefault());
         timeFmt.setTimeZone(TimeZone.getDefault());
@@ -1814,7 +1828,7 @@ public class FloatingOverlayService extends Service {
 
         lastPopupConfirmTitle = String.format(
             Locale.US,
-            "✓ Tracked %.2fx @ %s",
+            fromPopup ? "✓ Tracked %.2fx @ %s" : "✓ Pink %.2fx @ %s",
             pinkOdd,
             pinkClock
         );
@@ -1829,9 +1843,8 @@ public class FloatingOverlayService extends Service {
         } else {
             lastPopupConfirmDetail = "Saved to Pink history vault";
         }
-        lastPopupConfirmUntilMs = nowMs + 5_000L;
+        lastPopupConfirmUntilMs = nowMs + 4_500L;
         refreshPinkTimeAlertUi();
-        return true;
     }
 
     private static class ChipRow {
@@ -1867,6 +1880,7 @@ public class FloatingOverlayService extends Service {
         int maskBottom
     ) {
         List<ChipToken> tokens = new ArrayList<>();
+        List<ChipToken> bareDecimalCandidates = new ArrayList<>();
         // History bar & expanded ROUND HISTORY chips are ~1.2%-2.5% of screen height; giant flying multiplier is ~8%-11%
         int maxChipHeight = Math.max(32, Math.round(captureHeight * 0.048f));
 
@@ -1903,6 +1917,17 @@ public class FloatingOverlayService extends Service {
                             Double val = parseOcrMultiplier(txt, false);
                             if (val != null) {
                                 tokens.add(new ChipToken(val, box.left, box.centerY(), h));
+                                foundInElement = true;
+                            }
+                        }
+                    }
+                    // Keep strict 2-decimal candidates (e.g. "14.80") so a Pink chip whose tiny 'x' was dropped on Row 1 is rescued
+                    if (!foundInElement && txt != null) {
+                        String compact = txt.trim().replace(" ", "");
+                        if (STRICT_TWO_DEC_NUM_PATTERN.matcher(compact).matches()) {
+                            Double val = parseOcrMultiplier(compact, false);
+                            if (val != null) {
+                                bareDecimalCandidates.add(new ChipToken(val, box.left, box.centerY(), h));
                             }
                         }
                     }
@@ -1948,6 +1973,32 @@ public class FloatingOverlayService extends Service {
         for (int r = 0; r < rows.size(); r++) {
             ChipRow row = rows.get(r);
             if (row.tokens.size() < 3) continue;
+            // Rescue any bare 2-decimal chip sitting directly on this confirmed history row (handles dropped 'x' on live Pink)
+            int rowH = Math.max(10, row.avgH);
+            int rowYTol = Math.max(10, Math.round(rowH * 0.85f));
+            boolean rescuedAny = false;
+            for (ChipToken cand : bareDecimalCandidates) {
+                if (Math.abs(cand.centerY - row.avgY) > rowYTol) continue;
+                if (cand.height < Math.round(rowH * 0.55f) || cand.height > Math.round(rowH * 1.65f)) continue;
+                if (cand.left > Math.round(captureWidth * 0.88f)) continue;
+                boolean insideMask = cand.centerY >= (maskTop - 4) && cand.centerY <= (maskBottom + 4)
+                    && cand.left >= (maskLeft - 4) && cand.left <= (maskRight + 4);
+                if (insideMask) continue;
+                boolean overlapsExisting = false;
+                for (ChipToken existing : row.tokens) {
+                    if (Math.abs(cand.left - existing.left) < 16) {
+                        overlapsExisting = true;
+                        break;
+                    }
+                }
+                if (!overlapsExisting) {
+                    row.tokens.add(cand);
+                    rescuedAny = true;
+                }
+            }
+            if (rescuedAny) {
+                Collections.sort(row.tokens, (a, b) -> Integer.compare(a.left, b.left));
+            }
             int firstLeft = row.tokens.get(0).left;
             // Newest odd in Aviator is always on the left side; reject if our overlay covers the left edge of Row 1
             boolean maskCoversRowY = row.avgY >= (maskTop - 6) && row.avgY <= (maskBottom + 6);
@@ -2089,9 +2140,9 @@ public class FloatingOverlayService extends Service {
             return;
         }
 
-        // Drop-tolerant right-shift detection k = 1..3 (handles 1–3 new crashes & consecutive 1.00x in 1-row or expanded mode)
+        // Drop-tolerant right-shift detection k = 1..5 (handles 1–5 new crashes & consecutive 1.00x in 1-row or expanded mode)
         int detectedShift = -1;
-        for (int k = 1; k <= 3; k++) {
+        for (int k = 1; k <= 5; k++) {
             if (k >= bar.size()) break;
             int orderedMatches = countOrderedMatches(bar, k, lastConfirmedBar, 0);
             boolean anchoredAtZero = approxEqual(bar.get(k), lastConfirmedBar.get(0));
@@ -2111,16 +2162,32 @@ public class FloatingOverlayService extends Service {
             // If user also expanded ROUND HISTORY at the same time as a crash, backfill older rounds first
             if (bar.size() > prevSize + 3) {
                 long nowMs = System.currentTimeMillis();
+                double newestLivePinkOdd = -1.0;
+                long newestLivePinkTs = 0L;
+                List<double[]> livePinks = new ArrayList<>();
                 synchronized (HISTORY_LOCK) {
                     for (int idx = detectedShift - 1; idx >= 0; idx--) {
                         double newOdd = bar.get(idx);
                         if (newOdd >= 10.0) {
-                            recordTrackedPinkLocked(newOdd, nowMs - (idx * 8000L), true);
+                            long tsMs = nowMs - (idx * 8000L);
+                            recordTrackedPinkLocked(newOdd, tsMs, true);
+                            livePinks.add(new double[] { newOdd, (double) tsMs });
+                            newestLivePinkOdd = newOdd;
+                            newestLivePinkTs = tsMs;
                         }
                     }
+                    if (!livePinks.isEmpty()) {
+                        saveVaultToDiskLocked();
+                    }
+                }
+                for (double[] lp : livePinks) {
+                    FloatingOverlayPlugin.emitPinkTracked(lp[0], (long) lp[1], true);
                 }
                 mergeScannedBarIntoNativeHistory(bar);
                 FloatingOverlayPlugin.emitHistorySynced(toDoubleArray(bar));
+                if (newestLivePinkOdd >= 10.0) {
+                    showTrackedPinkConfirmation(newestLivePinkOdd, newestLivePinkTs, false);
+                }
             } else {
                 // Record newly crashed odd(s) chronologically, predict natively right away, and notify WebView
                 long nowMs = System.currentTimeMillis();
@@ -2232,8 +2299,10 @@ public class FloatingOverlayService extends Service {
         FloatingOverlayPlugin.emitOddAdded(queued.id, queued.value, queued.timestamp);
         if (isPink) {
             FloatingOverlayPlugin.emitPinkTracked(odd, tsMs, true);
+            showTrackedPinkConfirmation(odd, tsMs, false);
+        } else {
+            refreshPinkTimeAlertUi();
         }
-        refreshPinkTimeAlertUi();
     }
 
     private int indexOfSubsequence(List<Double> haystack, List<Double> needle) {
