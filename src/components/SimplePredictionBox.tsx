@@ -1,5 +1,11 @@
 import React from 'react';
-import { AlertTriangle, CheckCircle2, XCircle } from 'lucide-react';
+import {
+  AlertTriangle,
+  CheckCircle2,
+  Sparkles,
+  Waves,
+  XCircle,
+} from 'lucide-react';
 import {
   AVIATOR_COLOR_THEMES,
   NextRoundPrediction,
@@ -41,6 +47,7 @@ export const SimplePredictionBox: React.FC<SimplePredictionBoxProps> = ({
   const hasRange =
     Math.abs(prediction.rangeHigh - prediction.rangeLow) >= 0.005;
   const closest = prediction.closestRange;
+  const rhythm = prediction.colorRhythm;
 
   const verdict = latestVerification
     ? (() => {
@@ -77,7 +84,8 @@ export const SimplePredictionBox: React.FC<SimplePredictionBoxProps> = ({
       })()
     : null;
 
-  const latestTape = recentValues.slice(-8).reverse();
+  // Show last 10 rounds chronologically left-to-right (oldest -> newest) so alternating/paired/series patterns are immediately readable
+  const latestChronoTape = recentValues.slice(-10);
 
   // Log-scale visual range gauge mapping [1.00x .. maxGauge] -> [0% .. 100%]
   const gaugeMax = closest
@@ -117,7 +125,7 @@ export const SimplePredictionBox: React.FC<SimplePredictionBoxProps> = ({
                 {verdict.status === 'hit'
                   ? 'Previous: HIT IN RANGE'
                   : verdict.status === 'partial'
-                    ? 'Previous: WRONG RANGE'
+                    ? 'Previous: COLOR HIT · WRONG RANGE'
                     : 'Previous: WRONG (Missed)'}
               </strong>
               {' · '}Range {formatNumber(latestVerification.rangeLow)}–
@@ -149,13 +157,11 @@ export const SimplePredictionBox: React.FC<SimplePredictionBoxProps> = ({
       <div className="rounded-xl bg-[#0B0E14] border border-white/[0.1] overflow-hidden">
         {/* Card Header Bar */}
         <div className="px-4 py-2.5 bg-white/[0.02] border-b border-white/[0.06] flex flex-wrap items-center justify-between gap-2 text-xs">
-          <div className="flex items-center gap-2">
-            <span className="font-semibold text-slate-100">
-              {isSampleData
-                ? 'Next Forecast · Closest Range (Sample)'
-                : 'Next Forecast · Closest Range'}
-            </span>
-          </div>
+          <span className="font-semibold text-slate-100">
+            {isSampleData
+              ? 'Next Forecast · Live Color Pattern (Sample)'
+              : 'Next Forecast · Live Color Pattern'}
+          </span>
           <span className="font-mono text-[11px] text-slate-400 tabular-nums">
             Last:{' '}
             <strong className={lastTheme.textClass}>
@@ -166,25 +172,63 @@ export const SimplePredictionBox: React.FC<SimplePredictionBoxProps> = ({
         </div>
 
         <div className="p-4 space-y-4">
-          {/* Primary Readout: Center Estimate + Closest Calibrated Range */}
+          {/* Live Detected Color Pattern Callout (Alternating / Paired / Series / Pink) */}
+          {rhythm && (
+            <div className="rounded-lg bg-[#121722] border border-white/[0.08] px-3 py-2.5 flex flex-wrap items-start justify-between gap-2">
+              <div className="flex items-start gap-2 min-w-0">
+                <Waves
+                  className={`w-4 h-4 shrink-0 mt-0.5 ${predTheme.textClass}`}
+                />
+                <div className="min-w-0">
+                  <div className="text-xs font-semibold text-slate-100 leading-snug">
+                    {rhythm.patternTitle}
+                  </div>
+                  <div className="text-[11px] text-slate-400 mt-0.5 leading-snug">
+                    {rhythm.patternDetail}
+                  </div>
+                </div>
+              </div>
+
+              <div
+                className={`inline-flex items-center gap-1 font-mono text-[11px] tabular-nums shrink-0 ${
+                  rhythm.pinkWatchLevel === 'high'
+                    ? 'text-pink-300 font-semibold'
+                    : rhythm.pinkWatchLevel === 'elevated'
+                      ? 'text-pink-300/80'
+                      : 'text-slate-400'
+                }`}
+              >
+                <Sparkles className="w-3 h-3 shrink-0" />
+                <span>{rhythm.pinkWatchNote}</span>
+              </div>
+            </div>
+          )}
+
+          {/* Primary Readout: Dynamic Center Prediction + Dynamic Closest Range */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div className="space-y-1">
               <div className="text-[11px] font-medium uppercase tracking-wider text-slate-500">
-                Center Estimate
+                Next Prediction
               </div>
               <div className="flex items-baseline gap-2.5">
                 <span className="font-mono text-3xl sm:text-4xl font-bold text-slate-50 tabular-nums tracking-tight leading-none">
                   {formatNumber(prediction.pointEstimate)}x
                 </span>
-                <span className={`text-sm font-semibold ${predTheme.textClass}`}>
+                <span className={`text-sm font-bold ${predTheme.textClass}`}>
                   {predColor}
                 </span>
               </div>
-              {closest && (
-                <div className="pt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 font-mono text-[11px] text-slate-400 tabular-nums">
-                  <span>≥1.5x {closest.thresholdOdds.at15x.toFixed(0)}%</span>
-                  <span>≥2x {closest.thresholdOdds.at2x.toFixed(0)}%</span>
-                  <span>≥3x {closest.thresholdOdds.at3x.toFixed(0)}%</span>
+              {rhythm && (
+                <div className="pt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 font-mono text-[11px] tabular-nums">
+                  <span className="text-sky-400">
+                    Blue {rhythm.colorProbs.Blue.toFixed(0)}%
+                  </span>
+                  <span className="text-purple-400">
+                    Purple {rhythm.colorProbs.Purple.toFixed(0)}%
+                  </span>
+                  <span className="text-pink-400">
+                    Pink {rhythm.colorProbs.Pink.toFixed(0)}%
+                  </span>
                 </div>
               )}
             </div>
@@ -193,7 +237,15 @@ export const SimplePredictionBox: React.FC<SimplePredictionBoxProps> = ({
               <div className="text-[11px] font-medium uppercase tracking-wider text-slate-500">
                 Closest Range (From – To)
               </div>
-              <div className="font-mono text-2xl sm:text-3xl font-bold text-emerald-300 tabular-nums tracking-tight leading-none">
+              <div
+                className={`font-mono text-2xl sm:text-3xl font-bold tabular-nums tracking-tight leading-none ${
+                  predColor === 'Pink'
+                    ? 'text-pink-300'
+                    : predColor === 'Purple'
+                      ? 'text-purple-300'
+                      : 'text-emerald-300'
+                }`}
+              >
                 {hasRange ? (
                   <>
                     <span className="text-xs font-sans font-normal text-slate-400 mr-1">
@@ -210,116 +262,114 @@ export const SimplePredictionBox: React.FC<SimplePredictionBoxProps> = ({
                 )}
               </div>
               {closest && (
-                <div className="pt-1 font-mono text-[11px] text-emerald-300/85 tabular-nums">
-                  ~{closest.primaryCoveragePct}% calibrated chance
-                  {closest.widthReductionPct !== null &&
-                    closest.widthReductionPct >= 5 &&
-                    ` · ${closest.widthReductionPct.toFixed(0)}% tighter`}
+                <div className="pt-1 font-mono text-[11px] text-slate-400 tabular-nums">
+                  Pattern fit ~{closest.primaryCoveragePct}% · ≥2x{' '}
+                  {rhythm
+                    ? (rhythm.colorProbs.Purple + rhythm.colorProbs.Pink).toFixed(
+                        0
+                      )
+                    : closest.thresholdOdds.at2x.toFixed(0)}
+                  %
                 </div>
               )}
             </div>
           </div>
 
-          {/* Visual Log-Scale Range Concentration Bar */}
-          {closest && (
+          {/* Live 3-Color Probability Bar (Blue / Purple / Pink) */}
+          {rhythm && (
             <div className="space-y-1.5">
-              <div className="relative h-2.5 rounded-full bg-white/[0.05] overflow-hidden">
-                {/* Wide Safe Band */}
+              <div className="h-2 rounded-full bg-white/[0.05] overflow-hidden flex">
                 <div
-                  className="absolute top-0 bottom-0 bg-slate-500/30 rounded-full"
-                  style={{
-                    left: `${toPct(closest.wideSafety.low)}%`,
-                    width: `${Math.max(
-                      2,
-                      toPct(closest.wideSafety.high) -
-                        toPct(closest.wideSafety.low)
-                    )}%`,
-                  }}
+                  className="bg-sky-400 transition-all duration-300"
+                  style={{ width: `${rhythm.colorProbs.Blue}%` }}
                 />
-                {/* Closest Calibrated Range */}
                 <div
-                  className="absolute top-0 bottom-0 bg-emerald-400/55 rounded-full"
-                  style={{
-                    left: `${toPct(closest.closestBand.low)}%`,
-                    width: `${Math.max(
-                      2,
-                      toPct(closest.closestBand.high) -
-                        toPct(closest.closestBand.low)
-                    )}%`,
-                  }}
+                  className="bg-purple-400 transition-all duration-300"
+                  style={{ width: `${rhythm.colorProbs.Purple}%` }}
                 />
-                {/* Tight Core Band */}
                 <div
-                  className="absolute top-0 bottom-0 bg-sky-400/80 rounded-full"
-                  style={{
-                    left: `${toPct(closest.tightCore.low)}%`,
-                    width: `${Math.max(
-                      2,
-                      toPct(closest.tightCore.high) -
-                        toPct(closest.tightCore.low)
-                    )}%`,
-                  }}
-                />
-                {/* Center Point Marker */}
-                <div
-                  className="absolute top-0 bottom-0 w-0.5 bg-white shadow-[0_0_6px_rgba(255,255,255,0.9)]"
-                  style={{ left: `${toPct(prediction.pointEstimate)}%` }}
+                  className="bg-pink-400 transition-all duration-300"
+                  style={{ width: `${rhythm.colorProbs.Pink}%` }}
                 />
               </div>
-              <div className="flex items-center justify-between font-mono text-[10px] text-slate-500 tabular-nums">
-                <span>1.00x</span>
-                <span>2.00x</span>
-                <span>{formatNumber(closest.closestBand.high)}x</span>
-                <span>{formatNumber(gaugeMax)}x</span>
-              </div>
+
+              {/* Dynamic Visual Log-Scale Range Gauge */}
+              {closest && (
+                <div className="relative h-2 rounded-full bg-white/[0.04] overflow-hidden">
+                  <div
+                    className="absolute top-0 bottom-0 bg-slate-500/30 rounded-full"
+                    style={{
+                      left: `${toPct(closest.wideSafety.low)}%`,
+                      width: `${Math.max(
+                        2,
+                        toPct(closest.wideSafety.high) -
+                          toPct(closest.wideSafety.low)
+                      )}%`,
+                    }}
+                  />
+                  <div
+                    className={`absolute top-0 bottom-0 rounded-full ${
+                      predColor === 'Pink'
+                        ? 'bg-pink-400/65'
+                        : predColor === 'Purple'
+                          ? 'bg-purple-400/65'
+                          : 'bg-emerald-400/60'
+                    }`}
+                    style={{
+                      left: `${toPct(closest.closestBand.low)}%`,
+                      width: `${Math.max(
+                        2,
+                        toPct(closest.closestBand.high) -
+                          toPct(closest.closestBand.low)
+                      )}%`,
+                    }}
+                  />
+                  <div
+                    className="absolute top-0 bottom-0 w-0.5 bg-white shadow-[0_0_6px_rgba(255,255,255,0.9)]"
+                    style={{ left: `${toPct(prediction.pointEstimate)}%` }}
+                  />
+                </div>
+              )}
             </div>
           )}
 
-          {/* 3 Nested Precision Range Tiers */}
+          {/* 3 Nested Dynamic Precision Range Tiers */}
           {closest && (
             <div className="grid grid-cols-3 gap-2">
               <div className="rounded-lg bg-[#121722] border border-white/[0.07] px-2.5 py-2">
-                <div className="text-[10px] text-slate-400 flex items-center justify-between gap-1">
-                  <span className="flex items-center gap-1">
-                    <span className="w-1.5 h-1.5 rounded-full bg-sky-400" />
-                    Tight Core
-                  </span>
-                  <span className="font-mono text-slate-300 tabular-nums">
-                    ~{closest.tightCore.calibratedHitProbPct}%
-                  </span>
-                </div>
+                <div className="text-[10px] text-slate-400">Tight Core</div>
                 <div className="mt-1 font-mono text-xs sm:text-sm font-semibold text-sky-300 tabular-nums">
                   {formatNumber(closest.tightCore.low)}–
                   {formatNumber(closest.tightCore.high)}x
                 </div>
               </div>
 
-              <div className="rounded-lg bg-emerald-500/[0.08] border border-emerald-500/30 px-2.5 py-2">
-                <div className="text-[10px] text-emerald-200 flex items-center justify-between gap-1">
-                  <span className="flex items-center gap-1">
-                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
-                    Closest
-                  </span>
-                  <span className="font-mono text-emerald-300 tabular-nums">
-                    ~{closest.closestBand.calibratedHitProbPct}%
-                  </span>
-                </div>
-                <div className="mt-1 font-mono text-xs sm:text-sm font-bold text-emerald-300 tabular-nums">
+              <div
+                className={`rounded-lg border px-2.5 py-2 ${
+                  predColor === 'Pink'
+                    ? 'bg-pink-500/[0.08] border-pink-500/35'
+                    : predColor === 'Purple'
+                      ? 'bg-purple-500/[0.08] border-purple-500/35'
+                      : 'bg-emerald-500/[0.08] border-emerald-500/35'
+                }`}
+              >
+                <div className="text-[10px] text-slate-200">Closest Range</div>
+                <div
+                  className={`mt-1 font-mono text-xs sm:text-sm font-bold tabular-nums ${
+                    predColor === 'Pink'
+                      ? 'text-pink-300'
+                      : predColor === 'Purple'
+                        ? 'text-purple-300'
+                        : 'text-emerald-300'
+                  }`}
+                >
                   {formatNumber(closest.closestBand.low)}–
                   {formatNumber(closest.closestBand.high)}x
                 </div>
               </div>
 
               <div className="rounded-lg bg-[#121722] border border-white/[0.07] px-2.5 py-2">
-                <div className="text-[10px] text-slate-400 flex items-center justify-between gap-1">
-                  <span className="flex items-center gap-1">
-                    <span className="w-1.5 h-1.5 rounded-full bg-slate-400" />
-                    Wide Safe
-                  </span>
-                  <span className="font-mono text-slate-300 tabular-nums">
-                    ~{closest.wideSafety.calibratedHitProbPct}%
-                  </span>
-                </div>
+                <div className="text-[10px] text-slate-400">Wide Safe</div>
                 <div className="mt-1 font-mono text-xs sm:text-sm font-semibold text-slate-200 tabular-nums">
                   {formatNumber(closest.wideSafety.low)}–
                   {formatNumber(closest.wideSafety.high)}x
@@ -328,36 +378,39 @@ export const SimplePredictionBox: React.FC<SimplePredictionBoxProps> = ({
             </div>
           )}
 
-          {/* Compact Recent Odds Tape + Tested Hit Rate Footer */}
-          <div className="pt-3 border-t border-white/[0.07] flex flex-wrap items-center justify-between gap-2">
-            {latestTape.length > 0 ? (
+          {/* Chronological Pattern Sequence Tape (Oldest -> Newest) so user sees the exact B/P/K rhythm */}
+          <div className="pt-3 border-t border-white/[0.07] space-y-2">
+            {latestChronoTape.length > 0 && (
               <div className="flex flex-wrap items-center gap-1.5">
-                <span className="text-[11px] text-slate-500 mr-0.5">
-                  Recent:
+                <span className="text-[10px] font-medium uppercase tracking-wider text-slate-500 mr-0.5">
+                  Pattern →
                 </span>
-                {latestTape.map((val, i) => {
+                {latestChronoTape.map((val, i) => {
                   const c = classifyAviatorColor(val);
                   const t = AVIATOR_COLOR_THEMES[c];
+                  const isNewest = i === latestChronoTape.length - 1;
                   return (
                     <span
                       key={`${i}-${val}`}
-                      className={`px-1.5 py-0.5 rounded font-mono text-[11px] font-medium tabular-nums border ${t.softBgClass} ${t.borderClass} ${t.textClass}`}
+                      className={`px-1.5 py-0.5 rounded font-mono text-[11px] font-medium tabular-nums border ${t.softBgClass} ${t.borderClass} ${t.textClass} ${
+                        isNewest ? 'ring-1 ring-white/30 font-semibold' : ''
+                      }`}
                     >
                       {formatNumber(val)}x
                     </span>
                   );
                 })}
+                <span className="text-[11px] font-mono text-slate-500">→</span>
+                <span
+                  className={`px-1.5 py-0.5 rounded font-mono text-[11px] font-bold tabular-nums border ${predTheme.softBgClass} ${predTheme.borderClass} ${predTheme.textClass}`}
+                >
+                  ? {predColor}
+                </span>
               </div>
-            ) : (
-              <span />
             )}
-            <span className="text-[10px] text-slate-500 font-mono tabular-nums">
-              {closest &&
-              closest.walkForwardSteps >= 10 &&
-              closest.walkForwardHitRatePct !== null
-                ? `Tested ${closest.walkForwardHitRatePct.toFixed(0)}% hit (${closest.walkForwardSteps} rds) · RNG estimate`
-                : 'Conformal HDI range · RNG estimate, not guaranteed'}
-            </span>
+            <div className="text-[10px] text-slate-500 font-mono">
+              Live pattern analysis (Alternating · Paired · Streaks · Pink · N-Grams) · RNG estimate, not guaranteed
+            </div>
           </div>
         </div>
       </div>

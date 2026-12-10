@@ -14,6 +14,7 @@ import {
 } from './analysis';
 import { computeThreeMethodAnalysis } from './threeMethodEngine';
 import { computeClosestRangeForecast } from './scientific/closestRangeEngine';
+import { computeColorRhythmForecast } from './colorRhythmEngine';
 
 const STORAGE_KEY = 'sequencelab_adaptive_memory_v1';
 const MAX_SEGMENTS = 60;
@@ -661,36 +662,68 @@ export function computeAdaptivePrediction(
       rationale: basePred.basisSummary,
     });
 
-    const closestRange = computeClosestRangeForecast({
+    const colorRhythm = computeColorRhythmForecast(activeValues, activeValues);
+    const closestBase = computeClosestRangeForecast({
       allArchiveValues: activeValues,
       activeValues,
-      anchorPoint: threeMethods.bestPointEstimate,
+      anchorPoint: colorRhythm.pointEstimate,
       verifications: store.verifications,
     });
-    const clampedPoint = Math.max(
-      closestRange.primaryLow,
-      Math.min(closestRange.primaryHigh, threeMethods.bestPointEstimate)
-    );
-    const bestState = classifyValue(clampedPoint, thresholds);
+    const dynamicClosest = {
+      ...closestBase,
+      primaryLow: colorRhythm.rangeLow,
+      primaryHigh: colorRhythm.rangeHigh,
+      primaryWidth: Number(
+        Math.max(0.05, colorRhythm.rangeHigh - colorRhythm.rangeLow).toFixed(2)
+      ),
+      primaryCoveragePct: colorRhythm.patternStrengthPct,
+      tightCore: {
+        ...closestBase.tightCore,
+        low: colorRhythm.tightCoreLow,
+        high: colorRhythm.tightCoreHigh,
+        width: Number(
+          Math.max(0.05, colorRhythm.tightCoreHigh - colorRhythm.tightCoreLow).toFixed(2)
+        ),
+      },
+      closestBand: {
+        ...closestBase.closestBand,
+        low: colorRhythm.rangeLow,
+        high: colorRhythm.rangeHigh,
+        width: Number(
+          Math.max(0.05, colorRhythm.rangeHigh - colorRhythm.rangeLow).toFixed(2)
+        ),
+        calibratedHitProbPct: colorRhythm.patternStrengthPct,
+      },
+      wideSafety: {
+        ...closestBase.wideSafety,
+        low: colorRhythm.wideSafeLow,
+        high: colorRhythm.wideSafeHigh,
+        width: Number(
+          Math.max(0.05, colorRhythm.wideSafeHigh - colorRhythm.wideSafeLow).toFixed(2)
+        ),
+      },
+    };
+    const bestState = classifyValue(colorRhythm.pointEstimate, thresholds);
 
     return {
       prediction: {
         ...basePred,
         predictedState: bestState,
-        predictedColor: classifyAviatorColor(clampedPoint),
-        pointEstimate: clampedPoint,
-        rangeLow: closestRange.primaryLow,
-        rangeHigh: closestRange.primaryHigh,
-        confidence: closestRange.primaryCoveragePct,
-        basisSummary: `Closest HDI range (${closestRange.calibrationNote})`,
+        predictedColor: colorRhythm.predictedColor,
+        pointEstimate: colorRhythm.pointEstimate,
+        rangeLow: colorRhythm.rangeLow,
+        rangeHigh: colorRhythm.rangeHigh,
+        confidence: colorRhythm.patternStrengthPct,
+        basisSummary: `${colorRhythm.patternTitle} · ${colorRhythm.patternDetail}`,
         threeMethods: {
           ...threeMethods,
-          bestPointEstimate: clampedPoint,
-          bestRangeLow: closestRange.primaryLow,
-          bestRangeHigh: closestRange.primaryHigh,
-          bestColor: classifyAviatorColor(clampedPoint),
+          bestPointEstimate: colorRhythm.pointEstimate,
+          bestRangeLow: colorRhythm.rangeLow,
+          bestRangeHigh: colorRhythm.rangeHigh,
+          bestColor: colorRhythm.predictedColor,
         },
-        closestRange,
+        closestRange: dynamicClosest,
+        colorRhythm,
       },
       calibration: {
         weights: { ...DEFAULT_WEIGHTS },
@@ -1102,20 +1135,53 @@ export function computeAdaptivePrediction(
     }
   );
 
-  const closestRange = computeClosestRangeForecast({
+  const colorRhythm = computeColorRhythmForecast(allArchiveValues, activeValues);
+  const closestBase = computeClosestRangeForecast({
     allArchiveValues,
     activeValues,
-    anchorPoint: threeMethods.bestPointEstimate,
+    anchorPoint: colorRhythm.pointEstimate,
     verifications: store.verifications,
   });
 
-  const calibratedPoint = Math.max(
-    closestRange.primaryLow,
-    Math.min(closestRange.primaryHigh, threeMethods.bestPointEstimate)
-  );
-  const bestColor = classifyAviatorColor(calibratedPoint);
+  const dynamicClosest = {
+    ...closestBase,
+    primaryLow: colorRhythm.rangeLow,
+    primaryHigh: colorRhythm.rangeHigh,
+    primaryWidth: Number(
+      Math.max(0.05, colorRhythm.rangeHigh - colorRhythm.rangeLow).toFixed(2)
+    ),
+    primaryCoveragePct: colorRhythm.patternStrengthPct,
+    tightCore: {
+      ...closestBase.tightCore,
+      low: colorRhythm.tightCoreLow,
+      high: colorRhythm.tightCoreHigh,
+      width: Number(
+        Math.max(0.05, colorRhythm.tightCoreHigh - colorRhythm.tightCoreLow).toFixed(2)
+      ),
+    },
+    closestBand: {
+      ...closestBase.closestBand,
+      low: colorRhythm.rangeLow,
+      high: colorRhythm.rangeHigh,
+      width: Number(
+        Math.max(0.05, colorRhythm.rangeHigh - colorRhythm.rangeLow).toFixed(2)
+      ),
+      calibratedHitProbPct: colorRhythm.patternStrengthPct,
+    },
+    wideSafety: {
+      ...closestBase.wideSafety,
+      low: colorRhythm.wideSafeLow,
+      high: colorRhythm.wideSafeHigh,
+      width: Number(
+        Math.max(0.05, colorRhythm.wideSafeHigh - colorRhythm.wideSafeLow).toFixed(2)
+      ),
+    },
+  };
+
+  const bestColor = colorRhythm.predictedColor;
+  const calibratedPoint = colorRhythm.pointEstimate;
   const bestState = classifyValue(calibratedPoint, thresholds);
-  const basisSummary = `${closestRange.calibrationNote} · ${threeMethods.selectionReason}`;
+  const basisSummary = `${colorRhythm.patternTitle} · ${colorRhythm.patternDetail}`;
 
   return {
     prediction: {
@@ -1125,9 +1191,9 @@ export function computeAdaptivePrediction(
       predictedState: bestState,
       predictedColor: bestColor,
       pointEstimate: calibratedPoint,
-      rangeLow: closestRange.primaryLow,
-      rangeHigh: closestRange.primaryHigh,
-      confidence: closestRange.primaryCoveragePct,
+      rangeLow: colorRhythm.rangeLow,
+      rangeHigh: colorRhythm.rangeHigh,
+      confidence: colorRhythm.patternStrengthPct,
       scenarios,
       basisSummary,
       threeGramMatches: totalTriMatches,
@@ -1137,10 +1203,15 @@ export function computeAdaptivePrediction(
         ...threeMethods,
         bestColor,
         bestPointEstimate: calibratedPoint,
-        bestRangeLow: closestRange.primaryLow,
-        bestRangeHigh: closestRange.primaryHigh,
+        bestRangeLow: colorRhythm.rangeLow,
+        bestRangeHigh: colorRhythm.rangeHigh,
+        colorSummary: {
+          ...threeMethods.colorSummary,
+          colorProbs: colorRhythm.colorProbs,
+        },
       },
-      closestRange,
+      closestRange: dynamicClosest,
+      colorRhythm,
     },
     calibration,
     backgroundRoundCount: tables.totalSeen,

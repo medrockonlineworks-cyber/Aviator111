@@ -77,6 +77,7 @@ export function buildOverlayPayload(
     prediction.predictedColor ?? classifyAviatorColor(prediction.pointEstimate);
   const lastColor = classifyAviatorColor(prediction.lastValue);
   const closest = prediction.closestRange;
+  const rhythm = prediction.colorRhythm;
 
   const subBandsText = closest
     ? `Core ${formatNumber(closest.tightCore.low)}-${formatNumber(
@@ -86,9 +87,11 @@ export function buildOverlayPayload(
       )}x`
     : `>=2x ${prediction.threeMethods ? (100 - prediction.threeMethods.colorSummary.colorProbs.Blue).toFixed(0) : '49'}%`;
 
-  const coverageText = closest
-    ? `~${closest.primaryCoveragePct}% inside · >=2x ${closest.thresholdOdds.at2x.toFixed(0)}%`
-    : 'Closest range estimate';
+  const coverageText = rhythm
+    ? `${rhythm.patternTitle} · B ${rhythm.colorProbs.Blue.toFixed(0)}% P ${rhythm.colorProbs.Purple.toFixed(0)}% K ${rhythm.colorProbs.Pink.toFixed(0)}%`
+    : closest
+      ? `~${closest.primaryCoveragePct}% inside · >=2x ${closest.thresholdOdds.at2x.toFixed(0)}%`
+      : 'Closest range estimate';
 
   let verdictText = 'RNG estimate · not guaranteed';
   if (latestVerification) {

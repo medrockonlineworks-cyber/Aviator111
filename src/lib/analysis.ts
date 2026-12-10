@@ -1,4 +1,5 @@
 import type { ClosestRangeForecast } from './scientific/closestRangeEngine';
+import type { ColorRhythmForecast } from './colorRhythmEngine';
 
 export type StateCategory = 'Low' | 'Medium' | 'High';
 
@@ -660,6 +661,7 @@ export interface NextRoundPrediction {
   expertInsights?: ExpertInsights;
   threeMethods?: ThreeMethodAnalysis;
   closestRange?: ClosestRangeForecast;
+  colorRhythm?: ColorRhythmForecast;
 }
 
 function computeQuantile(sorted: number[], q: number): number {
