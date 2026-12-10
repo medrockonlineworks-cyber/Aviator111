@@ -506,6 +506,7 @@ import com.google.mlkit.vision.text.latin.TextRecognizerOptions;
 import java.nio.ByteBuffer;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
+import java.util.Calendar;
 import java.util.Collections;
 import java.util.Date;
 import java.util.List;
@@ -541,6 +542,22 @@ public class FloatingOverlayService extends Service {
         Pattern.compile("([0-9OoIl]{1,4}[.,][0-9OoIl]{1,2})[xX×]");
     private static final Pattern MULTIPLIER_NUM_PATTERN =
         Pattern.compile("^([0-9OoIl]{1,4}[.,][0-9OoIl]{1,2})$");
+    private static final Pattern POPUP_ROUND_ID_PATTERN =
+        Pattern.compile("\\\\bROUND\\\\s*#?\\\\s*[0-9OoIl]{4,}\\\\b", Pattern.CASE_INSENSITIVE);
+    private static final Pattern POPUP_MULT_FIND_PATTERN =
+        Pattern.compile("([0-9OoIl]{1,5}[.,][0-9OoIl]{1,2})\\\\s*[xX×]");
+    private static final Pattern POPUP_TIME_HMS_PATTERN =
+        Pattern.compile(
+            "(?<![0-9A-Fa-f])([0-2OoIl]?[0-9OoIl])\\\\s*[:;]\\\\s*([0-5OoIl][0-9OoIl])\\\\s*[:;]\\\\s*([0-5OoIl][0-9OoIl])(?:\\\\s*(AM|PM))?(?:\\\\s*(UTC|GMT))?(?![0-9A-Fa-f])",
+            Pattern.CASE_INSENSITIVE
+        );
+    private static final Pattern POPUP_TIME_HM_PATTERN =
+        Pattern.compile(
+            "(?<![0-9A-Fa-f])([0-2OoIl]?[0-9OoIl])\\\\s*:\\\\s*([0-5OoIl][0-9OoIl])(?:\\\\s*(AM|PM))?(?:\\\\s*(UTC|GMT))?(?![0-9A-Fa-f:])",
+            Pattern.CASE_INSENSITIVE
+        );
+    private static final Pattern HEX_NOISE_PATTERN =
+        Pattern.compile("[0-9a-fA-F]{14,}");
 
     private static volatile boolean running = false;
     private static volatile boolean autoRecordActive = false;
@@ -634,6 +651,14 @@ public class FloatingOverlayService extends Service {
     private List<Double> pendingBar = null;
     private int pendingStreak = 0;
     private int mismatchStreak = 0;
+
+    // Clicked Pink Round-Details popup scan dedupe & brief confirmation banner
+    private double lastScannedPopupOdd = 0.0;
+    private long lastScannedPopupTimeMs = 0L;
+    private long lastScannedPopupAtMs = 0L;
+    private volatile long lastPopupConfirmUntilMs = 0L;
+    private volatile String lastPopupConfirmTitle = null;
+    private volatile String lastPopupConfirmDetail = null;
 
     public static boolean isServiceRunning() {
         return running;
@@ -1189,11 +1214,11 @@ public class FloatingOverlayService extends Service {
                         image.close();
                         image = null;
 
-                        // Crop top & expanded ROUND HISTORY zone (6% to 66% of screen height — covers 1-row bar + full expanded grid)
+                        // Crop top & expanded ROUND HISTORY + Round Details popup zone (6% to 74% of screen height — excludes status bar clock)
                         int cropTop = Math.max(0, Math.round(captureHeight * 0.06f));
                         int cropH = Math.min(
                             captureHeight - cropTop,
-                            Math.max(160, Math.round(captureHeight * 0.60f))
+                            Math.max(180, Math.round(captureHeight * 0.68f))
                         );
                         cropped = Bitmap.createBitmap(fullBitmap, 0, cropTop, captureWidth, cropH);
                         fullBitmap.recycle();
@@ -1224,9 +1249,13 @@ public class FloatingOverlayService extends Service {
                         textRecognizer.process(inputImage)
                             .addOnSuccessListener(visionText -> {
                                 try {
-                                    List<Double> bar = extractHistoryBar(visionText, mLeft, mTop, mRight, mBottom);
-                                    if (bar != null && bar.size() >= 3) {
-                                        processScannedBar(bar);
+                                    // First check if user clicked a round in ROUND HISTORY to inspect its timestamp popup
+                                    boolean roundPopupOpen = scanRoundDetailsPopupForPink(visionText);
+                                    if (!roundPopupOpen) {
+                                        List<Double> bar = extractHistoryBar(visionText, mLeft, mTop, mRight, mBottom);
+                                        if (bar != null && bar.size() >= 3) {
+                                            processScannedBar(bar);
+                                        }
                                     }
                                 } finally {
                                     if (!bitmapForOcr.isRecycled()) {
@@ -1316,6 +1345,452 @@ public class FloatingOverlayService extends Service {
         } catch (NumberFormatException ignored) {
         }
         return null;
+    }
+
+    private static class PopupLine {
+        final String text;
+        final String upper;
+        final int top;
+        final int centerY;
+        final int height;
+        final int multCount;
+
+        PopupLine(String text, int top, int centerY, int height, int multCount) {
+            this.text = text;
+            this.upper = text.toUpperCase(Locale.US);
+            this.top = top;
+            this.centerY = centerY;
+            this.height = Math.max(12, height);
+            this.multCount = multCount;
+        }
+    }
+
+    private static String cleanOcrDigits(String s) {
+        if (s == null) return "";
+        return s.replace('O', '0')
+            .replace('o', '0')
+            .replace('I', '1')
+            .replace('l', '1');
+    }
+
+    private static Double extractSinglePopupMultiplier(String lineText) {
+        if (lineText == null || lineText.isEmpty()) return null;
+        if (HEX_NOISE_PATTERN.matcher(lineText).find()) return null;
+        Matcher m = POPUP_MULT_FIND_PATTERN.matcher(lineText);
+        Double found = null;
+        while (m.find()) {
+            String numStr = cleanOcrDigits(m.group(1)).replace(',', '.');
+            try {
+                double val = Double.parseDouble(numStr);
+                if (val >= 1.00 && val <= 50000.0) {
+                    double rounded = Math.round(val * 100.0) / 100.0;
+                    if (found == null || rounded > found) {
+                        found = rounded;
+                    }
+                }
+            } catch (NumberFormatException ignored) {
+            }
+        }
+        return found;
+    }
+
+    private static int countPopupMultipliersInLine(String lineText) {
+        if (lineText == null || lineText.isEmpty()) return 0;
+        if (HEX_NOISE_PATTERN.matcher(lineText).find()) return 0;
+        Matcher m = POPUP_MULT_FIND_PATTERN.matcher(lineText);
+        int count = 0;
+        while (m.find()) {
+            count++;
+        }
+        return count;
+    }
+
+    private static long closestPastEpochInZone(
+        int hour24,
+        int minute,
+        int second,
+        TimeZone tz,
+        long nowMs
+    ) {
+        Calendar cal = Calendar.getInstance(tz);
+        cal.setTimeInMillis(nowMs);
+        int baseYear = cal.get(Calendar.YEAR);
+        int baseMonth = cal.get(Calendar.MONTH);
+        int baseDay = cal.get(Calendar.DAY_OF_MONTH);
+
+        long bestCand = -1L;
+        long bestAbsAge = Long.MAX_VALUE;
+        for (int dayDelta = -1; dayDelta <= 1; dayDelta++) {
+            cal.clear();
+            cal.set(baseYear, baseMonth, baseDay, hour24, minute, second);
+            cal.set(Calendar.MILLISECOND, 0);
+            cal.add(Calendar.DAY_OF_MONTH, dayDelta);
+            long cand = cal.getTimeInMillis();
+            long age = nowMs - cand;
+            if (age < -120_000L || age > 12L * 3600_000L) {
+                continue;
+            }
+            long absAge = Math.abs(age);
+            if (absAge < bestAbsAge) {
+                bestAbsAge = absAge;
+                bestCand = cand;
+            }
+        }
+        if (bestCand > nowMs) {
+            bestCand = nowMs;
+        }
+        return bestCand;
+    }
+
+    private static long resolvePopupTimeToDeviceMs(
+        int rawHour,
+        int minute,
+        int second,
+        String ampm,
+        String tzTag,
+        long nowMs
+    ) {
+        if (minute < 0 || minute > 59 || second < 0 || second > 59) return -1L;
+        int hour24;
+        if (ampm != null && !ampm.isEmpty()) {
+            if (rawHour < 1 || rawHour > 12) return -1L;
+            boolean isPm = "PM".equalsIgnoreCase(ampm);
+            hour24 = (rawHour % 12) + (isPm ? 12 : 0);
+        } else {
+            if (rawHour < 0 || rawHour > 23) return -1L;
+            hour24 = rawHour;
+        }
+
+        TimeZone localTz = TimeZone.getDefault();
+        TimeZone utcTz = TimeZone.getTimeZone("UTC");
+
+        if (tzTag != null && ("UTC".equalsIgnoreCase(tzTag) || "GMT".equalsIgnoreCase(tzTag))) {
+            return closestPastEpochInZone(hour24, minute, second, utcTz, nowMs);
+        }
+        if (ampm != null && !ampm.isEmpty()) {
+            return closestPastEpochInZone(hour24, minute, second, localTz, nowMs);
+        }
+
+        long candLocal = closestPastEpochInZone(hour24, minute, second, localTz, nowMs);
+        if (localTz.getOffset(nowMs) == 0) {
+            return candLocal;
+        }
+
+        long candUtc = closestPastEpochInZone(hour24, minute, second, utcTz, nowMs);
+        long ageUtc = candUtc > 0L ? (nowMs - candUtc) : Long.MAX_VALUE;
+        long ageLocal = candLocal > 0L ? (nowMs - candLocal) : Long.MAX_VALUE;
+
+        // If a casino shows 12-hour local time without AM/PM (e.g. 7:48:23 at 19:54), check PM shift when both UTC & AM are >2h away
+        if (rawHour >= 1 && rawHour <= 12
+            && ageUtc > 2L * 3600_000L
+            && ageLocal > 2L * 3600_000L) {
+            int pmHour = (rawHour % 12) + 12;
+            long candLocalPm = closestPastEpochInZone(pmHour, minute, second, localTz, nowMs);
+            if (candLocalPm > 0L && (nowMs - candLocalPm) < 2L * 3600_000L) {
+                return candLocalPm;
+            }
+        }
+
+        if (candUtc > 0L && candLocal > 0L) {
+            return ageUtc <= ageLocal ? candUtc : candLocal;
+        }
+        return candUtc > 0L ? candUtc : candLocal;
+    }
+
+    private static long parsePopupTimeFromLine(String lineText, boolean requireSeconds, long nowMs) {
+        if (lineText == null || lineText.isEmpty()) return -1L;
+        if (HEX_NOISE_PATTERN.matcher(lineText).find()) return -1L;
+        String upper = lineText.toUpperCase(Locale.US);
+        if (upper.contains("SHA512") || upper.contains("HASH")) return -1L;
+
+        Matcher mHms = POPUP_TIME_HMS_PATTERN.matcher(lineText);
+        if (mHms.find()) {
+            try {
+                int h = Integer.parseInt(cleanOcrDigits(mHms.group(1)));
+                int min = Integer.parseInt(cleanOcrDigits(mHms.group(2)));
+                int sec = Integer.parseInt(cleanOcrDigits(mHms.group(3)));
+                String ampm = mHms.group(4);
+                String tzTag = mHms.group(5);
+                long resolved = resolvePopupTimeToDeviceMs(h, min, sec, ampm, tzTag, nowMs);
+                if (resolved > 0L) return resolved;
+            } catch (NumberFormatException ignored) {
+            }
+        }
+
+        if (!requireSeconds) {
+            Matcher mHm = POPUP_TIME_HM_PATTERN.matcher(lineText);
+            if (mHm.find()) {
+                try {
+                    int h = Integer.parseInt(cleanOcrDigits(mHm.group(1)));
+                    int min = Integer.parseInt(cleanOcrDigits(mHm.group(2)));
+                    String ampm = mHm.group(3);
+                    String tzTag = mHm.group(4);
+                    long resolved = resolvePopupTimeToDeviceMs(h, min, 0, ampm, tzTag, nowMs);
+                    if (resolved > 0L) return resolved;
+                } catch (NumberFormatException ignored) {
+                }
+            }
+        }
+        return -1L;
+    }
+
+    private boolean scanRoundDetailsPopupForPink(Text visionText) {
+        if (visionText == null) return false;
+
+        List<PopupLine> lines = new ArrayList<>();
+        boolean hasFairMarker = false;
+        PopupLine roundHeaderLine = null;
+        PopupLine serverSeedLine = null;
+        PopupLine resultLabelLine = null;
+
+        for (Text.TextBlock block : visionText.getTextBlocks()) {
+            for (Text.Line line : block.getLines()) {
+                String txt = line.getText();
+                if (txt == null) continue;
+                String trimmed = txt.trim();
+                if (trimmed.isEmpty()) continue;
+                Rect box = line.getBoundingBox();
+                int top = box != null ? box.top : 0;
+                int centerY = box != null ? box.centerY() : 0;
+                int h = box != null ? Math.max(12, box.height()) : 20;
+                int mCount = countPopupMultipliersInLine(trimmed);
+                PopupLine pl = new PopupLine(trimmed, top, centerY, h, mCount);
+                lines.add(pl);
+
+                if (pl.upper.contains("SERVER SEED")
+                    || pl.upper.contains("CLIENT SEED")
+                    || pl.upper.contains("COMBINED SHA")
+                    || pl.upper.contains("SHA512")
+                    || pl.upper.contains("PROVABLY FAIR")) {
+                    hasFairMarker = true;
+                    if (serverSeedLine == null && pl.upper.contains("SERVER SEED")) {
+                        serverSeedLine = pl;
+                    }
+                }
+                if (roundHeaderLine == null
+                    && !pl.upper.contains("HISTORY")
+                    && POPUP_ROUND_ID_PATTERN.matcher(trimmed).find()) {
+                    roundHeaderLine = pl;
+                }
+                if (resultLabelLine == null && pl.upper.contains("RESULT")) {
+                    resultLabelLine = pl;
+                }
+            }
+        }
+
+        // Only act when Spribe's Round Details / Provably Fair popup is actually open
+        if (!hasFairMarker && roundHeaderLine == null) {
+            return false;
+        }
+
+        Collections.sort(lines, (a, b) -> Integer.compare(a.centerY, b.centerY));
+
+        // Identify dimmed background ROUND HISTORY rows (>= 3 multipliers on the same horizontal row)
+        int lineCount = lines.size();
+        boolean[] isHistoryRow = new boolean[lineCount];
+        for (int i = 0; i < lineCount; i++) {
+            PopupLine li = lines.get(i);
+            if (li.multCount <= 0) continue;
+            int rowMultSum = 0;
+            for (int j = 0; j < lineCount; j++) {
+                PopupLine lj = lines.get(j);
+                if (lj.multCount <= 0) continue;
+                int tol = Math.max(li.height, lj.height);
+                if (Math.abs(li.centerY - lj.centerY) <= tol) {
+                    rowMultSum += lj.multCount;
+                }
+            }
+            if (rowMultSum >= 3) {
+                isHistoryRow[i] = true;
+            }
+        }
+
+        final long nowMs = System.currentTimeMillis();
+
+        // 1) Find the round's crash timestamp (preferring HH:mm:ss near ROUND header / above Server Seed)
+        long scannedCrashMs = -1L;
+        PopupLine timeLine = null;
+
+        if (roundHeaderLine != null) {
+            int tol = Math.round(roundHeaderLine.height * 2.2f);
+            for (PopupLine pl : lines) {
+                if (Math.abs(pl.centerY - roundHeaderLine.centerY) <= tol) {
+                    long ts = parsePopupTimeFromLine(pl.text, true, nowMs);
+                    if (ts > 0L) {
+                        scannedCrashMs = ts;
+                        timeLine = pl;
+                        break;
+                    }
+                }
+            }
+        }
+        if (scannedCrashMs <= 0L) {
+            for (PopupLine pl : lines) {
+                long ts = parsePopupTimeFromLine(pl.text, true, nowMs);
+                if (ts > 0L) {
+                    scannedCrashMs = ts;
+                    timeLine = pl;
+                    break;
+                }
+            }
+        }
+        if (scannedCrashMs <= 0L) {
+            for (PopupLine pl : lines) {
+                if (roundHeaderLine != null
+                    && Math.abs(pl.centerY - roundHeaderLine.centerY) > Math.round(roundHeaderLine.height * 4.0f)) {
+                    continue;
+                }
+                long ts = parsePopupTimeFromLine(pl.text, false, nowMs);
+                if (ts > 0L) {
+                    scannedCrashMs = ts;
+                    timeLine = pl;
+                    break;
+                }
+            }
+        }
+
+        if (scannedCrashMs <= 0L) {
+            // Popup is open, pause background history-bar parsing while visible
+            return true;
+        }
+
+        // 2) Find the round's own multiplier (ignoring dimmed background history rows)
+        Double roundOdd = null;
+
+        // Priority A: same row / immediately adjacent to ROUND header or timestamp line
+        if (roundHeaderLine != null || timeLine != null) {
+            int anchorY = roundHeaderLine != null ? roundHeaderLine.centerY : timeLine.centerY;
+            int anchorH = roundHeaderLine != null ? roundHeaderLine.height : timeLine.height;
+            int bandTol = Math.round(anchorH * 1.8f);
+            int bestDist = Integer.MAX_VALUE;
+            for (int i = 0; i < lineCount; i++) {
+                if (isHistoryRow[i]) continue;
+                PopupLine pl = lines.get(i);
+                int dist = Math.abs(pl.centerY - anchorY);
+                if (dist <= bandTol) {
+                    Double cand = extractSinglePopupMultiplier(pl.text);
+                    if (cand != null && dist < bestDist) {
+                        bestDist = dist;
+                        roundOdd = cand;
+                    }
+                }
+            }
+        }
+
+        // Priority B: Result line (e.g., "Result: 14.80x")
+        if (roundOdd == null && resultLabelLine != null) {
+            int bandTol = Math.round(resultLabelLine.height * 1.8f);
+            for (int i = 0; i < lineCount; i++) {
+                if (isHistoryRow[i]) continue;
+                PopupLine pl = lines.get(i);
+                if (Math.abs(pl.centerY - resultLabelLine.centerY) <= bandTol) {
+                    Double cand = extractSinglePopupMultiplier(pl.text);
+                    if (cand != null) {
+                        roundOdd = cand;
+                        break;
+                    }
+                }
+            }
+        }
+
+        // Priority C: standalone multiplier badge inside the modal header/upper section
+        if (roundOdd == null) {
+            int anchorY = timeLine != null ? timeLine.centerY
+                : (roundHeaderLine != null ? roundHeaderLine.centerY : 0);
+            int maxY = serverSeedLine != null ? (serverSeedLine.centerY + serverSeedLine.height) : Integer.MAX_VALUE;
+            int bestDist = Integer.MAX_VALUE;
+            for (int i = 0; i < lineCount; i++) {
+                if (isHistoryRow[i]) continue;
+                PopupLine pl = lines.get(i);
+                if (pl.centerY > maxY) continue;
+                Double cand = extractSinglePopupMultiplier(pl.text);
+                if (cand != null) {
+                    int dist = Math.abs(pl.centerY - anchorY);
+                    if (dist < bestDist) {
+                        bestDist = dist;
+                        roundOdd = cand;
+                    }
+                }
+            }
+        }
+
+        // Non-Pink round popup (Blue/Purple): do not track as Pink, just keep background scan paused
+        if (roundOdd == null || roundOdd < 10.0) {
+            return true;
+        }
+
+        final double pinkOdd = roundOdd;
+        final long deviceCrashMs = scannedCrashMs;
+
+        // Avoid repeating writes/toasts every 750ms while user leaves the same popup open
+        if (approxEqual(pinkOdd, lastScannedPopupOdd)
+            && Math.abs(deviceCrashMs - lastScannedPopupTimeMs) <= 5_000L
+            && (nowMs - lastScannedPopupAtMs) < 30_000L) {
+            return true;
+        }
+        lastScannedPopupOdd = pinkOdd;
+        lastScannedPopupTimeMs = deviceCrashMs;
+        lastScannedPopupAtMs = nowMs;
+
+        synchronized (HISTORY_LOCK) {
+            recordTrackedPinkLocked(pinkOdd, deviceCrashMs, true);
+            // Also refine timestamp of matching recent round in nativeHistory if present
+            int bestHistIdx = -1;
+            long bestHistDt = 25L * 60_000L;
+            for (int i = nativeHistory.size() - 1; i >= 0; i--) {
+                if (approxEqual(nativeHistory.get(i), pinkOdd)) {
+                    long dt = Math.abs(nativeTimestamps.get(i) - deviceCrashMs);
+                    if (dt < bestHistDt) {
+                        bestHistDt = dt;
+                        bestHistIdx = i;
+                    }
+                }
+            }
+            if (bestHistIdx >= 0) {
+                nativeTimestamps.set(bestHistIdx, deviceCrashMs);
+            }
+            lastNativeMutationMs = nowMs;
+            saveVaultToDiskLocked();
+        }
+        FloatingOverlayPlugin.emitPinkTracked(pinkOdd, deviceCrashMs, true);
+
+        // Build instant device-clock confirmation banner showing tracked local time + next upcoming 5-60m slot
+        boolean use24h = DateFormat.is24HourFormat(FloatingOverlayService.this);
+        SimpleDateFormat timeFmt = new SimpleDateFormat(use24h ? "HH:mm" : "h:mm", Locale.getDefault());
+        timeFmt.setTimeZone(TimeZone.getDefault());
+        String pinkClock = timeFmt.format(new Date(deviceCrashMs));
+
+        int nextCycleMin = -1;
+        long nextTargetMs = -1L;
+        for (int m : PINK_CYCLE_MINUTES) {
+            long targetMs = deviceCrashMs + (m * 60_000L);
+            if (targetMs + 30_000L >= nowMs) {
+                nextCycleMin = m;
+                nextTargetMs = targetMs;
+                break;
+            }
+        }
+
+        lastPopupConfirmTitle = String.format(
+            Locale.US,
+            "✓ Tracked %.2fx @ %s",
+            pinkOdd,
+            pinkClock
+        );
+        if (nextCycleMin > 0 && nextTargetMs > 0L) {
+            String nextClock = timeFmt.format(new Date(nextTargetMs));
+            lastPopupConfirmDetail = String.format(
+                Locale.US,
+                "Next Pink: %s (+%dm)",
+                nextClock,
+                nextCycleMin
+            );
+        } else {
+            lastPopupConfirmDetail = "Saved to Pink history vault";
+        }
+        lastPopupConfirmUntilMs = nowMs + 5_000L;
+        refreshPinkTimeAlertUi();
+        return true;
     }
 
     private static class ChipRow {
@@ -1658,7 +2133,29 @@ public class FloatingOverlayService extends Service {
             if (sameEvent) {
                 if (!existing.exactLive && exactLive) {
                     trackedPinks.set(idx, new TrackedPink(odd, tsMs, true));
+                    Collections.sort(trackedPinks, (a, b) -> Long.compare(a.crashTimeMs, b.crashTimeMs));
                 }
+                return;
+            }
+        }
+
+        // If user clicked a Pink from expanded history, replace its earlier rough backfilled estimate (within 25m)
+        if (exactLive) {
+            int bestEstIdx = -1;
+            long bestEstDt = 25L * 60_000L;
+            for (int idx = 0; idx < trackedPinks.size(); idx++) {
+                TrackedPink existing = trackedPinks.get(idx);
+                if (!existing.exactLive && approxEqual(existing.odd, odd)) {
+                    long dt = Math.abs(existing.crashTimeMs - tsMs);
+                    if (dt <= bestEstDt) {
+                        bestEstDt = dt;
+                        bestEstIdx = idx;
+                    }
+                }
+            }
+            if (bestEstIdx >= 0) {
+                trackedPinks.set(bestEstIdx, new TrackedPink(odd, tsMs, true));
+                Collections.sort(trackedPinks, (a, b) -> Long.compare(a.crashTimeMs, b.crashTimeMs));
                 return;
             }
         }
@@ -2297,9 +2794,27 @@ public class FloatingOverlayService extends Service {
         final boolean activeIsNow = bestIsNow;
         final int activeAligned = alignedPinkCount;
 
+        final boolean showPopupConfirm = !activeIsNow
+            && lastPopupConfirmUntilMs > nowMs
+            && lastPopupConfirmTitle != null;
+        final String confirmTitle = lastPopupConfirmTitle;
+        final String confirmDetail = lastPopupConfirmDetail;
+
         mainHandler.post(() -> {
             if (pinkAlertContainer == null || pinkAlertDivider == null
                 || pinkAlertTitleView == null || pinkAlertDetailView == null) {
+                return;
+            }
+            if (showPopupConfirm) {
+                pinkAlertContainer.setBackground(roundedBg("#132A24", "#10B981", 8));
+                pinkAlertTitleView.setTextColor(Color.parseColor("#34D399"));
+                pinkAlertDetailView.setTextColor(Color.parseColor("#D1FAE5"));
+                pinkAlertTitleView.setText(confirmTitle);
+                pinkAlertDetailView.setText(confirmDetail != null ? confirmDetail : "");
+                if (pinkAlertContainer.getVisibility() != View.VISIBLE) {
+                    pinkAlertDivider.setVisibility(View.VISIBLE);
+                    pinkAlertContainer.setVisibility(View.VISIBLE);
+                }
                 return;
             }
             if (activePink == null) {

@@ -506,10 +506,23 @@ class OfflineSqliteService {
         const crashMs = Math.round(ev.crashTimeMs);
         const src = ev.source || 'live';
 
-        const match = existing.find((ex) => {
+        let match = existing.find((ex) => {
           const dt = Math.abs(ex.crashTimeMs - crashMs);
           return dt <= 15000 || (Math.abs(ex.multiplier - ev.odd) < 0.006 && dt <= 90000);
         });
+
+        if (!match && ev.exactLive) {
+          let bestDt = 25 * 60 * 1000;
+          for (const ex of existing) {
+            if (!ex.exactLive && Math.abs(ex.multiplier - ev.odd) < 0.006) {
+              const dt = Math.abs(ex.crashTimeMs - crashMs);
+              if (dt <= bestDt) {
+                bestDt = dt;
+                match = ex;
+              }
+            }
+          }
+        }
 
         if (match) {
           if (!match.exactLive && ev.exactLive) {
