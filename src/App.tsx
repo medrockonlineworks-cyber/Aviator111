@@ -18,6 +18,7 @@ import {
   Menu,
   PlusCircle,
   Radio,
+  RefreshCw,
   RotateCcw,
   Settings as SettingsIcon,
   ShieldCheck,
@@ -348,6 +349,13 @@ export default function App() {
   const [activeSection, setActiveSection] = useState<SectionId>('dashboard');
   const [mobileMenuOpen, setMobileMenuOpen] = useState<boolean>(false);
   const [showFullDashboard, setShowFullDashboard] = useState<boolean>(false);
+  const [refreshNotice, setRefreshNotice] = useState<string | null>(null);
+  const refreshBackupRef = useRef<{
+    rawInput: string;
+    orderMode: SequenceOrderMode;
+    memoryStore: AdaptiveMemoryStore;
+    latestVerification: VerificationEntry | null;
+  } | null>(null);
   const [sessionGuard, setSessionGuard] = useState<SessionGuardState>(() =>
     loadSessionGuard()
   );
@@ -814,6 +822,7 @@ export default function App() {
     value: number,
     sqliteSource: RoundSource = 'manual'
   ) => {
+    setRefreshNotice(null);
     if (adaptiveResult.prediction && memoryStore.enabled && !isSampleData) {
       handleRecordActual(value, sqliteSource);
       return;
@@ -969,6 +978,43 @@ export default function App() {
     setDbVersion((v) => v + 1);
   };
 
+  const handleRefreshSession = () => {
+    if (rawInput.trim().length > 0 && !isSampleData) {
+      refreshBackupRef.current = {
+        rawInput,
+        orderMode,
+        memoryStore,
+        latestVerification,
+      };
+    } else {
+      refreshBackupRef.current = null;
+    }
+    revokePreviewUrl();
+    lastUploadRef.current = null;
+    setScreenshotStatus(null);
+    setDedupeNotice(null);
+    setDashboardQuickOdd('');
+    handleClearAllData();
+    setRefreshNotice(
+      'Previous data cleared — upload a screenshot or add odds to start fresh.'
+    );
+  };
+
+  const handleUndoRefreshSession = () => {
+    const backup = refreshBackupRef.current;
+    if (!backup) {
+      setRefreshNotice(null);
+      return;
+    }
+    refreshBackupRef.current = null;
+    setRefreshNotice(null);
+    handleRestoreBackup({
+      memoryStore: backup.memoryStore,
+      savedInput: { text: backup.rawInput, orderMode: backup.orderMode },
+    });
+    setLatestVerification(backup.latestVerification);
+  };
+
   const handleRestoreBackup = (payload: {
     memoryStore: AdaptiveMemoryStore;
     savedInput: { text: string; orderMode: SequenceOrderMode } | null;
@@ -1021,6 +1067,7 @@ export default function App() {
   };
 
   const handleUploadScreenshot = async (file: File, mode: ImportMode) => {
+    setRefreshNotice(null);
     lastUploadRef.current = { file, mode };
     if (!file.type.startsWith('image/')) {
       revokePreviewUrl();
@@ -1523,28 +1570,33 @@ export default function App() {
             ).length;
             const liveTotalVerif = memoryStore.verifications.length;
             const closestInfo = adaptiveResult.prediction?.closestRange;
+            const rhythmInfo = adaptiveResult.prediction?.colorRhythm;
 
             return (
-              <div className="space-y-5">
-                {/* Executive Overview KPI Strip */}
-                <section className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-                  <div className="bg-[#121722] border border-white/[0.08] rounded-xl px-4 py-3">
-                    <div className="text-[11px] text-slate-400">
-                      Active Dataset
+              <div className="space-y-4 sm:space-y-5">
+                {/* Executive Overview KPI Strip (Zero Wrapping / Zero Truncated Buttons) */}
+                <section className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-3">
+                  <div className="bg-[#121722] border border-white/[0.08] rounded-xl px-3.5 py-3">
+                    <div className="text-[11px] text-slate-400 truncate">
+                      Saved Rounds
                     </div>
                     <div className="mt-1 flex items-baseline justify-between gap-2">
                       <span className="font-mono text-lg font-bold text-slate-50 tabular-nums">
                         {analysis.values.length.toLocaleString()}
                       </span>
-                      <span className="font-mono text-[11px] text-slate-400">
-                        {isSampleData ? 'Sample' : 'SQLite'}
+                      <span className="font-mono text-[11px] text-slate-400 whitespace-nowrap shrink-0">
+                        {analysis.values.length === 0
+                          ? 'Empty'
+                          : isSampleData
+                            ? 'Sample'
+                            : 'SQLite'}
                       </span>
                     </div>
                   </div>
 
-                  <div className="bg-[#121722] border border-white/[0.08] rounded-xl px-4 py-3">
-                    <div className="text-[11px] text-slate-400">
-                      Range Hit Record
+                  <div className="bg-[#121722] border border-white/[0.08] rounded-xl px-3.5 py-3">
+                    <div className="text-[11px] text-slate-400 truncate">
+                      Range Hit Rate
                     </div>
                     <div className="mt-1 flex items-baseline justify-between gap-2">
                       <span className="font-mono text-lg font-bold text-emerald-300 tabular-nums">
@@ -1555,18 +1607,18 @@ export default function App() {
                             ? `${closestInfo.walkForwardHitRatePct.toFixed(0)}%`
                             : '—'}
                       </span>
-                      <span className="font-mono text-[11px] text-slate-400 tabular-nums">
+                      <span className="font-mono text-[11px] text-slate-400 tabular-nums whitespace-nowrap shrink-0">
                         {liveTotalVerif > 0
                           ? `${liveRangeHits}/${liveTotalVerif} live`
                           : closestInfo && closestInfo.walkForwardSteps > 0
-                            ? `${closestInfo.walkForwardSteps} tested`
-                            : 'Awaiting'}
+                            ? `${closestInfo.walkForwardSteps} rds`
+                            : 'Ready'}
                       </span>
                     </div>
                   </div>
 
-                  <div className="bg-[#121722] border border-white/[0.08] rounded-xl px-4 py-3">
-                    <div className="text-[11px] text-slate-400">
+                  <div className="bg-[#121722] border border-white/[0.08] rounded-xl px-3.5 py-3">
+                    <div className="text-[11px] text-slate-400 truncate">
                       Last {recent20.length || 20} ≥ 2.00x
                     </div>
                     <div className="mt-1 flex items-baseline justify-between gap-2">
@@ -1575,69 +1627,64 @@ export default function App() {
                           ? `${recentAbove2xPct.toFixed(0)}%`
                           : '—'}
                       </span>
-                      <span className="font-mono text-[11px] text-slate-400 tabular-nums">
-                        Theory 48.5%
+                      <span className="font-mono text-[11px] text-slate-400 tabular-nums whitespace-nowrap shrink-0">
+                        Ref 48.5%
                       </span>
                     </div>
                   </div>
 
-                  <div className="bg-[#121722] border border-white/[0.08] rounded-xl px-4 py-3 flex flex-col justify-between">
-                    <div className="text-[11px] text-slate-400">
-                      Quick Tools
+                  <div className="bg-[#121722] border border-white/[0.08] rounded-xl px-3.5 py-3">
+                    <div className="text-[11px] text-slate-400 truncate">
+                      Since Pink (10x+)
                     </div>
-                    <div className="mt-1.5 flex items-center gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() => selectSection('scientific')}
-                        className="flex-1 py-1 px-2 text-[11px] font-medium text-sky-300 bg-sky-500/10 hover:bg-sky-500/20 border border-sky-500/25 rounded-md transition-colors cursor-pointer truncate"
+                    <div className="mt-1 flex items-baseline justify-between gap-2">
+                      <span
+                        className={`font-mono text-lg font-bold tabular-nums ${
+                          rhythmInfo?.pinkWatchLevel === 'high'
+                            ? 'text-pink-300'
+                            : 'text-slate-50'
+                        }`}
                       >
-                        Sci Lab
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => selectSection('live')}
-                        className="flex-1 py-1 px-2 text-[11px] font-medium text-slate-200 bg-white/[0.06] hover:bg-white/[0.12] border border-white/[0.08] rounded-md transition-colors cursor-pointer truncate"
-                      >
-                        Live
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => selectSection('history')}
-                        className="flex-1 py-1 px-2 text-[11px] font-medium text-slate-200 bg-white/[0.06] hover:bg-white/[0.12] border border-white/[0.08] rounded-md transition-colors cursor-pointer truncate"
-                      >
-                        History
-                      </button>
+                        {rhythmInfo ? `${rhythmInfo.roundsSincePink}` : '—'}
+                      </span>
+                      <span className="font-mono text-[11px] text-slate-400 tabular-nums whitespace-nowrap shrink-0">
+                        {rhythmInfo?.avgPinkGap != null
+                          ? `Avg ${rhythmInfo.avgPinkGap.toFixed(1)}`
+                          : 'Avg ~10'}
+                      </span>
                     </div>
                   </div>
                 </section>
 
                 {/* Primary Pro 12-Col Workspace (Single-Col Fast Stack on Mobile) */}
                 <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-                  {/* Left 7 Cols: Screenshot / Odd Entry + Immediate Closest-Range Prediction */}
+                  {/* Left 7 Cols: Upload / Refresh / Add Odd + Immediate Prediction */}
                   <section className="lg:col-span-7 bg-[#121722] border border-white/[0.09] rounded-xl overflow-hidden">
-                    {/* Input Header Bar */}
-                    <div className="px-4 sm:px-5 py-3.5 border-b border-white/[0.07] flex flex-wrap items-center justify-between gap-3">
-                      <div className="flex items-center gap-2.5 min-w-0">
-                        <div className="w-9 h-9 rounded-lg bg-[#0B0E14] border border-white/[0.08] flex items-center justify-center text-sky-400 shrink-0">
-                          {screenshotStatus?.state === 'extracting' ? (
-                            <Loader2 className="w-4 h-4 animate-spin" />
-                          ) : (
-                            <ImageUp className="w-4 h-4" />
-                          )}
-                        </div>
-                        <div className="min-w-0">
-                          <h1 className="text-sm sm:text-base font-semibold text-slate-50 leading-tight tracking-tight">
-                            Quick Entry &amp; Forecast
-                          </h1>
-                          <p className="text-xs text-slate-400 truncate">
-                            {screenshotStatus?.state === 'extracting'
-                              ? ocrProgressText
-                              : 'Upload screenshot or type odd for instant closest range'}
-                          </p>
+                    {/* Clean Input Header + Primary Upload / Refresh Row */}
+                    <div className="px-4 sm:px-5 py-3.5 border-b border-white/[0.07] space-y-3">
+                      <div className="flex items-center justify-between gap-3">
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <div className="w-9 h-9 rounded-lg bg-[#0B0E14] border border-white/[0.08] flex items-center justify-center text-sky-400 shrink-0">
+                            {screenshotStatus?.state === 'extracting' ? (
+                              <Loader2 className="w-4 h-4 animate-spin" />
+                            ) : (
+                              <ImageUp className="w-4 h-4" />
+                            )}
+                          </div>
+                          <div className="min-w-0">
+                            <h1 className="text-sm sm:text-base font-semibold text-slate-50 leading-tight tracking-tight">
+                              Quick Entry &amp; Forecast
+                            </h1>
+                            <p className="text-xs text-slate-400">
+                              {screenshotStatus?.state === 'extracting'
+                                ? ocrProgressText
+                                : 'Upload screenshot or type odd'}
+                            </p>
+                          </div>
                         </div>
                       </div>
 
-                      <div className="flex items-center gap-2 shrink-0 w-full sm:w-auto">
+                      <div className="flex items-center gap-2">
                         <input
                           ref={dashboardFileRef}
                           type="file"
@@ -1655,30 +1702,30 @@ export default function App() {
                           type="button"
                           disabled={screenshotStatus?.state === 'extracting'}
                           onClick={() => dashboardFileRef.current?.click()}
-                          className="flex-1 sm:flex-none min-h-[42px] inline-flex items-center justify-center gap-2 px-4 py-2 text-xs font-semibold text-slate-950 bg-slate-100 hover:bg-white disabled:opacity-50 rounded-lg transition-colors cursor-pointer whitespace-nowrap"
+                          className="flex-1 min-h-[44px] inline-flex items-center justify-center gap-2 px-4 py-2 text-xs font-semibold text-slate-950 bg-slate-100 hover:bg-white disabled:opacity-50 rounded-lg transition-colors cursor-pointer whitespace-nowrap"
                         >
-                          <Camera className="w-4 h-4" />
-                          {screenshotStatus?.state === 'extracting'
-                            ? 'Analyzing...'
-                            : 'Upload Screenshot'}
+                          <Camera className="w-4 h-4 shrink-0" />
+                          <span>
+                            {screenshotStatus?.state === 'extracting'
+                              ? 'Analyzing...'
+                              : 'Upload Screenshot'}
+                          </span>
                         </button>
-                        {!isSampleData && draftPreview.values.length > 0 && (
-                          <button
-                            type="button"
-                            onClick={handleUndoLastOdd}
-                            title="Undo last added odd"
-                            aria-label="Undo last added odd"
-                            className="min-h-[42px] px-3 py-2 inline-flex items-center justify-center gap-1.5 text-xs font-medium text-slate-300 bg-[#0B0E14] hover:bg-white/[0.08] border border-white/[0.09] rounded-lg transition-colors cursor-pointer shrink-0"
-                          >
-                            <RotateCcw className="w-3.5 h-3.5" />
-                            <span className="hidden sm:inline">Undo</span>
-                          </button>
-                        )}
+                        <button
+                          type="button"
+                          onClick={handleRefreshSession}
+                          title="Clear saved sequence and start fresh from new upload"
+                          aria-label="Refresh and clear saved sequence"
+                          className="min-h-[44px] px-3.5 py-2 inline-flex items-center justify-center gap-1.5 text-xs font-medium text-slate-200 bg-[#0B0E14] hover:bg-white/[0.08] border border-white/[0.1] rounded-lg transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                        >
+                          <RefreshCw className="w-3.5 h-3.5 shrink-0" />
+                          <span>Refresh</span>
+                        </button>
                       </div>
                     </div>
 
-                    <div className="p-4 sm:p-5 space-y-4">
-                      {/* Step 2: Type Odd(s) + Add Odd Button */}
+                    <div className="p-4 sm:p-5 space-y-3.5">
+                      {/* Compact Single-Row Odd Entry (Fits Cleanly on Mobile & Desktop) */}
                       {(() => {
                         const parsed = parseNumberInput(
                           dashboardQuickOdd
@@ -1692,6 +1739,7 @@ export default function App() {
                             onSubmit={(e) => {
                               e.preventDefault();
                               if (parsed.length === 0) return;
+                              setRefreshNotice(null);
                               if (parsed.length === 1) {
                                 handleAddSingleOdd(parsed[0], 'manual');
                               } else {
@@ -1703,9 +1751,9 @@ export default function App() {
                               }
                               setDashboardQuickOdd('');
                             }}
-                            className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2"
+                            className="flex items-center gap-2"
                           >
-                            <div className="relative flex-1">
+                            <div className="relative flex-1 min-w-0">
                               <input
                                 type="text"
                                 inputMode="decimal"
@@ -1713,9 +1761,9 @@ export default function App() {
                                 onChange={(e) => {
                                   setDashboardQuickOdd(e.target.value);
                                 }}
-                                placeholder="Type odd (e.g. 1.74 or 1.54, 2.30)"
+                                placeholder="Type odd (e.g. 1.74)"
                                 aria-label="Type one or more Aviator odds"
-                                className="w-full h-11 bg-[#0B0E14] border border-white/[0.12] focus:border-sky-400/70 rounded-lg px-3.5 pr-20 font-mono text-sm text-slate-100 placeholder:text-slate-600 tabular-nums focus:outline-none transition-colors"
+                                className="w-full h-11 bg-[#0B0E14] border border-white/[0.12] focus:border-sky-400/70 rounded-lg px-3.5 pr-16 font-mono text-sm text-slate-100 placeholder:text-slate-500 tabular-nums focus:outline-none transition-colors"
                               />
                               {singlePreviewColor ? (
                                 <span
@@ -1732,18 +1780,36 @@ export default function App() {
                             <button
                               type="submit"
                               disabled={parsed.length === 0}
-                              className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-5 py-2 text-xs font-semibold text-slate-950 bg-emerald-400 hover:bg-emerald-300 disabled:opacity-40 disabled:bg-white/[0.1] disabled:text-slate-300 rounded-lg transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                              className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-semibold text-slate-950 bg-emerald-400 hover:bg-emerald-300 disabled:opacity-40 disabled:bg-white/[0.1] disabled:text-slate-300 rounded-lg transition-colors cursor-pointer whitespace-nowrap shrink-0"
                             >
-                              <PlusCircle className="w-4 h-4" />
-                              {parsed.length > 1
-                                ? `Add ${parsed.length} Odds`
-                                : 'Add Odd'}
+                              <PlusCircle className="w-4 h-4 shrink-0" />
+                              <span>
+                                {parsed.length > 1
+                                  ? `Add ${parsed.length}`
+                                  : 'Add'}
+                              </span>
                             </button>
                           </form>
                         );
                       })()}
 
-                      {/* Compact Upload / Error Notice */}
+                      {/* Refresh Confirmation Banner (with 1-Tap Undo Restore) */}
+                      {refreshNotice && (
+                        <div className="rounded-lg bg-sky-500/10 border border-sky-500/25 px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs text-sky-200">
+                          <span className="leading-snug">{refreshNotice}</span>
+                          {refreshBackupRef.current && (
+                            <button
+                              type="button"
+                              onClick={handleUndoRefreshSession}
+                              className="px-2.5 py-1 rounded bg-white/[0.1] hover:bg-white/[0.16] text-slate-100 font-medium whitespace-nowrap shrink-0 cursor-pointer"
+                            >
+                              Undo
+                            </button>
+                          )}
+                        </div>
+                      )}
+
+                      {/* Compact Upload Error Notice */}
                       {screenshotStatus?.state === 'error' && (
                         <div className="rounded-lg bg-rose-500/10 border border-rose-500/25 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-rose-200">
                           <div className="flex items-center gap-2">
@@ -1763,6 +1829,16 @@ export default function App() {
                         </div>
                       )}
 
+                      {/* Step 3: IMMEDIATE Prediction Directly Below Add Button */}
+                      <SimplePredictionBox
+                        prediction={adaptiveResult.prediction}
+                        latestVerification={latestVerification}
+                        verifications={memoryStore.verifications}
+                        recentValues={analysis.values}
+                        isSampleData={isSampleData}
+                        roundCount={analysis.values.length}
+                      />
+
                       {screenshotStatus?.state === 'success' && (
                         <div className="flex items-center justify-between gap-2 text-[11px] font-mono text-emerald-300 px-1">
                           <span className="truncate">
@@ -1780,42 +1856,45 @@ export default function App() {
                         </div>
                       )}
 
-                      {/* Step 3: IMMEDIATE Prediction Directly Below Add Odd Button */}
-                      <SimplePredictionBox
-                        prediction={adaptiveResult.prediction}
-                        latestVerification={latestVerification}
-                        verifications={memoryStore.verifications}
-                        recentValues={analysis.values}
-                        isSampleData={isSampleData}
-                        roundCount={analysis.values.length}
-                      />
-
                       {/* Clean Footer Actions */}
-                      <div className="pt-1 flex flex-wrap items-center justify-between gap-2 border-t border-white/[0.06]">
+                      <div className="pt-2 flex flex-wrap items-center justify-between gap-2 border-t border-white/[0.06]">
                         <button
                           type="button"
                           onClick={() => setShowFullDashboard((prev) => !prev)}
-                          className="pt-2 inline-flex items-center gap-1.5 text-xs font-medium text-slate-300 hover:text-slate-50 transition-colors cursor-pointer"
+                          className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-300 hover:text-slate-50 transition-colors cursor-pointer whitespace-nowrap"
                         >
                           {showFullDashboard ? (
                             <>
                               <ChevronUp className="w-4 h-4 text-sky-400" />
-                              Hide Full Analysis &amp; Charts
+                              Hide Full Charts
                             </>
                           ) : (
                             <>
                               <ChevronDown className="w-4 h-4 text-sky-400" />
-                              Show Full Analysis &amp; Charts
+                              Full Analysis &amp; Charts
                             </>
                           )}
                         </button>
-                        <button
-                          type="button"
-                          onClick={() => selectSection('scanner')}
-                          className="pt-2 text-xs text-slate-400 hover:text-slate-100 transition-colors cursor-pointer"
-                        >
-                          Edit Scanned Numbers
-                        </button>
+
+                        <div className="flex items-center gap-3 text-xs">
+                          {!isSampleData && draftPreview.values.length > 0 && (
+                            <button
+                              type="button"
+                              onClick={handleUndoLastOdd}
+                              className="inline-flex items-center gap-1 text-slate-400 hover:text-slate-100 transition-colors cursor-pointer whitespace-nowrap"
+                            >
+                              <RotateCcw className="w-3 h-3" />
+                              Undo Last
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => selectSection('scanner')}
+                            className="text-slate-400 hover:text-slate-100 transition-colors cursor-pointer whitespace-nowrap"
+                          >
+                            Edit Scanned
+                          </button>
+                        </div>
                       </div>
                     </div>
                   </section>
