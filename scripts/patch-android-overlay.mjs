@@ -181,6 +181,16 @@ public class FloatingOverlayPlugin extends Plugin {
         activeInstance.notifyListeners("overlayHistorySynced", data, true);
     }
 
+    public static void emitPinkTracked(double odd, long crashTimeMs, boolean exactLive) {
+        if (activeInstance == null || odd < 10.0 || crashTimeMs <= 0L) return;
+        wakeWebViewIfNeeded();
+        JSObject data = new JSObject();
+        data.put("odd", odd);
+        data.put("crashTimeMs", crashTimeMs);
+        data.put("exactLive", exactLive);
+        activeInstance.notifyListeners("overlayPinkTracked", data, true);
+    }
+
     public static void emitAutoRecordState(boolean active, String status) {
         if (activeInstance == null) return;
         wakeWebViewIfNeeded();
@@ -325,6 +335,8 @@ public class FloatingOverlayPlugin extends Plugin {
 
     @PluginMethod
     public void drainPendingOdds(PluginCall call) {
+        Context ctx = getContext();
+        FloatingOverlayService.ensureVaultLoaded(ctx);
         java.util.List<FloatingOverlayService.PendingOdd> pending =
             FloatingOverlayService.drainPendingOdds();
         JSArray arr = new JSArray();
@@ -335,16 +347,29 @@ public class FloatingOverlayPlugin extends Plugin {
             obj.put("timestamp", item.timestamp);
             arr.put(obj);
         }
-        java.util.List<Double> syncedBar = FloatingOverlayService.drainPendingSyncedBar();
+        java.util.List<Double> syncedBar = FloatingOverlayService.drainPendingSyncedBar(ctx);
         JSArray syncedArr = new JSArray();
         for (Double v : syncedBar) {
             if (v != null && Double.isFinite(v.doubleValue())) {
                 syncedArr.put(v);
             }
         }
+        java.util.List<FloatingOverlayService.TrackedPink> savedPinks =
+            FloatingOverlayService.getTrackedPinksSnapshot(ctx);
+        JSArray pinksArr = new JSArray();
+        for (FloatingOverlayService.TrackedPink p : savedPinks) {
+            if (p != null && Double.isFinite(p.odd) && p.odd >= 10.0 && p.crashTimeMs > 0L) {
+                JSObject pObj = new JSObject();
+                pObj.put("odd", p.odd);
+                pObj.put("crashTimeMs", p.crashTimeMs);
+                pObj.put("exactLive", p.exactLive);
+                pinksArr.put(pObj);
+            }
+        }
         JSObject ret = new JSObject();
         ret.put("odds", arr);
         ret.put("syncedBar", syncedArr);
+        ret.put("trackedPinks", pinksArr);
         call.resolve(ret);
     }
 
@@ -368,6 +393,7 @@ public class FloatingOverlayPlugin extends Plugin {
         intent.putExtra("roundCount", call.getInt("roundCount", 0));
         intent.putExtra("recentHistoryCsv", call.getString("recentHistoryCsv", ""));
         intent.putExtra("recentTimestampsCsv", call.getString("recentTimestampsCsv", ""));
+        intent.putExtra("trackedPinksCsv", call.getString("trackedPinksCsv", ""));
     }
 }
 `;
@@ -436,6 +462,7 @@ import android.app.PendingIntent;
 import android.app.Service;
 import android.content.Context;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.content.pm.ServiceInfo;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
@@ -498,7 +525,13 @@ public class FloatingOverlayService extends Service {
     private static final String CHANNEL_ID = "aviator_floating_overlay_ch";
     private static final int NOTIFICATION_ID = 7071;
     private static final long SCAN_INTERVAL_MS = 750L;
-    private static final int MAX_NATIVE_HISTORY = 360;
+    private static final int MAX_NATIVE_HISTORY = 1200;
+    private static final int MAX_TRACKED_PINKS = 200;
+    private static final String PREFS_VAULT = "aviator_overlay_vault_v1";
+    private static final String KEY_HISTORY_CSV = "history_csv";
+    private static final String KEY_TIMESTAMPS_CSV = "timestamps_csv";
+    private static final String KEY_PINKS_CSV = "tracked_pinks_csv";
+    private static final String KEY_PENDING_BAR_CSV = "pending_synced_bar_csv";
 
     private static final Pattern MULTIPLIER_X_PATTERN =
         Pattern.compile("^([0-9OoIl]{1,4}[.,][0-9OoIl]{1,2})[xX×]$");
@@ -509,6 +542,8 @@ public class FloatingOverlayService extends Service {
 
     private static volatile boolean running = false;
     private static volatile boolean autoRecordActive = false;
+    private static volatile boolean vaultLoaded = false;
+    private static volatile Context appContextRef = null;
 
     public static class PendingOdd {
         public final long id;
@@ -522,12 +557,12 @@ public class FloatingOverlayService extends Service {
         }
     }
 
-    private static class TrackedPink {
-        final double odd;
-        final long crashTimeMs;
-        final boolean exactLive;
+    public static class TrackedPink {
+        public final double odd;
+        public final long crashTimeMs;
+        public final boolean exactLive;
 
-        TrackedPink(double odd, long crashTimeMs, boolean exactLive) {
+        public TrackedPink(double odd, long crashTimeMs, boolean exactLive) {
             this.odd = odd;
             this.crashTimeMs = crashTimeMs;
             this.exactLive = exactLive;
@@ -606,6 +641,154 @@ public class FloatingOverlayService extends Service {
         return autoRecordActive;
     }
 
+    public static void ensureVaultLoaded(Context ctx) {
+        if (ctx != null) {
+            appContextRef = ctx.getApplicationContext();
+        }
+        Context useCtx = appContextRef;
+        if (useCtx == null) return;
+        synchronized (HISTORY_LOCK) {
+            if (vaultLoaded) return;
+            vaultLoaded = true;
+            try {
+                SharedPreferences prefs = useCtx.getSharedPreferences(PREFS_VAULT, Context.MODE_PRIVATE);
+                if (nativeHistory.isEmpty()) {
+                    String hCsv = prefs.getString(KEY_HISTORY_CSV, "");
+                    String tCsv = prefs.getString(KEY_TIMESTAMPS_CSV, "");
+                    if (hCsv != null && !hCsv.isEmpty()) {
+                        String[] hParts = hCsv.split(",");
+                        String[] tParts = (tCsv != null && !tCsv.isEmpty()) ? tCsv.split(",") : new String[0];
+                        List<Double> vals = new ArrayList<>(hParts.length);
+                        List<Long> ts = new ArrayList<>(hParts.length);
+                        for (int i = 0; i < hParts.length; i++) {
+                            try {
+                                double v = Double.parseDouble(hParts[i].trim());
+                                if (Double.isFinite(v) && v >= 1.0 && v <= 1000000.0) {
+                                    vals.add(v);
+                                    long parsedT = 0L;
+                                    if (i < tParts.length) {
+                                        try {
+                                            parsedT = Long.parseLong(tParts[i].trim());
+                                        } catch (NumberFormatException ignored) {
+                                        }
+                                    }
+                                    ts.add(parsedT);
+                                }
+                            } catch (NumberFormatException ignored) {
+                            }
+                        }
+                        if (!vals.isEmpty()) {
+                            long now = System.currentTimeMillis();
+                            long cursor = now;
+                            for (int i = vals.size() - 1; i >= 0; i--) {
+                                if (ts.get(i) <= 0L) {
+                                    ts.set(i, cursor);
+                                } else {
+                                    cursor = ts.get(i);
+                                }
+                                cursor -= estimateRoundDurationMs(vals.get(i));
+                            }
+                            nativeHistory.addAll(vals);
+                            nativeTimestamps.addAll(ts);
+                        }
+                    }
+                }
+
+                String pCsv = prefs.getString(KEY_PINKS_CSV, "");
+                if (pCsv != null && !pCsv.isEmpty()) {
+                    parseTrackedPinksCsvLocked(pCsv);
+                }
+
+                if (pendingSyncedBarNewestFirst == null) {
+                    String barCsv = prefs.getString(KEY_PENDING_BAR_CSV, "");
+                    if (barCsv != null && !barCsv.isEmpty()) {
+                        String[] bParts = barCsv.split(",");
+                        List<Double> barVals = new ArrayList<>(bParts.length);
+                        for (String bp : bParts) {
+                            try {
+                                double v = Double.parseDouble(bp.trim());
+                                if (Double.isFinite(v) && v >= 1.0 && v <= 1000000.0) {
+                                    barVals.add(v);
+                                }
+                            } catch (NumberFormatException ignored) {
+                            }
+                        }
+                        if (!barVals.isEmpty()) {
+                            pendingSyncedBarNewestFirst = barVals;
+                        }
+                    }
+                }
+            } catch (Exception ignored) {
+            }
+        }
+    }
+
+    private static void saveVaultToDiskLocked() {
+        Context useCtx = appContextRef;
+        if (useCtx == null) return;
+        try {
+            StringBuilder hSb = new StringBuilder();
+            StringBuilder tSb = new StringBuilder();
+            int hStart = Math.max(0, nativeHistory.size() - MAX_NATIVE_HISTORY);
+            for (int i = hStart; i < nativeHistory.size(); i++) {
+                if (hSb.length() > 0) {
+                    hSb.append(',');
+                    tSb.append(',');
+                }
+                hSb.append(String.format(Locale.US, "%.2f", nativeHistory.get(i)));
+                tSb.append(i < nativeTimestamps.size() ? nativeTimestamps.get(i) : System.currentTimeMillis());
+            }
+
+            StringBuilder pSb = new StringBuilder();
+            for (int i = 0; i < trackedPinks.size(); i++) {
+                TrackedPink p = trackedPinks.get(i);
+                if (pSb.length() > 0) pSb.append(',');
+                pSb.append(String.format(Locale.US, "%.2f", p.odd))
+                    .append('@')
+                    .append(p.crashTimeMs)
+                    .append('@')
+                    .append(p.exactLive ? '1' : '0');
+            }
+
+            StringBuilder bSb = new StringBuilder();
+            if (pendingSyncedBarNewestFirst != null) {
+                for (int i = 0; i < pendingSyncedBarNewestFirst.size(); i++) {
+                    if (bSb.length() > 0) bSb.append(',');
+                    bSb.append(String.format(Locale.US, "%.2f", pendingSyncedBarNewestFirst.get(i)));
+                }
+            }
+
+            SharedPreferences prefs = useCtx.getSharedPreferences(PREFS_VAULT, Context.MODE_PRIVATE);
+            prefs.edit()
+                .putString(KEY_HISTORY_CSV, hSb.toString())
+                .putString(KEY_TIMESTAMPS_CSV, tSb.toString())
+                .putString(KEY_PINKS_CSV, pSb.toString())
+                .putString(KEY_PENDING_BAR_CSV, bSb.toString())
+                .apply();
+        } catch (Exception ignored) {
+        }
+    }
+
+    private static void parseTrackedPinksCsvLocked(String csv) {
+        if (csv == null || csv.isEmpty()) return;
+        String[] entries = csv.split(",");
+        for (String entry : entries) {
+            String trimmed = entry.trim();
+            if (trimmed.isEmpty()) continue;
+            String[] parts = trimmed.split("@");
+            if (parts.length < 2) continue;
+            try {
+                double odd = Double.parseDouble(parts[0].trim());
+                long ts = Long.parseLong(parts[1].trim());
+                boolean exact = parts.length < 3 || !"0".equals(parts[2].trim());
+                if (Double.isFinite(odd) && odd >= 10.0 && odd <= 1000000.0 && ts > 0L) {
+                    recordTrackedPinkLocked(odd, ts, exact);
+                }
+            } catch (NumberFormatException ignored) {
+            }
+        }
+    }
+
     public static List<PendingOdd> drainPendingOdds() {
         synchronized (HISTORY_LOCK) {
             List<PendingOdd> out = new ArrayList<>(pendingOddsQueue);
@@ -614,14 +797,23 @@ public class FloatingOverlayService extends Service {
         }
     }
 
-    public static List<Double> drainPendingSyncedBar() {
+    public static List<Double> drainPendingSyncedBar(Context ctx) {
+        ensureVaultLoaded(ctx);
         synchronized (HISTORY_LOCK) {
             if (pendingSyncedBarNewestFirst == null || pendingSyncedBarNewestFirst.isEmpty()) {
                 return new ArrayList<>();
             }
             List<Double> out = new ArrayList<>(pendingSyncedBarNewestFirst);
             pendingSyncedBarNewestFirst = null;
+            saveVaultToDiskLocked();
             return out;
+        }
+    }
+
+    public static List<TrackedPink> getTrackedPinksSnapshot(Context ctx) {
+        ensureVaultLoaded(ctx);
+        synchronized (HISTORY_LOCK) {
+            return new ArrayList<>(trackedPinks);
         }
     }
 
@@ -668,6 +860,8 @@ public class FloatingOverlayService extends Service {
     @Override
     public void onCreate() {
         super.onCreate();
+        appContextRef = getApplicationContext();
+        ensureVaultLoaded(this);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !Settings.canDrawOverlays(this)) {
             stopSelf();
             return;
@@ -680,6 +874,8 @@ public class FloatingOverlayService extends Service {
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
+        appContextRef = getApplicationContext();
+        ensureVaultLoaded(this);
         if (intent != null && ACTION_STOP.equals(intent.getAction())) {
             stopAutoRecordCapture(false);
             stopSelf();
@@ -1452,17 +1648,6 @@ public class FloatingOverlayService extends Service {
 
     private static void recordTrackedPinkLocked(double odd, long tsMs, boolean exactLive) {
         if (odd < 10.0 || tsMs <= 0L) return;
-        long now = System.currentTimeMillis();
-        long cutoff = now - (65L * 60_000L);
-        int i = 0;
-        while (i < trackedPinks.size()) {
-            if (trackedPinks.get(i).crashTimeMs < cutoff) {
-                trackedPinks.remove(i);
-            } else {
-                i++;
-            }
-        }
-        if (tsMs < cutoff) return;
 
         for (int idx = 0; idx < trackedPinks.size(); idx++) {
             TrackedPink existing = trackedPinks.get(idx);
@@ -1478,13 +1663,14 @@ public class FloatingOverlayService extends Service {
 
         trackedPinks.add(new TrackedPink(odd, tsMs, exactLive));
         Collections.sort(trackedPinks, (a, b) -> Long.compare(a.crashTimeMs, b.crashTimeMs));
-        while (trackedPinks.size() > 40) {
+        while (trackedPinks.size() > MAX_TRACKED_PINKS) {
             trackedPinks.remove(0);
         }
     }
 
     private void recordNativeOddAndEmit(double odd, long tsMs) {
         PendingOdd queued;
+        boolean isPink = odd >= 10.0;
         synchronized (HISTORY_LOCK) {
             nativeHistory.add(odd);
             nativeTimestamps.add(tsMs);
@@ -1492,7 +1678,7 @@ public class FloatingOverlayService extends Service {
                 nativeHistory.remove(0);
                 nativeTimestamps.remove(0);
             }
-            if (odd >= 10.0) {
+            if (isPink) {
                 recordTrackedPinkLocked(odd, tsMs, true);
             }
             queued = new PendingOdd(nextPendingOddId++, odd, tsMs);
@@ -1501,8 +1687,12 @@ public class FloatingOverlayService extends Service {
                 pendingOddsQueue.remove(0);
             }
             lastNativeMutationMs = System.currentTimeMillis();
+            saveVaultToDiskLocked();
         }
         FloatingOverlayPlugin.emitOddAdded(queued.id, queued.value, queued.timestamp);
+        if (isPink) {
+            FloatingOverlayPlugin.emitPinkTracked(odd, tsMs, true);
+        }
         refreshPinkTimeAlertUi();
     }
 
@@ -1548,6 +1738,7 @@ public class FloatingOverlayService extends Service {
                 }
                 pendingSyncedBarNewestFirst = new ArrayList<>(newestFirstBar);
                 lastNativeMutationMs = System.currentTimeMillis();
+                saveVaultToDiskLocked();
                 return true;
             }
 
@@ -1606,6 +1797,7 @@ public class FloatingOverlayService extends Service {
                 }
                 pendingSyncedBarNewestFirst = new ArrayList<>(newestFirstBar);
                 lastNativeMutationMs = System.currentTimeMillis();
+                saveVaultToDiskLocked();
                 return true;
             }
 
@@ -1666,6 +1858,7 @@ public class FloatingOverlayService extends Service {
                 }
                 pendingSyncedBarNewestFirst = new ArrayList<>(newestFirstBar);
                 lastNativeMutationMs = System.currentTimeMillis();
+                saveVaultToDiskLocked();
                 return true;
             }
 
@@ -1692,6 +1885,7 @@ public class FloatingOverlayService extends Service {
                 }
                 pendingSyncedBarNewestFirst = new ArrayList<>(newestFirstBar);
                 lastNativeMutationMs = System.currentTimeMillis();
+                saveVaultToDiskLocked();
                 return true;
             }
             return false;
@@ -1828,6 +2022,15 @@ public class FloatingOverlayService extends Service {
                 }
                 prevPink = i;
                 lastPinkIdx = i;
+            }
+        }
+        // Also incorporate ALL persisted Pink crash-time gaps from the APK's permanent Pink vault
+        synchronized (HISTORY_LOCK) {
+            for (int pi = 1; pi < trackedPinks.size(); pi++) {
+                double g = (trackedPinks.get(pi).crashTimeMs - trackedPinks.get(pi - 1).crashTimeMs) / 60000.0;
+                if (g >= 0.8 && g <= 65.0) {
+                    pinkGapsMin.add(g);
+                }
             }
         }
         if (lastPinkIdx >= 0 && (n - 1 - lastPinkIdx) >= 3) {
@@ -2572,6 +2775,7 @@ public class FloatingOverlayService extends Service {
         int roundCount = intent.getIntExtra("roundCount", -1);
         String recentHistoryCsv = intent.getStringExtra("recentHistoryCsv");
         String recentTimestampsCsv = intent.getStringExtra("recentTimestampsCsv");
+        String trackedPinksCsv = intent.getStringExtra("trackedPinksCsv");
 
         boolean shouldApplyUi = true;
         synchronized (HISTORY_LOCK) {
@@ -2583,69 +2787,76 @@ public class FloatingOverlayService extends Service {
                 pendingOddsQueue.clear();
                 pendingSyncedBarNewestFirst = null;
                 lastNativeMutationMs = 0L;
-            } else if (recentHistoryCsv != null && !recentHistoryCsv.isEmpty()) {
-                String[] parts = recentHistoryCsv.split(",");
-                List<Double> parsedVals = new ArrayList<>(parts.length);
-                for (String p : parts) {
-                    try {
-                        double v = Double.parseDouble(p.trim());
-                        if (Double.isFinite(v) && v >= 1.0 && v <= 1000000.0) {
-                            parsedVals.add(v);
-                        }
-                    } catch (NumberFormatException ignored) {
-                    }
+                saveVaultToDiskLocked();
+            } else {
+                if (trackedPinksCsv != null && !trackedPinksCsv.isEmpty()) {
+                    parseTrackedPinksCsvLocked(trackedPinksCsv);
                 }
-                boolean jsCaughtUp = pendingOddsQueue.isEmpty()
-                    || nativeHistory.isEmpty()
-                    || (!parsedVals.isEmpty()
-                        && approxEqual(parsedVals.get(parsedVals.size() - 1), nativeHistory.get(nativeHistory.size() - 1)));
-                if (!parsedVals.isEmpty() && (nativeHistory.isEmpty() || jsCaughtUp)) {
-                    List<Long> parsedTs = new ArrayList<>(parsedVals.size());
-                    if (recentTimestampsCsv != null && !recentTimestampsCsv.isEmpty()) {
-                        String[] tParts = recentTimestampsCsv.split(",");
-                        for (String tp : tParts) {
-                            try {
-                                parsedTs.add(Long.parseLong(tp.trim()));
-                            } catch (NumberFormatException ignored) {
+                if (recentHistoryCsv != null && !recentHistoryCsv.isEmpty()) {
+                    String[] parts = recentHistoryCsv.split(",");
+                    List<Double> parsedVals = new ArrayList<>(parts.length);
+                    for (String p : parts) {
+                        try {
+                            double v = Double.parseDouble(p.trim());
+                            if (Double.isFinite(v) && v >= 1.0 && v <= 1000000.0) {
+                                parsedVals.add(v);
+                            }
+                        } catch (NumberFormatException ignored) {
+                        }
+                    }
+                    boolean jsCaughtUp = pendingOddsQueue.isEmpty()
+                        || nativeHistory.isEmpty()
+                        || (!parsedVals.isEmpty()
+                            && approxEqual(parsedVals.get(parsedVals.size() - 1), nativeHistory.get(nativeHistory.size() - 1)));
+                    if (!parsedVals.isEmpty() && (nativeHistory.isEmpty() || jsCaughtUp)) {
+                        List<Long> parsedTs = new ArrayList<>(parsedVals.size());
+                        if (recentTimestampsCsv != null && !recentTimestampsCsv.isEmpty()) {
+                            String[] tParts = recentTimestampsCsv.split(",");
+                            for (String tp : tParts) {
+                                try {
+                                    parsedTs.add(Long.parseLong(tp.trim()));
+                                } catch (NumberFormatException ignored) {
+                                }
+                            }
+                        }
+                        nativeHistory.clear();
+                        nativeTimestamps.clear();
+                        if (parsedTs.size() == parsedVals.size()) {
+                            for (int i = 0; i < parsedVals.size(); i++) {
+                                double v = parsedVals.get(i);
+                                long t = parsedTs.get(i);
+                                nativeHistory.add(v);
+                                nativeTimestamps.add(t);
+                                if (v >= 10.0) {
+                                    recordTrackedPinkLocked(v, t, true);
+                                }
+                            }
+                        } else {
+                            long now = System.currentTimeMillis();
+                            long[] est = new long[parsedVals.size()];
+                            long cursor = now;
+                            for (int i = parsedVals.size() - 1; i >= 0; i--) {
+                                est[i] = cursor;
+                                cursor -= estimateRoundDurationMs(parsedVals.get(i));
+                            }
+                            for (int i = 0; i < parsedVals.size(); i++) {
+                                double v = parsedVals.get(i);
+                                nativeHistory.add(v);
+                                nativeTimestamps.add(est[i]);
+                                if (v >= 10.0) {
+                                    recordTrackedPinkLocked(v, est[i], false);
+                                }
                             }
                         }
                     }
-                    nativeHistory.clear();
-                    nativeTimestamps.clear();
-                    if (parsedTs.size() == parsedVals.size()) {
-                        for (int i = 0; i < parsedVals.size(); i++) {
-                            double v = parsedVals.get(i);
-                            long t = parsedTs.get(i);
-                            nativeHistory.add(v);
-                            nativeTimestamps.add(t);
-                            if (v >= 10.0) {
-                                recordTrackedPinkLocked(v, t, true);
-                            }
-                        }
-                    } else {
-                        long now = System.currentTimeMillis();
-                        long[] est = new long[parsedVals.size()];
-                        long cursor = now;
-                        for (int i = parsedVals.size() - 1; i >= 0; i--) {
-                            est[i] = cursor;
-                            cursor -= estimateRoundDurationMs(parsedVals.get(i));
-                        }
-                        for (int i = 0; i < parsedVals.size(); i++) {
-                            double v = parsedVals.get(i);
-                            nativeHistory.add(v);
-                            nativeTimestamps.add(est[i]);
-                            if (v >= 10.0) {
-                                recordTrackedPinkLocked(v, est[i], false);
-                            }
-                        }
+                    // Never let a delayed stale background WebView render overwrite a newer native Auto-Record prediction
+                    if (!nativeHistory.isEmpty()
+                        && !jsCaughtUp
+                        && (autoRecordActive || (System.currentTimeMillis() - lastNativeMutationMs) < 15000L)) {
+                        shouldApplyUi = false;
                     }
                 }
-                // Never let a delayed stale background WebView render overwrite a newer native Auto-Record prediction
-                if (!nativeHistory.isEmpty()
-                    && !jsCaughtUp
-                    && (autoRecordActive || (System.currentTimeMillis() - lastNativeMutationMs) < 15000L)) {
-                    shouldApplyUi = false;
-                }
+                saveVaultToDiskLocked();
             }
         }
 

@@ -12,6 +12,7 @@ export interface FloatingOverlayPayload {
   roundCount: number;
   recentHistoryCsv?: string;
   recentTimestampsCsv?: string;
+  trackedPinksCsv?: string;
 }
 
 export interface PendingOverlayOdd {
@@ -20,11 +21,20 @@ export interface PendingOverlayOdd {
   timestamp: number;
 }
 
+export interface TrackedPinkEvent {
+  odd: number;
+  crashTimeMs: number;
+  exactLive: boolean;
+}
+
 interface OverlayEventPayload {
   id?: number;
   value?: number;
   timestamp?: number;
   values?: unknown[];
+  odd?: number;
+  crashTimeMs?: number;
+  exactLive?: boolean;
   active?: boolean;
   status?: string;
 }
@@ -32,6 +42,7 @@ interface OverlayEventPayload {
 type OverlayEventName =
   | 'overlayOddAdded'
   | 'overlayHistorySynced'
+  | 'overlayPinkTracked'
   | 'overlayAutoRecordState'
   | 'overlayClosed';
 
@@ -54,6 +65,7 @@ interface CapacitorOverlayPlugin {
   drainPendingOdds?(): Promise<{
     odds?: PendingOverlayOdd[];
     syncedBar?: unknown[];
+    trackedPinks?: TrackedPinkEvent[];
   }>;
   ackPendingOdds?(opts: { upToId: number }): Promise<{ ok: boolean }>;
   addListener?(
@@ -94,9 +106,10 @@ export function buildOverlayPayload(
   _latestVerification: VerificationEntry | null,
   roundCount: number,
   chronologicalValues?: number[],
-  chronologicalTimestamps?: number[]
+  chronologicalTimestamps?: number[],
+  trackedPinks?: TrackedPinkEvent[]
 ): FloatingOverlayPayload {
-  const MAX_SYNC = 240;
+  const MAX_SYNC = 360;
   const slicedVals =
     chronologicalValues && chronologicalValues.length > 0
       ? chronologicalValues.slice(-MAX_SYNC)
@@ -116,6 +129,21 @@ export function buildOverlayPayload(
     slicedTs.length === slicedVals.length && slicedTs.length > 0
       ? slicedTs.map((t) => Math.round(t)).join(',')
       : '';
+  const slicedPinks =
+    trackedPinks && trackedPinks.length > 0
+      ? trackedPinks.slice(-150)
+      : [];
+  const trackedPinksCsv =
+    slicedPinks.length > 0
+      ? slicedPinks
+          .map(
+            (p) =>
+              `${p.odd.toFixed(2)}@${Math.round(p.crashTimeMs)}@${
+                p.exactLive ? 1 : 0
+              }`
+          )
+          .join(',')
+      : '';
 
   if (!prediction) {
     return {
@@ -129,6 +157,7 @@ export function buildOverlayPayload(
       roundCount,
       recentHistoryCsv,
       recentTimestampsCsv,
+      trackedPinksCsv,
     };
   }
 
@@ -149,6 +178,7 @@ export function buildOverlayPayload(
     roundCount,
     recentHistoryCsv,
     recentTimestampsCsv,
+    trackedPinksCsv,
   };
 }
 
@@ -267,10 +297,11 @@ export async function isAutoRecordRunning(): Promise<boolean> {
 export async function drainPendingOverlayOdds(): Promise<{
   odds: PendingOverlayOdd[];
   syncedBar: number[];
+  trackedPinks: TrackedPinkEvent[];
 }> {
   const plugin = getOverlayPlugin();
   if (!plugin || typeof plugin.drainPendingOdds !== 'function') {
-    return { odds: [], syncedBar: [] };
+    return { odds: [], syncedBar: [], trackedPinks: [] };
   }
   try {
     const res = await plugin.drainPendingOdds();
@@ -293,9 +324,25 @@ export async function drainPendingOverlayOdds(): Promise<{
           .map((item) => Number(item))
           .filter((n) => Number.isFinite(n) && n >= 1.0 && n <= 1000000)
       : [];
-    return { odds, syncedBar };
+    const trackedPinks = Array.isArray(res?.trackedPinks)
+      ? res.trackedPinks
+          .map((item) => ({
+            odd: Number(item?.odd),
+            crashTimeMs: Number(item?.crashTimeMs),
+            exactLive: Boolean(item?.exactLive),
+          }))
+          .filter(
+            (p) =>
+              Number.isFinite(p.odd) &&
+              p.odd >= 10.0 &&
+              p.odd <= 1000000 &&
+              Number.isFinite(p.crashTimeMs) &&
+              p.crashTimeMs > 0
+          )
+      : [];
+    return { odds, syncedBar, trackedPinks };
   } catch {
-    return { odds: [], syncedBar: [] };
+    return { odds: [], syncedBar: [], trackedPinks: [] };
   }
 }
 
@@ -316,6 +363,7 @@ export function subscribeFloatingOverlayEvents(handlers: {
     meta?: { id?: number; timestamp?: number }
   ) => void;
   onHistorySynced?: (valuesNewestFirst: number[]) => void;
+  onPinkTracked?: (pink: TrackedPinkEvent) => void;
   onAutoRecordStateChanged?: (state: { active: boolean; status: string }) => void;
   onClosed: () => void;
 }): () => void {
@@ -372,6 +420,25 @@ export function subscribeFloatingOverlayEvents(handlers: {
       .filter((n) => Number.isFinite(n) && n >= 1.0 && n <= 1000000);
     if (parsed.length > 0) {
       handlers.onHistorySynced(parsed);
+    }
+  });
+
+  attach('overlayPinkTracked', (data) => {
+    if (!handlers.onPinkTracked) return;
+    const odd = Number(data?.odd);
+    const crashTimeMs = Number(data?.crashTimeMs);
+    if (
+      Number.isFinite(odd) &&
+      odd >= 10.0 &&
+      odd <= 1000000 &&
+      Number.isFinite(crashTimeMs) &&
+      crashTimeMs > 0
+    ) {
+      handlers.onPinkTracked({
+        odd,
+        crashTimeMs,
+        exactLive: data?.exactLive !== false,
+      });
     }
   });
 

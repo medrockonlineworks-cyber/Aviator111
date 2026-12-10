@@ -483,6 +483,8 @@ export default function App() {
         }
       }
       setDbVersion((v) => v + 1);
+      // After SQLite is ready, pull any expanded history or tracked Pinks saved in the native APK vault
+      void refreshOverlayStatusRef.current();
     });
     return () => {
       active = false;
@@ -499,6 +501,11 @@ export default function App() {
   const allSqliteRows = useMemo(() => {
     void dbVersion;
     return sqliteDb.getAllRoundsChronological();
+  }, [dbVersion]);
+
+  const savedPinkEvents = useMemo(() => {
+    void dbVersion;
+    return sqliteDb.getAllPinkEventsChronological();
   }, [dbVersion]);
 
   const handleGithubRepoChange = (value: string) => {
@@ -579,15 +586,29 @@ export default function App() {
     [analysis.states, analysis.values, selectedPattern]
   );
 
-  const adaptiveResult = useMemo(
-    () =>
-      computeAdaptivePrediction(
-        analysis.values,
-        analysis.thresholds,
-        memoryStore
-      ),
-    [analysis.values, analysis.thresholds, memoryStore]
-  );
+  const adaptiveResult = useMemo(() => {
+    const activeTimestamps =
+      !isSampleData && allSqliteRows.length === analysis.values.length
+        ? allSqliteRows.map((r) => r.recordedAt)
+        : undefined;
+    const pinkTimestamps =
+      !isSampleData && savedPinkEvents.length > 0
+        ? savedPinkEvents.map((p) => p.crashTimeMs)
+        : undefined;
+    return computeAdaptivePrediction(
+      analysis.values,
+      analysis.thresholds,
+      memoryStore,
+      { activeTimestamps, pinkTimestamps }
+    );
+  }, [
+    analysis.values,
+    analysis.thresholds,
+    memoryStore,
+    isSampleData,
+    allSqliteRows,
+    savedPinkEvents,
+  ]);
 
   const persistStore = (nextStore: AdaptiveMemoryStore) => {
     setMemoryStore(nextStore);
@@ -600,10 +621,11 @@ export default function App() {
 
   const syncSequenceToSqlite = (
     chronologicalValues: number[],
-    source: RoundSource
+    source: RoundSource,
+    explicitTailTimestamps?: number[]
   ) => {
     if (!sqliteDb.isReady()) return;
-    sqliteDb.replaceAllRounds(chronologicalValues, source);
+    sqliteDb.replaceAllRounds(chronologicalValues, source, explicitTailTimestamps);
     setDbVersion((v) => v + 1);
   };
 
@@ -617,6 +639,7 @@ export default function App() {
       recordInBackground?: boolean;
       baseStore?: AdaptiveMemoryStore;
       overrideOrderMode?: SequenceOrderMode;
+      explicitTailTimestamps?: number[];
     }
   ) => {
     const activeOrder = options?.overrideOrderMode ?? orderMode;
@@ -636,7 +659,11 @@ export default function App() {
       const sqlSrc: RoundSource =
         options?.sqliteSource ??
         (source === 'screenshot' ? 'screenshot' : 'manual');
-      syncSequenceToSqlite(chronologicalValues, sqlSrc);
+      syncSequenceToSqlite(
+        chronologicalValues,
+        sqlSrc,
+        options?.explicitTailTimestamps
+      );
     }
 
     const activeStore = options?.baseStore ?? memoryStore;
@@ -654,10 +681,26 @@ export default function App() {
         setLatestVerification(ingested.autoVerified);
       }
 
+      const freshRows = sqliteDb.isReady()
+        ? sqliteDb.getAllRoundsChronological()
+        : [];
+      const freshPinks = sqliteDb.isReady()
+        ? sqliteDb.getAllPinkEventsChronological()
+        : [];
       const freshAdaptive = computeAdaptivePrediction(
         chronologicalValues,
         thresholds,
-        ingested.store
+        ingested.store,
+        {
+          activeTimestamps:
+            freshRows.length === chronologicalValues.length
+              ? freshRows.map((r) => r.recordedAt)
+              : undefined,
+          pinkTimestamps:
+            freshPinks.length > 0
+              ? freshPinks.map((p) => p.crashTimeMs)
+              : undefined,
+        }
       );
 
       const updatedStore: AdaptiveMemoryStore = {
@@ -824,7 +867,8 @@ export default function App() {
 
   const handleRecordActual = (
     actualValue: number,
-    sqliteSource: RoundSource = 'live'
+    sqliteSource: RoundSource = 'live',
+    recordedAtMs?: number
   ) => {
     if (!adaptiveResult.prediction) return;
     const { store: verifiedStore, entry } = recordManualVerification(
@@ -849,16 +893,19 @@ export default function App() {
       sqliteSource,
       recordInBackground: true,
       baseStore: verifiedStore,
+      explicitTailTimestamps:
+        recordedAtMs && recordedAtMs > 0 ? [recordedAtMs] : undefined,
     });
   };
 
   const handleAddSingleOdd = (
     value: number,
-    sqliteSource: RoundSource = 'manual'
+    sqliteSource: RoundSource = 'manual',
+    recordedAtMs?: number
   ) => {
     setRefreshNotice(null);
     if (adaptiveResult.prediction && memoryStore.enabled && !isSampleData) {
-      handleRecordActual(value, sqliteSource);
+      handleRecordActual(value, sqliteSource, recordedAtMs);
       return;
     }
     const existing = isSampleData ? [] : parseNumberInput(rawInput).values;
@@ -871,6 +918,8 @@ export default function App() {
       source: 'manual',
       sqliteSource,
       recordInBackground: true,
+      explicitTailTimestamps:
+        recordedAtMs && recordedAtMs > 0 ? [recordedAtMs] : undefined,
     });
   };
 
@@ -1218,16 +1267,25 @@ export default function App() {
   );
 
   const getOverlayHistorySnapshot = useCallback(() => {
+    const pinks = savedPinkEvents.map((p) => ({
+      odd: p.multiplier,
+      crashTimeMs: p.crashTimeMs,
+      exactLive: p.exactLive,
+    }));
     if (isSampleData || analysis.values.length === 0) {
-      return { values: [] as number[], timestamps: [] as number[] };
+      return {
+        values: [] as number[],
+        timestamps: [] as number[],
+        trackedPinks: pinks,
+      };
     }
     const vals = analysis.values;
     const ts =
       allSqliteRows.length === vals.length
         ? allSqliteRows.map((r) => r.recordedAt)
         : [];
-    return { values: vals, timestamps: ts };
-  }, [isSampleData, analysis.values, allSqliteRows]);
+    return { values: vals, timestamps: ts, trackedPinks: pinks };
+  }, [isSampleData, analysis.values, allSqliteRows, savedPinkEvents]);
 
   // Keep fresh refs so native overlay events always use latest React state
   const overlayAddOddRef = useRef<
@@ -1237,9 +1295,34 @@ export default function App() {
     v: number,
     meta?: { id?: number; timestamp?: number }
   ) => {
-    handleAddSingleOdd(v, 'live');
+    const ts = meta?.timestamp && meta.timestamp > 0 ? meta.timestamp : Date.now();
+    if (v >= 10.0 && sqliteDb.isReady()) {
+      sqliteDb.recordPinkEvents([
+        { odd: v, crashTimeMs: ts, exactLive: true, source: 'live' },
+      ]);
+      setDbVersion((ver) => ver + 1);
+    }
+    handleAddSingleOdd(v, 'live', ts);
     if (meta?.id && meta.id > 0) {
       void ackPendingOverlayOdds(meta.id);
+    }
+  };
+
+  const overlayPinkTrackedRef = useRef<
+    (pink: { odd: number; crashTimeMs: number; exactLive: boolean }) => void
+  >(() => {});
+  overlayPinkTrackedRef.current = (pink) => {
+    if (!sqliteDb.isReady()) return;
+    const changed = sqliteDb.recordPinkEvents([
+      {
+        odd: pink.odd,
+        crashTimeMs: pink.crashTimeMs,
+        exactLive: pink.exactLive,
+        source: 'live',
+      },
+    ]);
+    if (changed > 0) {
+      setDbVersion((ver) => ver + 1);
     }
   };
 
@@ -1249,12 +1332,27 @@ export default function App() {
   overlayPendingBatchRef.current = (pending) => {
     if (pending.length === 0) return;
     setRefreshNotice(null);
+    if (sqliteDb.isReady()) {
+      const batchPinks = pending
+        .filter((p) => p.value >= 10.0)
+        .map((p) => ({
+          odd: p.value,
+          crashTimeMs: p.timestamp,
+          exactLive: true,
+          source: 'live',
+        }));
+      if (batchPinks.length > 0) {
+        sqliteDb.recordPinkEvents(batchPinks);
+        setDbVersion((ver) => ver + 1);
+      }
+    }
     if (pending.length === 1) {
-      handleAddSingleOdd(pending[0].value, 'live');
+      handleAddSingleOdd(pending[0].value, 'live', pending[0].timestamp);
       return;
     }
     const existing = isSampleData ? [] : parseNumberInput(rawInput).values;
     const chronoAdded = pending.map((p) => p.value);
+    const chronoAddedTs = pending.map((p) => p.timestamp);
     const orderedAdded =
       orderMode === 'newest-first' ? [...chronoAdded].reverse() : chronoAdded;
     const extended =
@@ -1268,6 +1366,7 @@ export default function App() {
       source: 'manual',
       sqliteSource: 'live',
       recordInBackground: true,
+      explicitTailTimestamps: chronoAddedTs,
     });
   };
 
@@ -1296,7 +1395,8 @@ export default function App() {
         latestVerification,
         analysis.values.length,
         snap.values,
-        snap.timestamps
+        snap.timestamps,
+        snap.trackedPinks
       );
       void updateFloatingOverlay(payload);
       return;
@@ -1308,7 +1408,7 @@ export default function App() {
       adaptiveResult.prediction &&
       memoryStore.enabled
     ) {
-      handleRecordActual(valuesNewestFirst[0], 'live');
+      handleRecordActual(valuesNewestFirst[0], 'live', Date.now());
       return;
     }
     const formatted = formatSequenceRows(mergedResult.merged);
@@ -1333,6 +1433,19 @@ export default function App() {
       ]);
       setOverlayRunning(running);
       setOverlayAutoRecordActive(running && autoActive);
+      if (pendingBundle.trackedPinks.length > 0 && sqliteDb.isReady()) {
+        const changed = sqliteDb.recordPinkEvents(
+          pendingBundle.trackedPinks.map((p) => ({
+            odd: p.odd,
+            crashTimeMs: p.crashTimeMs,
+            exactLive: p.exactLive,
+            source: 'live',
+          }))
+        );
+        if (changed > 0) {
+          setDbVersion((ver) => ver + 1);
+        }
+      }
       if (pendingBundle.syncedBar.length > 0) {
         overlayHistorySyncRef.current(pendingBundle.syncedBar);
       }
@@ -1341,6 +1454,9 @@ export default function App() {
       }
     }
   }, []);
+
+  const refreshOverlayStatusRef = useRef<() => Promise<void>>(refreshOverlayStatus);
+  refreshOverlayStatusRef.current = refreshOverlayStatus;
 
   useEffect(() => {
     void refreshOverlayStatus();
@@ -1357,6 +1473,9 @@ export default function App() {
       },
       onHistorySynced: (valuesNewestFirst) => {
         overlayHistorySyncRef.current(valuesNewestFirst);
+      },
+      onPinkTracked: (pink) => {
+        overlayPinkTrackedRef.current(pink);
       },
       onAutoRecordStateChanged: ({ active, status }) => {
         setOverlayAutoRecordActive(active);
@@ -1377,7 +1496,7 @@ export default function App() {
     };
   }, [refreshOverlayStatus]);
 
-  // Push live Closest-Range prediction updates + history snapshot straight into the active Android Floating Overlay
+  // Push live Closest-Range prediction updates + history snapshot + tracked Pinks straight into the active Android Floating Overlay
   useEffect(() => {
     if (!overlayRunning || !overlaySupported) return;
     const snap = getOverlayHistorySnapshot();
@@ -1386,7 +1505,8 @@ export default function App() {
       latestVerification,
       isSampleData ? 0 : analysis.values.length,
       snap.values,
-      snap.timestamps
+      snap.timestamps,
+      snap.trackedPinks
     );
     void updateFloatingOverlay(payload);
   }, [
@@ -1413,7 +1533,8 @@ export default function App() {
       latestVerification,
       isSampleData ? 0 : analysis.values.length,
       snap.values,
-      snap.timestamps
+      snap.timestamps,
+      snap.trackedPinks
     );
     const res = await startFloatingOverlay(payload);
     if (res.needsPermission) {
@@ -1444,7 +1565,8 @@ export default function App() {
         latestVerification,
         isSampleData ? 0 : analysis.values.length,
         snap.values,
-        snap.timestamps
+        snap.timestamps,
+        snap.trackedPinks
       );
       const startedRes = await startFloatingOverlay(payload);
       if (startedRes.needsPermission) {

@@ -660,7 +660,11 @@ function clampToCategory(
 export function computeAdaptivePrediction(
   activeValues: number[],
   thresholds: Thresholds,
-  store: AdaptiveMemoryStore
+  store: AdaptiveMemoryStore,
+  savedTimestamps?: {
+    activeTimestamps?: number[];
+    pinkTimestamps?: number[];
+  }
 ): AdaptivePredictionResult {
   const backgroundRoundCount = store.segments.reduce(
     (sum, seg) => sum + seg.values.length,
@@ -698,7 +702,13 @@ export function computeAdaptivePrediction(
       rationale: basePred.basisSummary,
     });
 
-    const colorRhythm = computeColorRhythmForecast(activeValues, activeValues);
+    const colorRhythm = computeColorRhythmForecast(
+      activeValues,
+      activeValues,
+      savedTimestamps?.activeTimestamps,
+      savedTimestamps?.activeTimestamps,
+      savedTimestamps?.pinkTimestamps
+    );
     const closestBase = computeClosestRangeForecast({
       allArchiveValues: activeValues,
       activeValues,
@@ -1176,15 +1186,30 @@ export function computeAdaptivePrediction(
   );
 
   const allArchiveTimestamps = trainingTimestamps.flat();
-  const activeTimestamps =
-    allArchiveTimestamps.length >= activeValues.length
+  const hasRealActiveTs =
+    Array.isArray(savedTimestamps?.activeTimestamps) &&
+    savedTimestamps!.activeTimestamps!.length === activeValues.length;
+  const activeTimestamps = hasRealActiveTs
+    ? savedTimestamps!.activeTimestamps!
+    : allArchiveTimestamps.length >= activeValues.length
       ? allArchiveTimestamps.slice(-activeValues.length)
       : buildBackfilledTimestamps(activeValues, Date.now());
+  const alignedArchiveTimestamps =
+    hasRealActiveTs && allArchiveTimestamps.length >= activeValues.length
+      ? [
+          ...allArchiveTimestamps.slice(
+            0,
+            allArchiveTimestamps.length - activeValues.length
+          ),
+          ...activeTimestamps,
+        ]
+      : allArchiveTimestamps;
   const colorRhythm = computeColorRhythmForecast(
     allArchiveValues,
     activeValues,
-    allArchiveTimestamps,
-    activeTimestamps
+    alignedArchiveTimestamps,
+    activeTimestamps,
+    savedTimestamps?.pinkTimestamps
   );
   const closestBase = computeClosestRangeForecast({
     allArchiveValues,

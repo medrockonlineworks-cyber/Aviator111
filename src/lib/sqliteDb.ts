@@ -25,12 +25,21 @@ export interface StoredRoundRow {
   recordedAt: number;
 }
 
+export interface StoredPinkEvent {
+  id: number;
+  multiplier: number;
+  crashTimeMs: number;
+  exactLive: boolean;
+  source: string;
+}
+
 export interface SqliteDbStats {
   ready: boolean;
   engine: 'SQLite (sql.js WASM + IndexedDB)' | 'Fallback (localStorage)';
   roundCount: number;
   sessionCount: number;
   verificationCount: number;
+  pinkEventCount: number;
   dbSizeBytes: number;
 }
 
@@ -84,6 +93,16 @@ CREATE TABLE IF NOT EXISTS verifications (
   range_hit INTEGER NOT NULL,
   source TEXT NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS pink_events (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  multiplier REAL NOT NULL,
+  crash_time_ms INTEGER NOT NULL,
+  exact_live INTEGER NOT NULL DEFAULT 1,
+  source TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_pink_events_time ON pink_events(crash_time_ms);
 
 CREATE TABLE IF NOT EXISTS app_settings (
   key TEXT PRIMARY KEY,
@@ -315,6 +334,26 @@ class OfflineSqliteService {
         stmt.free();
       }
       this.db.run('COMMIT');
+      // Also preserve every Pink crash + timestamp into the permanent pink_events vault
+      const pinksToSave: Array<{
+        odd: number;
+        crashTimeMs: number;
+        exactLive: boolean;
+        source: string;
+      }> = [];
+      for (let i = 0; i < valid.length; i++) {
+        if (valid[i] >= 10.0) {
+          pinksToSave.push({
+            odd: valid[i],
+            crashTimeMs: resolvedTs[i],
+            exactLive: source === 'live' && hasProvided,
+            source,
+          });
+        }
+      }
+      if (pinksToSave.length > 0) {
+        this.recordPinkEvents(pinksToSave);
+      }
       this.schedulePersist();
       return valid.length;
     } catch {
@@ -323,12 +362,34 @@ class OfflineSqliteService {
     }
   }
 
-  replaceAllRounds(chronologicalValues: number[], source: RoundSource): number {
+  private findSubsequenceStart(haystack: number[], needle: number[]): number {
+    if (needle.length === 0 || needle.length > haystack.length) return -1;
+    const limit = haystack.length - needle.length;
+    for (let start = limit; start >= 0; start--) {
+      let ok = true;
+      for (let j = 0; j < needle.length; j++) {
+        if (Math.abs(haystack[start + j] - needle[j]) >= 1e-4) {
+          ok = false;
+          break;
+        }
+      }
+      if (ok) return start;
+    }
+    return -1;
+  }
+
+  replaceAllRounds(
+    chronologicalValues: number[],
+    source: RoundSource,
+    explicitTailTimestamps?: number[]
+  ): number {
     if (!this.db) return 0;
     const now = Date.now();
     const prevRows = this.getAllRoundsChronological();
+    const prevVals = prevRows.map((r) => r.multiplier);
+    const prevTs = prevRows.map((r) => r.recordedAt);
 
-    // Preserve real per-round timestamps when extending an existing sequence
+    // Preserve real per-round timestamps across live appends, undo, AND expanded-history backfills
     let nextTimestamps: number[] | undefined;
     if (prevRows.length > 0 && chronologicalValues.length > 0) {
       const isPrefixExtension =
@@ -337,24 +398,29 @@ class OfflineSqliteService {
           (row, idx) => Math.abs(row.multiplier - chronologicalValues[idx]) < 1e-4
         );
       if (isPrefixExtension) {
-        const preserved = prevRows.map((r) => r.recordedAt);
         const addedCount = chronologicalValues.length - prevRows.length;
         if (addedCount === 0) {
-          nextTimestamps = preserved;
+          nextTimestamps = prevTs;
+        } else if (
+          Array.isArray(explicitTailTimestamps) &&
+          explicitTailTimestamps.length === addedCount &&
+          explicitTailTimestamps.every((t) => Number.isFinite(t) && t > 0)
+        ) {
+          nextTimestamps = [...prevTs, ...explicitTailTimestamps];
         } else if (addedCount === 1) {
-          const lastPrev = preserved[preserved.length - 1] ?? now - 15000;
+          const lastPrev = prevTs[prevTs.length - 1] ?? now - 15000;
           const nextVal = chronologicalValues[chronologicalValues.length - 1];
           const minStep = Math.max(
             lastPrev + 4000,
             lastPrev + Math.min(12000, estimateAviatorRoundDurationMs(nextVal) * 0.4)
           );
-          nextTimestamps = [...preserved, Math.max(now, minStep)];
+          nextTimestamps = [...prevTs, Math.max(now, minStep)];
         } else {
           const newSlice = chronologicalValues.slice(prevRows.length);
           const tailTs = buildBackfilledTimestamps(newSlice, now);
-          const lastPrev = preserved[preserved.length - 1] ?? 0;
+          const lastPrev = prevTs[prevTs.length - 1] ?? 0;
           const shift = tailTs[0] <= lastPrev ? lastPrev + 8000 - tailTs[0] : 0;
-          nextTimestamps = [...preserved, ...tailTs.map((t) => t + shift)];
+          nextTimestamps = [...prevTs, ...tailTs.map((t) => t + shift)];
         }
       } else if (
         chronologicalValues.length < prevRows.length &&
@@ -363,10 +429,49 @@ class OfflineSqliteService {
         )
       ) {
         // Undo last odd: keep remaining prefix timestamps intact
-        nextTimestamps = prevRows
-          .slice(0, chronologicalValues.length)
-          .map((r) => r.recordedAt);
+        nextTimestamps = prevTs.slice(0, chronologicalValues.length);
+      } else {
+        // Expanded history backfill: existing sequence sits inside the expanded chronological sequence
+        const pos =
+          prevVals.length >= 2
+            ? this.findSubsequenceStart(chronologicalValues, prevVals)
+            : -1;
+        if (pos >= 0) {
+          const olderCount = pos;
+          const olderTs: number[] = new Array(olderCount);
+          let cursor = prevTs[0];
+          for (let i = olderCount - 1; i >= 0; i--) {
+            cursor -= estimateAviatorRoundDurationMs(chronologicalValues[i]);
+            olderTs[i] = cursor;
+          }
+          const newerStart = pos + prevVals.length;
+          const newerCount = chronologicalValues.length - newerStart;
+          let newerTs: number[] = [];
+          if (newerCount > 0) {
+            if (
+              Array.isArray(explicitTailTimestamps) &&
+              explicitTailTimestamps.length === newerCount &&
+              explicitTailTimestamps.every((t) => Number.isFinite(t) && t > 0)
+            ) {
+              newerTs = explicitTailTimestamps;
+            } else {
+              const newSlice = chronologicalValues.slice(newerStart);
+              const rawTail = buildBackfilledTimestamps(newSlice, now);
+              const lastPrev = prevTs[prevTs.length - 1] ?? 0;
+              const shift = rawTail[0] <= lastPrev ? lastPrev + 8000 - rawTail[0] : 0;
+              newerTs = rawTail.map((t) => t + shift);
+            }
+          }
+          nextTimestamps = [...olderTs, ...prevTs, ...newerTs];
+        }
       }
+    } else if (
+      prevRows.length === 0 &&
+      Array.isArray(explicitTailTimestamps) &&
+      explicitTailTimestamps.length === chronologicalValues.length &&
+      explicitTailTimestamps.every((t) => Number.isFinite(t) && t > 0)
+    ) {
+      nextTimestamps = explicitTailTimestamps;
     }
 
     this.db.run('DELETE FROM rounds');
@@ -379,6 +484,97 @@ class OfflineSqliteService {
     );
     this.schedulePersist();
     return inserted;
+  }
+
+  recordPinkEvents(
+    events: Array<{
+      odd: number;
+      crashTimeMs: number;
+      exactLive: boolean;
+      source?: string;
+    }>
+  ): number {
+    if (!this.db || events.length === 0) return 0;
+    const existing = this.getAllPinkEventsChronological();
+    let changed = 0;
+
+    this.db.run('BEGIN TRANSACTION');
+    try {
+      for (const ev of events) {
+        if (!Number.isFinite(ev.odd) || ev.odd < 10.0 || ev.odd > 1000000) continue;
+        if (!Number.isFinite(ev.crashTimeMs) || ev.crashTimeMs <= 0) continue;
+        const crashMs = Math.round(ev.crashTimeMs);
+        const src = ev.source || 'live';
+
+        const match = existing.find((ex) => {
+          const dt = Math.abs(ex.crashTimeMs - crashMs);
+          return dt <= 15000 || (Math.abs(ex.multiplier - ev.odd) < 0.006 && dt <= 90000);
+        });
+
+        if (match) {
+          if (!match.exactLive && ev.exactLive) {
+            this.db.run(
+              'UPDATE pink_events SET multiplier = ?, crash_time_ms = ?, exact_live = 1, source = ? WHERE id = ?',
+              [ev.odd, crashMs, src, match.id]
+            );
+            match.multiplier = ev.odd;
+            match.crashTimeMs = crashMs;
+            match.exactLive = true;
+            changed += 1;
+          }
+          continue;
+        }
+
+        this.db.run(
+          'INSERT INTO pink_events (multiplier, crash_time_ms, exact_live, source) VALUES (?, ?, ?, ?)',
+          [ev.odd, crashMs, ev.exactLive ? 1 : 0, src]
+        );
+        existing.push({
+          id: -1,
+          multiplier: ev.odd,
+          crashTimeMs: crashMs,
+          exactLive: ev.exactLive,
+          source: src,
+        });
+        changed += 1;
+      }
+
+      // Cap permanent Pink vault at the 500 most recent Pink crashes
+      this.db.run(
+        'DELETE FROM pink_events WHERE id NOT IN (SELECT id FROM pink_events ORDER BY crash_time_ms DESC LIMIT 500)'
+      );
+      this.db.run('COMMIT');
+      if (changed > 0) {
+        this.schedulePersist();
+      }
+      return changed;
+    } catch {
+      this.db.run('ROLLBACK');
+      return 0;
+    }
+  }
+
+  getAllPinkEventsChronological(): StoredPinkEvent[] {
+    if (!this.db) return [];
+    const stmt = this.db.prepare(
+      'SELECT id, multiplier, crash_time_ms, exact_live, source FROM pink_events ORDER BY crash_time_ms ASC, id ASC'
+    );
+    const rows: StoredPinkEvent[] = [];
+    try {
+      while (stmt.step()) {
+        const r = stmt.get();
+        rows.push({
+          id: Number(r[0]),
+          multiplier: Number(r[1]),
+          crashTimeMs: Number(r[2]),
+          exactLive: Number(r[3]) === 1,
+          source: String(r[4]),
+        });
+      }
+    } finally {
+      stmt.free();
+    }
+    return rows;
   }
 
   updateRoundMultiplier(id: number, newMultiplier: number): boolean {
@@ -410,6 +606,7 @@ class OfflineSqliteService {
     this.db.run('DELETE FROM rounds');
     this.db.run('DELETE FROM sessions');
     this.db.run('DELETE FROM verifications');
+    this.db.run('DELETE FROM pink_events');
     this.schedulePersist();
   }
 
@@ -557,6 +754,7 @@ class OfflineSqliteService {
         roundCount: 0,
         sessionCount: 0,
         verificationCount: 0,
+        pinkEventCount: 0,
         dbSizeBytes: 0,
       };
     }
@@ -569,6 +767,7 @@ class OfflineSqliteService {
       verificationCount: this.getScalarNumber(
         'SELECT COUNT(*) FROM verifications'
       ),
+      pinkEventCount: this.getScalarNumber('SELECT COUNT(*) FROM pink_events'),
       dbSizeBytes: bytes.byteLength,
     };
   }

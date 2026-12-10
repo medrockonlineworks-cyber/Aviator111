@@ -1918,7 +1918,8 @@ export function computeColorRhythmForecast(
   allArchiveValues: number[],
   activeValues: number[],
   allArchiveTimestamps?: number[],
-  activeTimestamps?: number[]
+  activeTimestamps?: number[],
+  extraPinkTimestamps?: number[]
 ): ColorRhythmForecast {
   const cleanArchive: number[] = [];
   const cleanArchiveTs: number[] = [];
@@ -2151,6 +2152,20 @@ export function computeColorRhythmForecast(
 
     // Ingest round i into causal memory AFTER grading round i
     recordRoundIntoMemory(mem, sourceColors, sourceValues, sourceTimestamps, i, totalLen);
+  }
+
+  // Merge persisted APK Pink crash timestamps into causal memory for richer 5–60m cycle harmonics
+  if (Array.isArray(extraPinkTimestamps) && extraPinkTimestamps.length > 0) {
+    const merged = [...mem.pinkTimestamps];
+    for (const rawTs of extraPinkTimestamps) {
+      if (!Number.isFinite(rawTs) || rawTs <= 0) continue;
+      const alreadyNear = merged.some((t) => Math.abs(t - rawTs) <= 15000);
+      if (!alreadyNear) {
+        merged.push(rawTs);
+      }
+    }
+    merged.sort((a, b) => a - b);
+    mem.pinkTimestamps = merged.slice(-250);
   }
 
   // Final Live Forecast for the Upcoming Round (n + 1)
