@@ -485,6 +485,7 @@ import android.os.IBinder;
 import android.os.Looper;
 import android.provider.Settings;
 import android.text.InputType;
+import android.text.format.DateFormat;
 import android.util.DisplayMetrics;
 import android.util.TypedValue;
 import android.view.Gravity;
@@ -509,6 +510,7 @@ import java.util.Collections;
 import java.util.Date;
 import java.util.List;
 import java.util.Locale;
+import java.util.TimeZone;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -2222,9 +2224,11 @@ public class FloatingOverlayService extends Service {
         }
 
         final long nowMs = System.currentTimeMillis();
+        final long nowMinuteIdx = nowMs / 60_000L;
         TrackedPink bestPink = null;
         int bestCycleMin = 0;
-        long bestDiffSec = Long.MAX_VALUE;
+        long bestTargetMs = 0L;
+        long bestWaitSec = Long.MAX_VALUE;
         boolean bestIsNow = false;
         int alignedPinkCount = 0;
 
@@ -2237,16 +2241,23 @@ public class FloatingOverlayService extends Service {
                 boolean thisPinkMatched = false;
                 for (int m : PINK_CYCLE_MINUTES) {
                     long targetMs = p.crashTimeMs + (m * 60_000L);
-                    long diffSec = Math.round((targetMs - nowMs) / 1000.0);
-                    if (diffSec < -PINK_NOW_TAIL_SEC || diffSec > PINK_NEAR_LEAD_SEC) {
+                    long targetMinuteIdx = targetMs / 60_000L;
+                    long targetMinStartMs = targetMinuteIdx * 60_000L;
+                    long targetMinEndMs = Math.max(targetMinStartMs + 59_999L, targetMs + 15_000L);
+
+                    boolean isNow = (nowMinuteIdx == targetMinuteIdx)
+                        || (nowMs >= targetMinStartMs && nowMs <= targetMinEndMs);
+                    long secToStart = Math.round((targetMinStartMs - nowMs) / 1000.0);
+                    boolean isNear = !isNow && secToStart > 0L && secToStart <= PINK_NEAR_LEAD_SEC;
+                    if (!isNow && !isNear) {
                         continue;
                     }
 
-                    // If a newer Pink already arrived right around this milestone, this cycle is already fulfilled
+                    // If a newer Pink already hit inside this target minute window, mark it fulfilled
                     boolean alreadySatisfied = false;
                     for (int j = i + 1; j < snapshot.size(); j++) {
                         long newerTs = snapshot.get(j).crashTimeMs;
-                        if (newerTs >= targetMs - 45_000L && newerTs <= targetMs + 45_000L && newerTs <= nowMs) {
+                        if (newerTs >= targetMinStartMs && newerTs <= targetMinEndMs && newerTs <= nowMs) {
                             alreadySatisfied = true;
                             break;
                         }
@@ -2254,7 +2265,7 @@ public class FloatingOverlayService extends Service {
                     if (alreadySatisfied) continue;
 
                     thisPinkMatched = true;
-                    boolean isNow = diffSec <= PINK_NOW_LEAD_SEC && diffSec >= -PINK_NOW_TAIL_SEC;
+                    long distSec = isNow ? Math.abs(Math.round((targetMs - nowMs) / 1000.0)) : secToStart;
                     boolean better = false;
                     if (bestPink == null) {
                         better = true;
@@ -2262,13 +2273,14 @@ public class FloatingOverlayService extends Service {
                         better = p.exactLive;
                     } else if (isNow != bestIsNow) {
                         better = isNow;
-                    } else if (Math.abs(diffSec) < Math.abs(bestDiffSec)) {
+                    } else if (distSec < bestWaitSec) {
                         better = true;
                     }
                     if (better) {
                         bestPink = p;
                         bestCycleMin = m;
-                        bestDiffSec = diffSec;
+                        bestTargetMs = targetMs;
+                        bestWaitSec = distSec;
                         bestIsNow = isNow;
                     }
                 }
@@ -2280,7 +2292,8 @@ public class FloatingOverlayService extends Service {
 
         final TrackedPink activePink = bestPink;
         final int activeMin = bestCycleMin;
-        final long activeDiffSec = bestDiffSec;
+        final long activeTargetMs = bestTargetMs;
+        final long activeWaitSec = bestWaitSec;
         final boolean activeIsNow = bestIsNow;
         final int activeAligned = alignedPinkCount;
 
@@ -2297,31 +2310,55 @@ public class FloatingOverlayService extends Service {
                 return;
             }
 
-            SimpleDateFormat timeFmt = new SimpleDateFormat("HH:mm:ss", Locale.US);
+            // Use the device's own clock format (12-hour e.g. 8:12 -> 8:17, or 24-hour e.g. 20:12 -> 20:17) & local timezone
+            boolean use24h = DateFormat.is24HourFormat(FloatingOverlayService.this);
+            SimpleDateFormat timeFmt = new SimpleDateFormat(use24h ? "HH:mm" : "h:mm", Locale.getDefault());
+            timeFmt.setTimeZone(TimeZone.getDefault());
             String pinkClock = timeFmt.format(new Date(activePink.crashTimeMs));
+            String targetClock = timeFmt.format(new Date(activeTargetMs));
             String multiTag = activeAligned >= 2 ? (" · x" + activeAligned) : "";
+            String srcPrefix = activePink.exactLive ? "" : "~";
             String titleStr;
             String detailStr;
 
             if (activeIsNow) {
-                titleStr = String.format(Locale.US, "★ Pink Time NOW · +%dm%s", activeMin, multiTag);
-                detailStr = String.format(Locale.US, "Pink will come (%.2fx @ %s)", activePink.odd, pinkClock);
+                titleStr = String.format(
+                    Locale.US,
+                    "★ Pink Time %s NOW (+%dm%s)",
+                    targetClock,
+                    activeMin,
+                    multiTag
+                );
+                detailStr = String.format(
+                    Locale.US,
+                    "Pink will come · %s%s (%.2fx)",
+                    srcPrefix,
+                    pinkClock,
+                    activePink.odd
+                );
                 pinkAlertContainer.setBackground(roundedBg("#311028", "#EC4899", 8));
                 pinkAlertTitleView.setTextColor(Color.parseColor("#F472B6"));
                 pinkAlertDetailView.setTextColor(Color.parseColor("#FBCFE8"));
             } else {
-                long waitSec = Math.max(1L, activeDiffSec);
+                long waitSec = Math.max(1L, activeWaitSec);
                 long minsPart = waitSec / 60L;
                 long secsPart = waitSec % 60L;
                 titleStr = String.format(
                     Locale.US,
-                    "● Pink Near in %d:%02d · +%dm%s",
+                    "● Pink %s in %d:%02d (+%dm%s)",
+                    targetClock,
                     minsPart,
                     secsPart,
                     activeMin,
                     multiTag
                 );
-                detailStr = String.format(Locale.US, "Pink soon (%.2fx @ %s)", activePink.odd, pinkClock);
+                detailStr = String.format(
+                    Locale.US,
+                    "From Pink @ %s%s (%.2fx)",
+                    srcPrefix,
+                    pinkClock,
+                    activePink.odd
+                );
                 pinkAlertContainer.setBackground(roundedBg("#221226", "#C026D3", 8));
                 pinkAlertTitleView.setTextColor(Color.parseColor("#F9A8D4"));
                 pinkAlertDetailView.setTextColor(Color.parseColor("#E2E8F0"));
