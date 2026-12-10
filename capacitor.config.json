@@ -2,6 +2,11 @@
   "appId": "com.aviatorpredict.app",
   "appName": "Aviator Predict",
   "webDir": "dist",
+  "backgroundColor": "#0B0E14",
+  "android": {
+    "backgroundColor": "#0B0E14",
+    "adjustMarginsForEdgeToEdge": "disable"
+  },
   "server": {
     "androidScheme": "https"
   }

@@ -64,6 +64,9 @@ jobs:
           fi
           npx cap sync android
 
+      - name: Configure Android safe-area insets & Floating Overlay Service
+        run: node scripts/patch-android-overlay.mjs
+
       - name: Set incrementing Android versionCode and versionName
         run: |
           sed -i -E "s/versionCode [0-9]+/versionCode ${APP_BUILD_NUMBER}/" android/app/build.gradle

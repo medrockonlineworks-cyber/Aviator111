@@ -12,6 +12,7 @@ import {
   Download,
   FlaskConical,
   ImageUp,
+  Layers,
   LayoutDashboard,
   Loader2,
   Menu,
@@ -32,6 +33,7 @@ import {
   SequenceOrderMode,
 } from './components/DataInputPanel';
 import { FairnessCheckerView } from './components/FairnessCheckerView';
+import { FloatingOverlayControl } from './components/FloatingOverlayControl';
 import { HistoryView } from './components/HistoryView';
 import { LossProtectionCard } from './components/LossProtectionCard';
 import { MarkovMatrix } from './components/MarkovMatrix';
@@ -68,6 +70,17 @@ import {
   StoredFairnessAuditRecord,
   loadFairnessAuditLog,
 } from './lib/fairness';
+import {
+  buildOverlayPayload,
+  checkOverlayPermission,
+  isFloatingOverlayRunning,
+  isNativeAndroidOverlaySupported,
+  requestOverlayPermission,
+  startFloatingOverlay,
+  stopFloatingOverlay,
+  subscribeFloatingOverlayEvents,
+  updateFloatingOverlay,
+} from './lib/floatingOverlay';
 import {
   AdaptiveMemoryStore,
   VerificationEntry,
@@ -348,6 +361,15 @@ export default function App() {
   const [fairnessAuditLog, setFairnessAuditLog] = useState<
     StoredFairnessAuditRecord[]
   >(() => loadFairnessAuditLog());
+
+  // Native Android Floating Overlay state (SYSTEM_ALERT_WINDOW)
+  const [overlaySupported, setOverlaySupported] = useState<boolean>(() =>
+    isNativeAndroidOverlaySupported()
+  );
+  const [overlayPermissionGranted, setOverlayPermissionGranted] =
+    useState<boolean>(false);
+  const [overlayRunning, setOverlayRunning] = useState<boolean>(false);
+  const [overlayStatusMsg, setOverlayStatusMsg] = useState<string | null>(null);
 
   // Persistent background memory & self-correction store
   const [memoryStore, setMemoryStore] = useState<AdaptiveMemoryStore>(
@@ -1113,6 +1135,97 @@ export default function App() {
     [activeSection]
   );
 
+  // Keep a fresh ref to handleAddSingleOdd so native overlay odd entries always use latest state
+  const overlayAddOddRef = useRef<(v: number) => void>(() => {});
+  overlayAddOddRef.current = (v: number) => {
+    handleAddSingleOdd(v, 'live');
+  };
+
+  const refreshOverlayStatus = useCallback(async () => {
+    const perm = await checkOverlayPermission();
+    setOverlaySupported(perm.supported || isNativeAndroidOverlaySupported());
+    setOverlayPermissionGranted(perm.granted);
+    if (perm.supported) {
+      const running = await isFloatingOverlayRunning();
+      setOverlayRunning(running);
+    }
+  }, []);
+
+  useEffect(() => {
+    void refreshOverlayStatus();
+    const onFocusOrVisible = () => {
+      if (document.visibilityState === 'visible') {
+        void refreshOverlayStatus();
+      }
+    };
+    window.addEventListener('focus', onFocusOrVisible);
+    document.addEventListener('visibilitychange', onFocusOrVisible);
+    const unsubscribe = subscribeFloatingOverlayEvents({
+      onOddAdded: (val) => {
+        overlayAddOddRef.current(val);
+      },
+      onClosed: () => {
+        setOverlayRunning(false);
+        setOverlayStatusMsg('Floating overlay closed.');
+      },
+    });
+    return () => {
+      window.removeEventListener('focus', onFocusOrVisible);
+      document.removeEventListener('visibilitychange', onFocusOrVisible);
+      unsubscribe();
+    };
+  }, [refreshOverlayStatus]);
+
+  // Push live Closest-Range prediction updates straight into the active Android Floating Overlay
+  useEffect(() => {
+    if (!overlayRunning || !overlaySupported) return;
+    const payload = buildOverlayPayload(
+      adaptiveResult.prediction,
+      latestVerification,
+      analysis.values.length
+    );
+    void updateFloatingOverlay(payload);
+  }, [
+    overlayRunning,
+    overlaySupported,
+    adaptiveResult.prediction,
+    latestVerification,
+    analysis.values.length,
+  ]);
+
+  const handleRequestOverlayPermission = async () => {
+    setOverlayStatusMsg(
+      'Opening Android "Display over other apps" settings — enable Aviator Predict and return here.'
+    );
+    await requestOverlayPermission();
+  };
+
+  const handleStartFloatingOverlay = async () => {
+    const payload = buildOverlayPayload(
+      adaptiveResult.prediction,
+      latestVerification,
+      analysis.values.length
+    );
+    const res = await startFloatingOverlay(payload);
+    if (res.needsPermission) {
+      setOverlayPermissionGranted(false);
+      await handleRequestOverlayPermission();
+      return;
+    }
+    if (res.started) {
+      setOverlayRunning(true);
+      setOverlayStatusMsg(
+        'Floating overlay is now active — switch to any app or browser and drag it where you want.'
+      );
+    }
+  };
+
+  const handleStopFloatingOverlay = async () => {
+    await stopFloatingOverlay();
+    setOverlayRunning(false);
+    setOverlayStatusMsg('Floating overlay stopped.');
+  };
+
   const selectSection = (id: SectionId) => {
     setActiveSection(id);
     setMobileMenuOpen(false);
@@ -1120,9 +1233,9 @@ export default function App() {
   };
 
   const renderSidebarNav = () => (
-    <div className="flex flex-col h-full bg-[#0E131D] border-r border-white/[0.08]">
+    <div className="flex flex-col h-full bg-[#0E131D] border-r border-white/[0.08] safe-top safe-bottom">
       {/* Brand Header */}
-      <div className="h-14 px-5 border-b border-white/[0.08] flex items-center justify-between">
+      <div className="h-14 px-5 border-b border-white/[0.08] flex items-center justify-between shrink-0">
         <button
           type="button"
           onClick={() => selectSection('dashboard')}
@@ -1151,7 +1264,7 @@ export default function App() {
         </button>
       </div>
 
-      {/* Grouped 10-Section Navigation */}
+      {/* Grouped Navigation */}
       <nav
         aria-label="Application sections"
         className="flex-1 overflow-y-auto px-3 py-4 space-y-5"
@@ -1196,7 +1309,7 @@ export default function App() {
       </nav>
 
       {/* Bottom APK & Offline Status Footer */}
-      <div className="p-3 border-t border-white/[0.08] space-y-2">
+      <div className="p-3 border-t border-white/[0.08] space-y-2 shrink-0">
         <div className="px-2.5 flex items-center justify-between text-[11px] font-mono text-slate-500 tabular-nums">
           <span>{dbStats.ready ? 'SQLite Offline' : 'Local Store'}</span>
           <span>{analysis.values.length} active</span>
@@ -1227,9 +1340,9 @@ export default function App() {
   );
 
   return (
-    <div className="min-h-screen bg-[#0B0E14] text-slate-100 flex">
+    <div className="min-h-[100dvh] bg-[#0B0E14] text-slate-100 flex safe-x">
       {/* Desktop 240px Sticky Left Sidebar */}
-      <aside className="hidden lg:block w-60 shrink-0 sticky top-0 h-screen">
+      <aside className="hidden lg:block w-60 shrink-0 sticky top-0 h-[100dvh]">
         {renderSidebarNav()}
       </aside>
 
@@ -1250,54 +1363,96 @@ export default function App() {
 
       {/* Main Workspace Column */}
       <div className="flex-1 min-w-0 flex flex-col">
-        {/* Top Bar (h-14) */}
-        <header className="sticky top-0 z-30 h-14 bg-[#0B0E14]/90 backdrop-blur-md border-b border-white/[0.08] px-4 sm:px-6 flex items-center justify-between gap-4">
-          <div className="flex items-center gap-3 min-w-0">
-            <button
-              type="button"
-              onClick={() => setMobileMenuOpen(true)}
-              aria-label="Open navigation menu"
-              className="lg:hidden min-w-[40px] min-h-[40px] -ml-1.5 flex items-center justify-center rounded-lg text-slate-300 hover:bg-white/[0.06] cursor-pointer"
-            >
-              <Menu className="w-5 h-5" />
-            </button>
+        {/* Top Bar (safe-area aware so status bar never overlaps header) */}
+        <header className="sticky top-0 z-30 bg-[#0B0E14]/95 backdrop-blur-md border-b border-white/[0.08] safe-top">
+          <div className="h-14 px-4 sm:px-6 flex items-center justify-between gap-4">
+            <div className="flex items-center gap-3 min-w-0">
+              <button
+                type="button"
+                onClick={() => setMobileMenuOpen(true)}
+                aria-label="Open navigation menu"
+                className="lg:hidden min-w-[40px] min-h-[40px] -ml-1.5 flex items-center justify-center rounded-lg text-slate-300 hover:bg-white/[0.06] cursor-pointer"
+              >
+                <Menu className="w-5 h-5" />
+              </button>
 
-            <div className="flex items-center gap-2 text-xs sm:text-sm min-w-0">
-              <span className="text-slate-500 hidden sm:inline">
-                Aviator Predict
-              </span>
-              <span className="text-slate-600 hidden sm:inline">/</span>
-              <span className="font-semibold text-slate-100 truncate">
-                {currentNav.label}
-              </span>
+              <div className="flex items-center gap-2 text-xs sm:text-sm min-w-0">
+                <span className="text-slate-500 hidden sm:inline">
+                  Aviator Predict
+                </span>
+                <span className="text-slate-600 hidden sm:inline">/</span>
+                <span className="font-semibold text-slate-100 truncate">
+                  {currentNav.label}
+                </span>
+              </div>
             </div>
-          </div>
 
-          <div className="flex items-center gap-2 shrink-0">
-            {activeSection !== 'add' && (
-              <button
-                type="button"
-                onClick={() => selectSection('add')}
-                className="px-3 py-1.5 text-xs font-medium text-slate-200 bg-[#121722] hover:bg-[#1A202E] border border-white/[0.08] rounded-lg transition-colors whitespace-nowrap cursor-pointer"
-              >
-                + Add Results
-              </button>
-            )}
-            {activeSection !== 'scanner' && (
-              <button
-                type="button"
-                onClick={() => selectSection('scanner')}
-                className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-950 bg-slate-100 hover:bg-white rounded-lg transition-colors whitespace-nowrap cursor-pointer"
-              >
-                <Camera className="w-3.5 h-3.5" />
-                Scan Screenshot
-              </button>
-            )}
+            <div className="flex items-center gap-2 shrink-0">
+              {overlaySupported && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (!overlayPermissionGranted) {
+                      void handleRequestOverlayPermission();
+                    } else if (overlayRunning) {
+                      void handleStopFloatingOverlay();
+                    } else {
+                      void handleStartFloatingOverlay();
+                    }
+                  }}
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg border transition-colors whitespace-nowrap cursor-pointer ${
+                    overlayRunning
+                      ? 'bg-emerald-500/20 border-emerald-400/40 text-emerald-200'
+                      : !overlayPermissionGranted
+                        ? 'bg-amber-400/15 border-amber-400/35 text-amber-200'
+                        : 'bg-[#121722] hover:bg-[#1A202E] border-white/[0.1] text-sky-300'
+                  }`}
+                >
+                  <Layers className="w-3.5 h-3.5" />
+                  <span>
+                    {overlayRunning
+                      ? 'Overlay On'
+                      : !overlayPermissionGranted
+                        ? 'Allow Overlay'
+                        : 'Float'}
+                  </span>
+                </button>
+              )}
+              {activeSection !== 'scientific' && (
+                <button
+                  type="button"
+                  onClick={() => selectSection('scientific')}
+                  className="hidden md:inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-200 bg-[#121722] hover:bg-[#1A202E] border border-white/[0.08] rounded-lg transition-colors whitespace-nowrap cursor-pointer"
+                >
+                  <FlaskConical className="w-3.5 h-3.5 text-sky-400" />
+                  Scientific Lab
+                </button>
+              )}
+              {activeSection !== 'add' && (
+                <button
+                  type="button"
+                  onClick={() => selectSection('add')}
+                  className="px-3 py-1.5 text-xs font-medium text-slate-200 bg-[#121722] hover:bg-[#1A202E] border border-white/[0.08] rounded-lg transition-colors whitespace-nowrap cursor-pointer"
+                >
+                  + Add Results
+                </button>
+              )}
+              {activeSection !== 'scanner' && (
+                <button
+                  type="button"
+                  onClick={() => selectSection('scanner')}
+                  className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-950 bg-slate-100 hover:bg-white rounded-lg transition-colors whitespace-nowrap cursor-pointer"
+                >
+                  <Camera className="w-3.5 h-3.5" />
+                  Scan Screenshot
+                </button>
+              )}
+            </div>
           </div>
         </header>
 
-        {/* Active Section Body */}
-        <main className="flex-1 w-full max-w-[1200px] mx-auto px-4 sm:px-6 py-6 space-y-6">
+        {/* Active Section Body (safe-bottom clearance above device navigation bar) */}
+        <main className="flex-1 w-full max-w-[1200px] mx-auto px-4 sm:px-6 pt-5 pb-[calc(2rem+env(safe-area-inset-bottom,0px))] space-y-5">
           {/* In-App APK Update Banner */}
           {updateInfo?.hasUpdate && !dismissedUpdateBanner && (
             <div className="rounded-xl bg-emerald-500/10 border border-emerald-500/30 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
@@ -1354,200 +1509,340 @@ export default function App() {
             </div>
           )}
 
-          {/* 1. Dashboard (Simple & Fast: Upload / Add Odd -> Immediate Prediction Right Below) */}
-          {activeSection === 'dashboard' && (
-            <div className="space-y-5">
-              <section className="max-w-3xl mx-auto bg-[#121722] border border-white/[0.1] rounded-xl p-4 sm:p-5 space-y-4">
-                {/* Step 1: Upload Screenshot */}
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <div className="w-9 h-9 rounded-lg bg-[#0B0E14] border border-white/[0.08] flex items-center justify-center text-sky-400 shrink-0">
-                      {screenshotStatus?.state === 'extracting' ? (
-                        <Loader2 className="w-4 h-4 animate-spin" />
-                      ) : (
-                        <ImageUp className="w-4 h-4" />
-                      )}
+          {/* 1. Dashboard (Professional Fast Workspace: Upload / Add Odd -> Immediate Closest Range Below) */}
+          {activeSection === 'dashboard' && (() => {
+            const recent20 = analysis.values.slice(-20);
+            const recentAbove2xPct =
+              recent20.length > 0
+                ? (recent20.filter((v) => v >= 2.0).length / recent20.length) *
+                  100
+                : null;
+            const liveRangeHits = memoryStore.verifications.filter(
+              (v) => v.rangeHit
+            ).length;
+            const liveTotalVerif = memoryStore.verifications.length;
+            const closestInfo = adaptiveResult.prediction?.closestRange;
+
+            return (
+              <div className="space-y-5">
+                {/* Executive Overview KPI Strip */}
+                <section className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+                  <div className="bg-[#121722] border border-white/[0.08] rounded-xl px-4 py-3">
+                    <div className="text-[11px] text-slate-400">
+                      Active Dataset
                     </div>
-                    <div className="min-w-0">
-                      <h1 className="text-sm sm:text-base font-semibold text-slate-100 leading-tight">
-                        Aviator Predict
-                      </h1>
-                      <p className="text-xs text-slate-400 truncate">
-                        {screenshotStatus?.state === 'extracting'
-                          ? ocrProgressText
-                          : 'Upload screenshot or type odd'}
-                      </p>
+                    <div className="mt-1 flex items-baseline justify-between gap-2">
+                      <span className="font-mono text-lg font-bold text-slate-50 tabular-nums">
+                        {analysis.values.length.toLocaleString()}
+                      </span>
+                      <span className="font-mono text-[11px] text-slate-400">
+                        {isSampleData ? 'Sample' : 'SQLite'}
+                      </span>
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-2 shrink-0">
-                    <input
-                      ref={dashboardFileRef}
-                      type="file"
-                      accept="image/*"
-                      className="hidden"
-                      onChange={(e) => {
-                        const file = e.target.files?.[0];
-                        e.target.value = '';
-                        if (file) {
-                          void handleUploadScreenshot(file, 'merge');
-                        }
-                      }}
-                    />
-                    <button
-                      type="button"
-                      disabled={screenshotStatus?.state === 'extracting'}
-                      onClick={() => dashboardFileRef.current?.click()}
-                      className="flex-1 sm:flex-none min-h-[44px] inline-flex items-center justify-center gap-2 px-4 py-2 text-xs font-semibold text-slate-950 bg-slate-100 hover:bg-white disabled:opacity-50 rounded-lg transition-colors cursor-pointer whitespace-nowrap"
-                    >
-                      <Camera className="w-4 h-4" />
-                      {screenshotStatus?.state === 'extracting'
-                        ? 'Analyzing...'
-                        : 'Upload Screenshot'}
-                    </button>
-                  </div>
-                </div>
-
-                {/* Step 2: Type Odd(s) + Add Odd Button */}
-                {(() => {
-                  const parsed = parseNumberInput(dashboardQuickOdd).values.filter(
-                    (v) => v >= 1.0 && v <= 1000000
-                  );
-                  const singlePreviewColor =
-                    parsed.length === 1 ? classifyAviatorColor(parsed[0]) : null;
-                  return (
-                    <form
-                      onSubmit={(e) => {
-                        e.preventDefault();
-                        if (parsed.length === 0) return;
-                        if (parsed.length === 1) {
-                          handleAddSingleOdd(parsed[0], 'manual');
-                        } else {
-                          handleConfirmBatchValues(parsed, 'merge', 'manual');
-                        }
-                        setDashboardQuickOdd('');
-                      }}
-                      className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2"
-                    >
-                      <div className="relative flex-1">
-                        <input
-                          type="text"
-                          inputMode="decimal"
-                          value={dashboardQuickOdd}
-                          onChange={(e) => {
-                            setDashboardQuickOdd(e.target.value);
-                          }}
-                          placeholder="Type odd (e.g. 1.74 or 1.54, 1.30)"
-                          aria-label="Type one or more Aviator odds"
-                          className="w-full h-11 bg-[#0B0E14] border border-white/[0.12] focus:border-slate-400 rounded-lg px-3.5 pr-20 font-mono text-sm text-slate-100 placeholder:text-slate-600 tabular-nums focus:outline-none"
-                        />
-                        {singlePreviewColor ? (
-                          <span
-                            className={`absolute right-3 top-1/2 -translate-y-1/2 font-mono text-xs font-semibold ${AVIATOR_COLOR_THEMES[singlePreviewColor].textClass}`}
-                          >
-                            {singlePreviewColor}
-                          </span>
-                        ) : parsed.length > 1 ? (
-                          <span className="absolute right-3 top-1/2 -translate-y-1/2 font-mono text-[11px] text-slate-400 tabular-nums">
-                            {parsed.length} odds
-                          </span>
-                        ) : null}
-                      </div>
-                      <button
-                        type="submit"
-                        disabled={parsed.length === 0}
-                        className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-5 py-2 text-xs font-semibold text-slate-950 bg-emerald-400 hover:bg-emerald-300 disabled:opacity-40 disabled:bg-white/[0.1] disabled:text-slate-300 rounded-lg transition-colors cursor-pointer whitespace-nowrap shrink-0"
-                      >
-                        <PlusCircle className="w-4 h-4" />
-                        {parsed.length > 1
-                          ? `Add ${parsed.length} Odds`
-                          : 'Add Odd'}
-                      </button>
-                    </form>
-                  );
-                })()}
-
-                {/* Compact Upload / Error Notice */}
-                {screenshotStatus?.state === 'error' && (
-                  <div className="rounded-lg bg-rose-500/10 border border-rose-500/25 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-rose-200">
-                    <div className="flex items-center gap-2">
-                      <AlertCircle className="w-4 h-4 text-rose-400 shrink-0" />
-                      <span>{screenshotStatus.errorMessage}</span>
+                  <div className="bg-[#121722] border border-white/[0.08] rounded-xl px-4 py-3">
+                    <div className="text-[11px] text-slate-400">
+                      Range Hit Record
                     </div>
-                    {lastUploadRef.current && (
+                    <div className="mt-1 flex items-baseline justify-between gap-2">
+                      <span className="font-mono text-lg font-bold text-emerald-300 tabular-nums">
+                        {liveTotalVerif > 0
+                          ? `${((liveRangeHits / liveTotalVerif) * 100).toFixed(0)}%`
+                          : closestInfo?.walkForwardHitRatePct !== null &&
+                              closestInfo?.walkForwardHitRatePct !== undefined
+                            ? `${closestInfo.walkForwardHitRatePct.toFixed(0)}%`
+                            : '—'}
+                      </span>
+                      <span className="font-mono text-[11px] text-slate-400 tabular-nums">
+                        {liveTotalVerif > 0
+                          ? `${liveRangeHits}/${liveTotalVerif} live`
+                          : closestInfo && closestInfo.walkForwardSteps > 0
+                            ? `${closestInfo.walkForwardSteps} tested`
+                            : 'Awaiting'}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="bg-[#121722] border border-white/[0.08] rounded-xl px-4 py-3">
+                    <div className="text-[11px] text-slate-400">
+                      Last {recent20.length || 20} ≥ 2.00x
+                    </div>
+                    <div className="mt-1 flex items-baseline justify-between gap-2">
+                      <span className="font-mono text-lg font-bold text-slate-50 tabular-nums">
+                        {recentAbove2xPct !== null
+                          ? `${recentAbove2xPct.toFixed(0)}%`
+                          : '—'}
+                      </span>
+                      <span className="font-mono text-[11px] text-slate-400 tabular-nums">
+                        Theory 48.5%
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="bg-[#121722] border border-white/[0.08] rounded-xl px-4 py-3 flex flex-col justify-between">
+                    <div className="text-[11px] text-slate-400">
+                      Quick Tools
+                    </div>
+                    <div className="mt-1.5 flex items-center gap-1.5">
                       <button
                         type="button"
-                        onClick={handleRetryScreenshot}
-                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-white/[0.08] hover:bg-white/[0.14] text-slate-100 cursor-pointer"
+                        onClick={() => selectSection('scientific')}
+                        className="flex-1 py-1 px-2 text-[11px] font-medium text-sky-300 bg-sky-500/10 hover:bg-sky-500/20 border border-sky-500/25 rounded-md transition-colors cursor-pointer truncate"
                       >
-                        <RotateCcw className="w-3 h-3" />
-                        Retry
+                        Sci Lab
                       </button>
-                    )}
+                      <button
+                        type="button"
+                        onClick={() => selectSection('live')}
+                        className="flex-1 py-1 px-2 text-[11px] font-medium text-slate-200 bg-white/[0.06] hover:bg-white/[0.12] border border-white/[0.08] rounded-md transition-colors cursor-pointer truncate"
+                      >
+                        Live
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => selectSection('history')}
+                        className="flex-1 py-1 px-2 text-[11px] font-medium text-slate-200 bg-white/[0.06] hover:bg-white/[0.12] border border-white/[0.08] rounded-md transition-colors cursor-pointer truncate"
+                      >
+                        History
+                      </button>
+                    </div>
                   </div>
-                )}
+                </section>
 
-                {screenshotStatus?.state === 'success' && (
-                  <div className="flex items-center justify-between gap-2 text-[11px] font-mono text-emerald-300 px-1">
-                    <span className="truncate">
-                      Read {screenshotStatus.extractedCount} odds · {screenshotStatus.orderNote}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={handleDismissScreenshot}
-                      aria-label="Dismiss scan summary"
-                      className="text-emerald-300/70 hover:text-emerald-200 cursor-pointer shrink-0"
-                    >
-                      <X className="w-3.5 h-3.5" />
-                    </button>
+                {/* Primary Pro 12-Col Workspace (Single-Col Fast Stack on Mobile) */}
+                <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+                  {/* Left 7 Cols: Screenshot / Odd Entry + Immediate Closest-Range Prediction */}
+                  <section className="lg:col-span-7 bg-[#121722] border border-white/[0.09] rounded-xl overflow-hidden">
+                    {/* Input Header Bar */}
+                    <div className="px-4 sm:px-5 py-3.5 border-b border-white/[0.07] flex flex-wrap items-center justify-between gap-3">
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <div className="w-9 h-9 rounded-lg bg-[#0B0E14] border border-white/[0.08] flex items-center justify-center text-sky-400 shrink-0">
+                          {screenshotStatus?.state === 'extracting' ? (
+                            <Loader2 className="w-4 h-4 animate-spin" />
+                          ) : (
+                            <ImageUp className="w-4 h-4" />
+                          )}
+                        </div>
+                        <div className="min-w-0">
+                          <h1 className="text-sm sm:text-base font-semibold text-slate-50 leading-tight tracking-tight">
+                            Quick Entry &amp; Forecast
+                          </h1>
+                          <p className="text-xs text-slate-400 truncate">
+                            {screenshotStatus?.state === 'extracting'
+                              ? ocrProgressText
+                              : 'Upload screenshot or type odd for instant closest range'}
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-2 shrink-0 w-full sm:w-auto">
+                        <input
+                          ref={dashboardFileRef}
+                          type="file"
+                          accept="image/*"
+                          className="hidden"
+                          onChange={(e) => {
+                            const file = e.target.files?.[0];
+                            e.target.value = '';
+                            if (file) {
+                              void handleUploadScreenshot(file, 'merge');
+                            }
+                          }}
+                        />
+                        <button
+                          type="button"
+                          disabled={screenshotStatus?.state === 'extracting'}
+                          onClick={() => dashboardFileRef.current?.click()}
+                          className="flex-1 sm:flex-none min-h-[42px] inline-flex items-center justify-center gap-2 px-4 py-2 text-xs font-semibold text-slate-950 bg-slate-100 hover:bg-white disabled:opacity-50 rounded-lg transition-colors cursor-pointer whitespace-nowrap"
+                        >
+                          <Camera className="w-4 h-4" />
+                          {screenshotStatus?.state === 'extracting'
+                            ? 'Analyzing...'
+                            : 'Upload Screenshot'}
+                        </button>
+                        {!isSampleData && draftPreview.values.length > 0 && (
+                          <button
+                            type="button"
+                            onClick={handleUndoLastOdd}
+                            title="Undo last added odd"
+                            aria-label="Undo last added odd"
+                            className="min-h-[42px] px-3 py-2 inline-flex items-center justify-center gap-1.5 text-xs font-medium text-slate-300 bg-[#0B0E14] hover:bg-white/[0.08] border border-white/[0.09] rounded-lg transition-colors cursor-pointer shrink-0"
+                          >
+                            <RotateCcw className="w-3.5 h-3.5" />
+                            <span className="hidden sm:inline">Undo</span>
+                          </button>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="p-4 sm:p-5 space-y-4">
+                      {/* Step 2: Type Odd(s) + Add Odd Button */}
+                      {(() => {
+                        const parsed = parseNumberInput(
+                          dashboardQuickOdd
+                        ).values.filter((v) => v >= 1.0 && v <= 1000000);
+                        const singlePreviewColor =
+                          parsed.length === 1
+                            ? classifyAviatorColor(parsed[0])
+                            : null;
+                        return (
+                          <form
+                            onSubmit={(e) => {
+                              e.preventDefault();
+                              if (parsed.length === 0) return;
+                              if (parsed.length === 1) {
+                                handleAddSingleOdd(parsed[0], 'manual');
+                              } else {
+                                handleConfirmBatchValues(
+                                  parsed,
+                                  'merge',
+                                  'manual'
+                                );
+                              }
+                              setDashboardQuickOdd('');
+                            }}
+                            className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2"
+                          >
+                            <div className="relative flex-1">
+                              <input
+                                type="text"
+                                inputMode="decimal"
+                                value={dashboardQuickOdd}
+                                onChange={(e) => {
+                                  setDashboardQuickOdd(e.target.value);
+                                }}
+                                placeholder="Type odd (e.g. 1.74 or 1.54, 2.30)"
+                                aria-label="Type one or more Aviator odds"
+                                className="w-full h-11 bg-[#0B0E14] border border-white/[0.12] focus:border-sky-400/70 rounded-lg px-3.5 pr-20 font-mono text-sm text-slate-100 placeholder:text-slate-600 tabular-nums focus:outline-none transition-colors"
+                              />
+                              {singlePreviewColor ? (
+                                <span
+                                  className={`absolute right-3 top-1/2 -translate-y-1/2 font-mono text-xs font-semibold ${AVIATOR_COLOR_THEMES[singlePreviewColor].textClass}`}
+                                >
+                                  {singlePreviewColor}
+                                </span>
+                              ) : parsed.length > 1 ? (
+                                <span className="absolute right-3 top-1/2 -translate-y-1/2 font-mono text-[11px] text-slate-400 tabular-nums">
+                                  {parsed.length} odds
+                                </span>
+                              ) : null}
+                            </div>
+                            <button
+                              type="submit"
+                              disabled={parsed.length === 0}
+                              className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-5 py-2 text-xs font-semibold text-slate-950 bg-emerald-400 hover:bg-emerald-300 disabled:opacity-40 disabled:bg-white/[0.1] disabled:text-slate-300 rounded-lg transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                            >
+                              <PlusCircle className="w-4 h-4" />
+                              {parsed.length > 1
+                                ? `Add ${parsed.length} Odds`
+                                : 'Add Odd'}
+                            </button>
+                          </form>
+                        );
+                      })()}
+
+                      {/* Compact Upload / Error Notice */}
+                      {screenshotStatus?.state === 'error' && (
+                        <div className="rounded-lg bg-rose-500/10 border border-rose-500/25 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-rose-200">
+                          <div className="flex items-center gap-2">
+                            <AlertCircle className="w-4 h-4 text-rose-400 shrink-0" />
+                            <span>{screenshotStatus.errorMessage}</span>
+                          </div>
+                          {lastUploadRef.current && (
+                            <button
+                              type="button"
+                              onClick={handleRetryScreenshot}
+                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-white/[0.08] hover:bg-white/[0.14] text-slate-100 cursor-pointer"
+                            >
+                              <RotateCcw className="w-3 h-3" />
+                              Retry
+                            </button>
+                          )}
+                        </div>
+                      )}
+
+                      {screenshotStatus?.state === 'success' && (
+                        <div className="flex items-center justify-between gap-2 text-[11px] font-mono text-emerald-300 px-1">
+                          <span className="truncate">
+                            Read {screenshotStatus.extractedCount} odds ·{' '}
+                            {screenshotStatus.orderNote}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={handleDismissScreenshot}
+                            aria-label="Dismiss scan summary"
+                            className="text-emerald-300/70 hover:text-emerald-200 cursor-pointer shrink-0"
+                          >
+                            <X className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      )}
+
+                      {/* Step 3: IMMEDIATE Prediction Directly Below Add Odd Button */}
+                      <SimplePredictionBox
+                        prediction={adaptiveResult.prediction}
+                        latestVerification={latestVerification}
+                        verifications={memoryStore.verifications}
+                        recentValues={analysis.values}
+                        isSampleData={isSampleData}
+                        roundCount={analysis.values.length}
+                      />
+
+                      {/* Clean Footer Actions */}
+                      <div className="pt-1 flex flex-wrap items-center justify-between gap-2 border-t border-white/[0.06]">
+                        <button
+                          type="button"
+                          onClick={() => setShowFullDashboard((prev) => !prev)}
+                          className="pt-2 inline-flex items-center gap-1.5 text-xs font-medium text-slate-300 hover:text-slate-50 transition-colors cursor-pointer"
+                        >
+                          {showFullDashboard ? (
+                            <>
+                              <ChevronUp className="w-4 h-4 text-sky-400" />
+                              Hide Full Analysis &amp; Charts
+                            </>
+                          ) : (
+                            <>
+                              <ChevronDown className="w-4 h-4 text-sky-400" />
+                              Show Full Analysis &amp; Charts
+                            </>
+                          )}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => selectSection('scanner')}
+                          className="pt-2 text-xs text-slate-400 hover:text-slate-100 transition-colors cursor-pointer"
+                        >
+                          Edit Scanned Numbers
+                        </button>
+                      </div>
+                    </div>
+                  </section>
+
+                  {/* Right 5 Cols: Loss-Protection Shield + Android Floating Overlay Control */}
+                  <div className="lg:col-span-5 space-y-4">
+                    <LossProtectionCard
+                      chronologicalValues={analysis.values}
+                      guard={sessionGuard}
+                      onUpdateGuard={handleUpdateSessionGuard}
+                    />
+                    <FloatingOverlayControl
+                      supported={overlaySupported}
+                      permissionGranted={overlayPermissionGranted}
+                      running={overlayRunning}
+                      statusMessage={overlayStatusMsg}
+                      onRequestPermission={() => {
+                        void handleRequestOverlayPermission();
+                      }}
+                      onStartOverlay={() => {
+                        void handleStartFloatingOverlay();
+                      }}
+                      onStopOverlay={() => {
+                        void handleStopFloatingOverlay();
+                      }}
+                    />
                   </div>
-                )}
-
-                {/* Step 3: IMMEDIATE Prediction Directly Below Add Odd Button */}
-                <SimplePredictionBox
-                  prediction={adaptiveResult.prediction}
-                  latestVerification={latestVerification}
-                  verifications={memoryStore.verifications}
-                  recentValues={analysis.values}
-                  isSampleData={isSampleData}
-                  roundCount={analysis.values.length}
-                />
-
-                {/* Step 4: Loss-Protection Shield (Psychology, House Reality & Bankroll Stop-Loss) */}
-                <LossProtectionCard
-                  chronologicalValues={analysis.values}
-                  guard={sessionGuard}
-                  onUpdateGuard={handleUpdateSessionGuard}
-                />
-
-                {/* Clean Toggle to Expand Full Details if Wanted */}
-                <div className="pt-1 flex items-center justify-between gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setShowFullDashboard((prev) => !prev)}
-                    className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-400 hover:text-slate-100 transition-colors cursor-pointer"
-                  >
-                    {showFullDashboard ? (
-                      <>
-                        <ChevronUp className="w-4 h-4" />
-                        Hide Full Analysis &amp; Charts
-                      </>
-                    ) : (
-                      <>
-                        <ChevronDown className="w-4 h-4" />
-                        Show Full Analysis &amp; Charts
-                      </>
-                    )}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => selectSection('scanner')}
-                    className="text-xs text-slate-500 hover:text-slate-200 transition-colors cursor-pointer"
-                  >
-                    Edit Scanned Numbers
-                  </button>
                 </div>
-              </section>
 
               {/* Full Detailed Analysis & Charts (Collapsed by Default for Simplicity) */}
               {showFullDashboard && (
@@ -1579,25 +1874,43 @@ export default function App() {
                   />
                 </div>
               )}
-            </div>
-          )}
+              </div>
+            );
+          })()}
 
           {/* 2. Live Tracker */}
           {activeSection === 'live' && (
-            <SplitScreenLiveMode
-              analysis={analysis}
-              prediction={adaptiveResult.prediction}
-              latestVerification={latestVerification}
-              backgroundRoundCount={savedBackgroundRounds}
-              learningEnabled={memoryStore.enabled}
-              onAddOdd={(v) => handleAddSingleOdd(v, 'live')}
-              onUndoLast={handleUndoLastOdd}
-              canUndo={draftPreview.values.length > 0}
-              onUploadScreenshot={handleUploadScreenshot}
-              screenshotStatus={screenshotStatus}
-              onDismissScreenshot={handleDismissScreenshot}
-              onSwitchToFull={() => selectSection('dashboard')}
-            />
+            <div className="space-y-4">
+              <FloatingOverlayControl
+                supported={overlaySupported}
+                permissionGranted={overlayPermissionGranted}
+                running={overlayRunning}
+                statusMessage={overlayStatusMsg}
+                onRequestPermission={() => {
+                  void handleRequestOverlayPermission();
+                }}
+                onStartOverlay={() => {
+                  void handleStartFloatingOverlay();
+                }}
+                onStopOverlay={() => {
+                  void handleStopFloatingOverlay();
+                }}
+              />
+              <SplitScreenLiveMode
+                analysis={analysis}
+                prediction={adaptiveResult.prediction}
+                latestVerification={latestVerification}
+                backgroundRoundCount={savedBackgroundRounds}
+                learningEnabled={memoryStore.enabled}
+                onAddOdd={(v) => handleAddSingleOdd(v, 'live')}
+                onUndoLast={handleUndoLastOdd}
+                canUndo={draftPreview.values.length > 0}
+                onUploadScreenshot={handleUploadScreenshot}
+                screenshotStatus={screenshotStatus}
+                onDismissScreenshot={handleDismissScreenshot}
+                onSwitchToFull={() => selectSection('dashboard')}
+              />
+            </div>
           )}
 
           {/* 3. Add Results */}
@@ -1704,27 +2017,44 @@ export default function App() {
 
           {/* 10. Settings */}
           {activeSection === 'settings' && (
-            <SettingsView
-              dbStats={dbStats}
-              memoryStore={memoryStore}
-              rawInput={rawInput}
-              orderMode={orderMode}
-              savedRoundCount={savedBackgroundRounds}
-              githubRepoInput={githubRepoInput}
-              onGithubRepoChange={handleGithubRepoChange}
-              updateInfo={updateInfo}
-              checkingUpdate={checkingUpdate}
-              updateError={updateError}
-              onCheckForUpdate={() => {
-                void runUpdateCheck(false);
-              }}
-              onToggleLearning={handleToggleLearning}
-              onExportSqlite={handleExportSqlite}
-              onImportSqlite={handleImportSqlite}
-              onExportCsv={handleExportCsv}
-              onRestoreBackup={handleRestoreBackup}
-              onClearAllData={handleClearAllData}
-            />
+            <div className="space-y-6">
+              <FloatingOverlayControl
+                supported={overlaySupported}
+                permissionGranted={overlayPermissionGranted}
+                running={overlayRunning}
+                statusMessage={overlayStatusMsg}
+                onRequestPermission={() => {
+                  void handleRequestOverlayPermission();
+                }}
+                onStartOverlay={() => {
+                  void handleStartFloatingOverlay();
+                }}
+                onStopOverlay={() => {
+                  void handleStopFloatingOverlay();
+                }}
+              />
+              <SettingsView
+                dbStats={dbStats}
+                memoryStore={memoryStore}
+                rawInput={rawInput}
+                orderMode={orderMode}
+                savedRoundCount={savedBackgroundRounds}
+                githubRepoInput={githubRepoInput}
+                onGithubRepoChange={handleGithubRepoChange}
+                updateInfo={updateInfo}
+                checkingUpdate={checkingUpdate}
+                updateError={updateError}
+                onCheckForUpdate={() => {
+                  void runUpdateCheck(false);
+                }}
+                onToggleLearning={handleToggleLearning}
+                onExportSqlite={handleExportSqlite}
+                onImportSqlite={handleImportSqlite}
+                onExportCsv={handleExportCsv}
+                onRestoreBackup={handleRestoreBackup}
+                onClearAllData={handleClearAllData}
+              />
+            </div>
           )}
         </main>
       </div>

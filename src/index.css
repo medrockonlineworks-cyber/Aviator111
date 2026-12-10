@@ -5,9 +5,17 @@
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
 }
 
+:root {
+  --sat: env(safe-area-inset-top, 0px);
+  --sab: env(safe-area-inset-bottom, 0px);
+  --sal: env(safe-area-inset-left, 0px);
+  --sar: env(safe-area-inset-right, 0px);
+}
+
 html {
   scroll-behavior: smooth;
   color-scheme: dark;
+  background-color: #0b0e14;
 }
 
 body {
@@ -15,6 +23,22 @@ body {
   background-color: #0b0e14;
   color: #f1f5f9;
   letter-spacing: 0.005em;
+  min-height: 100dvh;
+  overflow-x: hidden;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.safe-top {
+  padding-top: var(--sat);
+}
+
+.safe-bottom {
+  padding-bottom: var(--sab);
+}
+
+.safe-x {
+  padding-left: var(--sal);
+  padding-right: var(--sar);
 }
 
 .tabular-nums {

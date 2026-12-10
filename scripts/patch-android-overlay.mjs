@@ -1,0 +1,795 @@
+import fs from 'node:fs';
+import path from 'node:path';
+
+const androidRoot = path.resolve(process.cwd(), 'android');
+const javaDir = path.join(
+  androidRoot,
+  'app',
+  'src',
+  'main',
+  'java',
+  'com',
+  'aviatorpredict',
+  'app'
+);
+const manifestPath = path.join(
+  androidRoot,
+  'app',
+  'src',
+  'main',
+  'AndroidManifest.xml'
+);
+const stylesV35Dir = path.join(
+  androidRoot,
+  'app',
+  'src',
+  'main',
+  'res',
+  'values-v35'
+);
+
+if (!fs.existsSync(androidRoot)) {
+  console.error('Android project folder not found. Run `npx cap add android` first.');
+  process.exit(1);
+}
+
+fs.mkdirSync(javaDir, { recursive: true });
+fs.mkdirSync(stylesV35Dir, { recursive: true });
+
+// 1. MainActivity.java: Register FloatingOverlayPlugin + enforce non-overlapping status/nav/IME insets
+const mainActivityJava = `package com.aviatorpredict.app;
+
+import android.graphics.Color;
+import android.os.Bundle;
+import android.view.View;
+import android.view.Window;
+import androidx.core.graphics.Insets;
+import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowCompat;
+import androidx.core.view.WindowInsetsCompat;
+import androidx.core.view.WindowInsetsControllerCompat;
+import com.getcapacitor.BridgeActivity;
+
+public class MainActivity extends BridgeActivity {
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        registerPlugin(FloatingOverlayPlugin.class);
+        super.onCreate(savedInstanceState);
+
+        Window window = getWindow();
+        int bgColor = Color.parseColor("#0B0E14");
+        window.getDecorView().setBackgroundColor(bgColor);
+
+        WindowInsetsControllerCompat controller =
+            WindowCompat.getInsetsController(window, window.getDecorView());
+        if (controller != null) {
+            controller.setAppearanceLightStatusBars(false);
+            controller.setAppearanceLightNavigationBars(false);
+        }
+
+        View contentView = findViewById(android.R.id.content);
+        if (contentView != null) {
+            contentView.setBackgroundColor(bgColor);
+            ViewCompat.setOnApplyWindowInsetsListener(contentView, (view, windowInsets) -> {
+                Insets bars = windowInsets.getInsets(
+                    WindowInsetsCompat.Type.systemBars()
+                        | WindowInsetsCompat.Type.displayCutout()
+                        | WindowInsetsCompat.Type.ime()
+                );
+                view.setPadding(bars.left, bars.top, bars.right, bars.bottom);
+                return WindowInsetsCompat.CONSUMED;
+            });
+            ViewCompat.requestApplyInsets(contentView);
+        }
+    }
+}
+`;
+
+// 2. FloatingOverlayPlugin.java: Capacitor plugin bridging JS <-> Android SYSTEM_ALERT_WINDOW & FloatingOverlayService
+const floatingOverlayPluginJava = `package com.aviatorpredict.app;
+
+import android.content.Context;
+import android.content.Intent;
+import android.net.Uri;
+import android.os.Build;
+import android.provider.Settings;
+import com.getcapacitor.JSObject;
+import com.getcapacitor.Plugin;
+import com.getcapacitor.PluginCall;
+import com.getcapacitor.PluginMethod;
+import com.getcapacitor.annotation.CapacitorPlugin;
+
+@CapacitorPlugin(name = "FloatingOverlay")
+public class FloatingOverlayPlugin extends Plugin {
+
+    private static FloatingOverlayPlugin activeInstance = null;
+
+    @Override
+    public void load() {
+        super.load();
+        activeInstance = this;
+    }
+
+    @Override
+    protected void handleOnDestroy() {
+        if (activeInstance == this) {
+            activeInstance = null;
+        }
+        super.handleOnDestroy();
+    }
+
+    public static void emitOddAdded(double value) {
+        if (activeInstance == null) return;
+        JSObject data = new JSObject();
+        data.put("value", value);
+        activeInstance.notifyListeners("overlayOddAdded", data, true);
+    }
+
+    public static void emitOverlayClosed() {
+        if (activeInstance == null) return;
+        JSObject data = new JSObject();
+        activeInstance.notifyListeners("overlayClosed", data, true);
+    }
+
+    private boolean canDrawOverlays() {
+        Context ctx = getContext();
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) {
+            return true;
+        }
+        return Settings.canDrawOverlays(ctx);
+    }
+
+    @PluginMethod
+    public void checkPermission(PluginCall call) {
+        JSObject ret = new JSObject();
+        ret.put("granted", canDrawOverlays());
+        ret.put("supported", true);
+        call.resolve(ret);
+    }
+
+    @PluginMethod
+    public void requestPermission(PluginCall call) {
+        JSObject ret = new JSObject();
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !canDrawOverlays()) {
+            Intent intent = new Intent(
+                Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                Uri.parse("package:" + getContext().getPackageName())
+            );
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            getContext().startActivity(intent);
+            ret.put("opened", true);
+        } else {
+            ret.put("opened", false);
+        }
+        call.resolve(ret);
+    }
+
+    @PluginMethod
+    public void startOverlay(PluginCall call) {
+        JSObject ret = new JSObject();
+        if (!canDrawOverlays()) {
+            ret.put("started", false);
+            ret.put("needsPermission", true);
+            call.resolve(ret);
+            return;
+        }
+
+        Intent intent = new Intent(getContext(), FloatingOverlayService.class);
+        intent.setAction(FloatingOverlayService.ACTION_START_OR_UPDATE);
+        attachPayload(intent, call);
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            getContext().startForegroundService(intent);
+        } else {
+            getContext().startService(intent);
+        }
+
+        ret.put("started", true);
+        ret.put("needsPermission", false);
+        call.resolve(ret);
+    }
+
+    @PluginMethod
+    public void updateData(PluginCall call) {
+        JSObject ret = new JSObject();
+        if (!FloatingOverlayService.isServiceRunning()) {
+            ret.put("updated", false);
+            call.resolve(ret);
+            return;
+        }
+
+        Intent intent = new Intent(getContext(), FloatingOverlayService.class);
+        intent.setAction(FloatingOverlayService.ACTION_START_OR_UPDATE);
+        attachPayload(intent, call);
+        getContext().startService(intent);
+
+        ret.put("updated", true);
+        call.resolve(ret);
+    }
+
+    @PluginMethod
+    public void stopOverlay(PluginCall call) {
+        Intent intent = new Intent(getContext(), FloatingOverlayService.class);
+        getContext().stopService(intent);
+        JSObject ret = new JSObject();
+        ret.put("stopped", true);
+        call.resolve(ret);
+    }
+
+    @PluginMethod
+    public void isRunning(PluginCall call) {
+        JSObject ret = new JSObject();
+        ret.put("running", FloatingOverlayService.isServiceRunning());
+        call.resolve(ret);
+    }
+
+    private void attachPayload(Intent intent, PluginCall call) {
+        intent.putExtra("pointText", call.getString("pointText", "--"));
+        intent.putExtra("colorLabel", call.getString("colorLabel", "Blue"));
+        intent.putExtra("rangeText", call.getString("rangeText", "1.00x – 2.85x"));
+        intent.putExtra("subBandsText", call.getString("subBandsText", ""));
+        intent.putExtra("coverageText", call.getString("coverageText", ""));
+        intent.putExtra("lastOddText", call.getString("lastOddText", "Last: --"));
+        intent.putExtra("verdictText", call.getString("verdictText", ""));
+        intent.putExtra("roundCount", call.getInt("roundCount", 0));
+    }
+}
+`;
+
+// 3. FloatingOverlayService.java: Draggable, collapsible native floating mini-panel over any app/website
+const floatingOverlayServiceJava = `package com.aviatorpredict.app;
+
+import android.app.Notification;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.app.PendingIntent;
+import android.app.Service;
+import android.content.Context;
+import android.content.Intent;
+import android.content.pm.ServiceInfo;
+import android.graphics.Color;
+import android.graphics.PixelFormat;
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
+import android.os.Build;
+import android.os.Handler;
+import android.os.IBinder;
+import android.os.Looper;
+import android.provider.Settings;
+import android.text.InputType;
+import android.util.TypedValue;
+import android.view.Gravity;
+import android.view.MotionEvent;
+import android.view.View;
+import android.view.WindowManager;
+import android.view.inputmethod.InputMethodManager;
+import android.widget.Button;
+import android.widget.EditText;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+import androidx.core.app.NotificationCompat;
+
+public class FloatingOverlayService extends Service {
+
+    public static final String ACTION_START_OR_UPDATE = "com.aviatorpredict.app.OVERLAY_UPDATE";
+    public static final String ACTION_STOP = "com.aviatorpredict.app.OVERLAY_STOP";
+    private static final String CHANNEL_ID = "aviator_floating_overlay_ch";
+    private static final int NOTIFICATION_ID = 7071;
+
+    private static volatile boolean running = false;
+
+    private WindowManager windowManager;
+    private WindowManager.LayoutParams layoutParams;
+    private LinearLayout rootContainer;
+    private LinearLayout bodyContainer;
+    private TextView headerTitle;
+    private TextView toggleBtn;
+    private TextView pointTextView;
+    private TextView rangeTextView;
+    private TextView subBandsTextView;
+    private TextView coverageTextView;
+    private TextView lastOddTextView;
+    private TextView verdictTextView;
+    private EditText oddInput;
+    private boolean isCollapsed = false;
+    private boolean isFocusable = false;
+
+    public static boolean isServiceRunning() {
+        return running;
+    }
+
+    @Override
+    public IBinder onBind(Intent intent) {
+        return null;
+    }
+
+    @Override
+    public void onCreate() {
+        super.onCreate();
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !Settings.canDrawOverlays(this)) {
+            stopSelf();
+            return;
+        }
+        startAsForeground();
+        createOverlayView();
+        running = true;
+    }
+
+    @Override
+    public int onStartCommand(Intent intent, int flags, int startId) {
+        if (intent != null && ACTION_STOP.equals(intent.getAction())) {
+            stopSelf();
+            return START_NOT_STICKY;
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !Settings.canDrawOverlays(this)) {
+            stopSelf();
+            return START_NOT_STICKY;
+        }
+        if (rootContainer == null) {
+            startAsForeground();
+            createOverlayView();
+        }
+        running = true;
+        if (intent != null) {
+            updateOverlayUi(intent);
+        }
+        return START_STICKY;
+    }
+
+    @Override
+    public void onDestroy() {
+        running = false;
+        if (windowManager != null && rootContainer != null) {
+            try {
+                windowManager.removeView(rootContainer);
+            } catch (Exception ignored) {
+            }
+            rootContainer = null;
+        }
+        FloatingOverlayPlugin.emitOverlayClosed();
+        super.onDestroy();
+    }
+
+    private void startAsForeground() {
+        NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && nm != null) {
+            NotificationChannel channel = new NotificationChannel(
+                CHANNEL_ID,
+                "Aviator Predict Floating Overlay",
+                NotificationManager.IMPORTANCE_LOW
+            );
+            channel.setDescription("Keeps the draggable closest-range overlay active over other apps");
+            channel.setShowBadge(false);
+            nm.createNotificationChannel(channel);
+        }
+
+        Intent openAppIntent = new Intent(this, MainActivity.class);
+        openAppIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        int piFlags = Build.VERSION.SDK_INT >= Build.VERSION_CODES.M
+            ? PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT
+            : PendingIntent.FLAG_UPDATE_CURRENT;
+        PendingIntent openPending = PendingIntent.getActivity(this, 0, openAppIntent, piFlags);
+
+        Intent stopIntent = new Intent(this, FloatingOverlayService.class);
+        stopIntent.setAction(ACTION_STOP);
+        PendingIntent stopPending = PendingIntent.getService(this, 1, stopIntent, piFlags);
+
+        Notification notif = new NotificationCompat.Builder(this, CHANNEL_ID)
+            .setContentTitle("Aviator Predict Overlay Active")
+            .setContentText("Drag panel on screen or tap to open full app")
+            .setSmallIcon(android.R.drawable.ic_dialog_info)
+            .setOngoing(true)
+            .setPriority(NotificationCompat.PRIORITY_LOW)
+            .setContentIntent(openPending)
+            .addAction(android.R.drawable.ic_menu_close_clear_cancel, "Close", stopPending)
+            .build();
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            startForeground(NOTIFICATION_ID, notif, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE);
+        } else {
+            startForeground(NOTIFICATION_ID, notif);
+        }
+    }
+
+    private int dp(int value) {
+        return Math.round(
+            TypedValue.applyDimension(
+                TypedValue.COMPLEX_UNIT_DIP,
+                value,
+                getResources().getDisplayMetrics()
+            )
+        );
+    }
+
+    private GradientDrawable roundedBg(String fillHex, String strokeHex, int radiusDp) {
+        GradientDrawable gd = new GradientDrawable();
+        gd.setColor(Color.parseColor(fillHex));
+        gd.setCornerRadius(dp(radiusDp));
+        gd.setStroke(dp(1), Color.parseColor(strokeHex));
+        return gd;
+    }
+
+    private void setOverlayFocusable(boolean focusable) {
+        if (windowManager == null || rootContainer == null || layoutParams == null) return;
+        if (this.isFocusable == focusable) return;
+        this.isFocusable = focusable;
+        if (focusable) {
+            layoutParams.flags = WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
+                | WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH;
+        } else {
+            layoutParams.flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+                | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL;
+        }
+        try {
+            windowManager.updateViewLayout(rootContainer, layoutParams);
+        } catch (Exception ignored) {
+        }
+    }
+
+    private void createOverlayView() {
+        windowManager = (WindowManager) getSystemService(WINDOW_SERVICE);
+        if (windowManager == null) return;
+
+        int overlayType = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
+            ? WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+            : WindowManager.LayoutParams.TYPE_PHONE;
+
+        layoutParams = new WindowManager.LayoutParams(
+            dp(254),
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            overlayType,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+                | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
+            PixelFormat.TRANSLUCENT
+        );
+        layoutParams.gravity = Gravity.TOP | Gravity.START;
+        layoutParams.x = dp(16);
+        layoutParams.y = dp(96);
+
+        rootContainer = new LinearLayout(this);
+        rootContainer.setOrientation(LinearLayout.VERTICAL);
+        rootContainer.setBackground(roundedBg("#F20E131D", "#334155", 14));
+        rootContainer.setElevation(dp(10));
+
+        // Release keyboard focus when user taps outside the overlay
+        rootContainer.setOnTouchListener((v, event) -> {
+            if (event.getAction() == MotionEvent.ACTION_OUTSIDE && isFocusable) {
+                hideKeyboardAndReleaseFocus();
+            }
+            return false;
+        });
+
+        // Header Bar (Drag Handle + Collapse + Close)
+        LinearLayout headerBar = new LinearLayout(this);
+        headerBar.setOrientation(LinearLayout.HORIZONTAL);
+        headerBar.setGravity(Gravity.CENTER_VERTICAL);
+        headerBar.setPadding(dp(11), dp(8), dp(8), dp(8));
+        headerBar.setBackground(roundedBg("#141B29", "#263244", 12));
+
+        headerTitle = new TextView(this);
+        headerTitle.setText("Aviator Predict");
+        headerTitle.setTextColor(Color.parseColor("#F8FAFC"));
+        headerTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        headerTitle.setTypeface(Typeface.DEFAULT_BOLD);
+        LinearLayout.LayoutParams titleLp = new LinearLayout.LayoutParams(
+            0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f
+        );
+        headerBar.addView(headerTitle, titleLp);
+
+        TextView openBtn = makeHeaderIconButton("App", "#38BDF8");
+        openBtn.setOnClickListener(v -> {
+            hideKeyboardAndReleaseFocus();
+            Intent openIntent = new Intent(this, MainActivity.class);
+            openIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+            startActivity(openIntent);
+        });
+        headerBar.addView(openBtn);
+
+        toggleBtn = makeHeaderIconButton("–", "#CBD5E1");
+        toggleBtn.setOnClickListener(v -> {
+            isCollapsed = !isCollapsed;
+            bodyContainer.setVisibility(isCollapsed ? View.GONE : View.VISIBLE);
+            toggleBtn.setText(isCollapsed ? "+" : "–");
+            layoutParams.width = isCollapsed ? dp(178) : dp(254);
+            if (isCollapsed) {
+                hideKeyboardAndReleaseFocus();
+            }
+            try {
+                windowManager.updateViewLayout(rootContainer, layoutParams);
+            } catch (Exception ignored) {
+            }
+        });
+        headerBar.addView(toggleBtn);
+
+        TextView closeBtn = makeHeaderIconButton("✕", "#FB7185");
+        closeBtn.setOnClickListener(v -> stopSelf());
+        headerBar.addView(closeBtn);
+
+        // Make header draggable across the entire screen
+        headerBar.setOnTouchListener(new View.OnTouchListener() {
+            private int initialX;
+            private int initialY;
+            private float initialTouchX;
+            private float initialTouchY;
+
+            @Override
+            public boolean onTouch(View v, MotionEvent event) {
+                switch (event.getAction()) {
+                    case MotionEvent.ACTION_DOWN:
+                        initialX = layoutParams.x;
+                        initialY = layoutParams.y;
+                        initialTouchX = event.getRawX();
+                        initialTouchY = event.getRawY();
+                        return true;
+                    case MotionEvent.ACTION_MOVE:
+                        layoutParams.x = initialX + Math.round(event.getRawX() - initialTouchX);
+                        layoutParams.y = initialY + Math.round(event.getRawY() - initialTouchY);
+                        try {
+                            windowManager.updateViewLayout(rootContainer, layoutParams);
+                        } catch (Exception ignored) {
+                        }
+                        return true;
+                }
+                return false;
+            }
+        });
+
+        rootContainer.addView(headerBar);
+
+        // Expandable Body
+        bodyContainer = new LinearLayout(this);
+        bodyContainer.setOrientation(LinearLayout.VERTICAL);
+        bodyContainer.setPadding(dp(11), dp(8), dp(11), dp(10));
+
+        // Closest Range Row
+        TextView rangeLabel = new TextView(this);
+        rangeLabel.setText("CLOSEST RANGE");
+        rangeLabel.setTextColor(Color.parseColor("#94A3B8"));
+        rangeLabel.setTextSize(TypedValue.COMPLEX_UNIT_SP, 9);
+        bodyContainer.addView(rangeLabel);
+
+        rangeTextView = new TextView(this);
+        rangeTextView.setText("1.00x – 2.85x");
+        rangeTextView.setTextColor(Color.parseColor("#6EE7B7"));
+        rangeTextView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 19);
+        rangeTextView.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
+        bodyContainer.addView(rangeTextView);
+
+        // Center Point + Coverage
+        pointTextView = new TextView(this);
+        pointTextView.setText("Center: 1.94x (Blue)");
+        pointTextView.setTextColor(Color.parseColor("#E2E8F0"));
+        pointTextView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
+        pointTextView.setTypeface(Typeface.MONOSPACE);
+        pointTextView.setPadding(0, dp(2), 0, 0);
+        bodyContainer.addView(pointTextView);
+
+        subBandsTextView = new TextView(this);
+        subBandsTextView.setText("Core 1.03-2.35x  |  Wide 1.00-4.40x");
+        subBandsTextView.setTextColor(Color.parseColor("#94A3B8"));
+        subBandsTextView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10);
+        subBandsTextView.setTypeface(Typeface.MONOSPACE);
+        subBandsTextView.setPadding(0, dp(2), 0, 0);
+        bodyContainer.addView(subBandsTextView);
+
+        coverageTextView = new TextView(this);
+        coverageTextView.setText("~64% inside · >=2x 49%");
+        coverageTextView.setTextColor(Color.parseColor("#38BDF8"));
+        coverageTextView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10);
+        coverageTextView.setTypeface(Typeface.MONOSPACE);
+        coverageTextView.setPadding(0, dp(2), 0, 0);
+        bodyContainer.addView(coverageTextView);
+
+        // Last Odd + Previous Verdict
+        lastOddTextView = new TextView(this);
+        lastOddTextView.setText("Last: --");
+        lastOddTextView.setTextColor(Color.parseColor("#CBD5E1"));
+        lastOddTextView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10);
+        lastOddTextView.setTypeface(Typeface.MONOSPACE);
+        lastOddTextView.setPadding(0, dp(5), 0, 0);
+        bodyContainer.addView(lastOddTextView);
+
+        verdictTextView = new TextView(this);
+        verdictTextView.setText("RNG estimate · not guaranteed");
+        verdictTextView.setTextColor(Color.parseColor("#94A3B8"));
+        verdictTextView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 9);
+        verdictTextView.setTypeface(Typeface.MONOSPACE);
+        verdictTextView.setPadding(0, dp(2), 0, dp(6));
+        bodyContainer.addView(verdictTextView);
+
+        // Quick Add Odd Input Row right inside the floating panel
+        LinearLayout inputRow = new LinearLayout(this);
+        inputRow.setOrientation(LinearLayout.HORIZONTAL);
+        inputRow.setGravity(Gravity.CENTER_VERTICAL);
+
+        oddInput = new EditText(this);
+        oddInput.setHint("Type odd (1.74)");
+        oddInput.setHintTextColor(Color.parseColor("#64748B"));
+        oddInput.setTextColor(Color.parseColor("#F8FAFC"));
+        oddInput.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        oddInput.setTypeface(Typeface.MONOSPACE);
+        oddInput.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL);
+        oddInput.setSingleLine(true);
+        oddInput.setPadding(dp(8), dp(6), dp(8), dp(6));
+        oddInput.setBackground(roundedBg("#0B0E14", "#334155", 8));
+        oddInput.setOnTouchListener((v, event) -> {
+            if (event.getAction() == MotionEvent.ACTION_UP) {
+                setOverlayFocusable(true);
+                oddInput.requestFocus();
+                new Handler(Looper.getMainLooper()).postDelayed(() -> {
+                    InputMethodManager imm = (InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE);
+                    if (imm != null) {
+                        imm.showSoftInput(oddInput, InputMethodManager.SHOW_IMPLICIT);
+                    }
+                }, 60);
+            }
+            return false;
+        });
+
+        LinearLayout.LayoutParams inputLp = new LinearLayout.LayoutParams(
+            0, dp(34), 1f
+        );
+        inputLp.setMargins(0, 0, dp(6), 0);
+        inputRow.addView(oddInput, inputLp);
+
+        Button addBtn = new Button(this);
+        addBtn.setText("Add");
+        addBtn.setAllCaps(false);
+        addBtn.setTextColor(Color.parseColor("#020617"));
+        addBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
+        addBtn.setTypeface(Typeface.DEFAULT_BOLD);
+        addBtn.setPadding(dp(10), 0, dp(10), 0);
+        addBtn.setMinWidth(0);
+        addBtn.setMinimumWidth(0);
+        addBtn.setBackground(roundedBg("#34D399", "#34D399", 8));
+        addBtn.setOnClickListener(v -> {
+            String raw = oddInput.getText().toString().trim().replace("x", "").replace("X", "");
+            try {
+                double val = Double.parseDouble(raw);
+                if (val >= 1.0 && val <= 1000000.0) {
+                    oddInput.setText("");
+                    lastOddTextView.setText(String.format("Added: %.2fx · updating...", val));
+                    FloatingOverlayPlugin.emitOddAdded(val);
+                    hideKeyboardAndReleaseFocus();
+                }
+            } catch (NumberFormatException ignored) {
+            }
+        });
+        LinearLayout.LayoutParams btnLp = new LinearLayout.LayoutParams(
+            dp(54), dp(34)
+        );
+        inputRow.addView(addBtn, btnLp);
+
+        bodyContainer.addView(inputRow);
+        rootContainer.addView(bodyContainer);
+
+        windowManager.addView(rootContainer, layoutParams);
+    }
+
+    private TextView makeHeaderIconButton(String label, String colorHex) {
+        TextView tv = new TextView(this);
+        tv.setText(label);
+        tv.setTextColor(Color.parseColor(colorHex));
+        tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
+        tv.setTypeface(Typeface.DEFAULT_BOLD);
+        tv.setPadding(dp(7), dp(3), dp(7), dp(3));
+        return tv;
+    }
+
+    private void hideKeyboardAndReleaseFocus() {
+        if (oddInput != null) {
+            InputMethodManager imm = (InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE);
+            if (imm != null) {
+                imm.hideSoftInputFromWindow(oddInput.getWindowToken(), 0);
+            }
+            oddInput.clearFocus();
+        }
+        setOverlayFocusable(false);
+    }
+
+    private void updateOverlayUi(Intent intent) {
+        String pointText = intent.getStringExtra("pointText");
+        String colorLabel = intent.getStringExtra("colorLabel");
+        String rangeText = intent.getStringExtra("rangeText");
+        String subBandsText = intent.getStringExtra("subBandsText");
+        String coverageText = intent.getStringExtra("coverageText");
+        String lastOddText = intent.getStringExtra("lastOddText");
+        String verdictText = intent.getStringExtra("verdictText");
+
+        if (rangeTextView != null && rangeText != null) {
+            rangeTextView.setText(rangeText);
+        }
+        if (pointTextView != null && pointText != null) {
+            pointTextView.setText("Center: " + pointText + (colorLabel != null ? " (" + colorLabel + ")" : ""));
+        }
+        if (subBandsTextView != null && subBandsText != null) {
+            subBandsTextView.setText(subBandsText);
+        }
+        if (coverageTextView != null && coverageText != null) {
+            coverageTextView.setText(coverageText);
+        }
+        if (lastOddTextView != null && lastOddText != null) {
+            lastOddTextView.setText(lastOddText);
+        }
+        if (verdictTextView != null && verdictText != null) {
+            verdictTextView.setText(verdictText);
+            if (verdictText.startsWith("PREV: HIT")) {
+                verdictTextView.setTextColor(Color.parseColor("#6EE7B7"));
+            } else if (verdictText.startsWith("PREV: MISS")) {
+                verdictTextView.setTextColor(Color.parseColor("#FDA4AF"));
+            } else {
+                verdictTextView.setTextColor(Color.parseColor("#94A3B8"));
+            }
+        }
+    }
+}
+`;
+
+// 4. values-v35/styles.xml: Dark status/nav bar + API 35 safe-area enforcement
+const stylesV35Xml = `<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="AppTheme.NoActionBar" parent="Theme.AppCompat.DayNight.NoActionBar">
+        <item name="windowActionBar">false</item>
+        <item name="windowNoTitle">true</item>
+        <item name="android:background">#0B0E14</item>
+        <item name="android:windowBackground">#0B0E14</item>
+        <item name="android:statusBarColor">#0B0E14</item>
+        <item name="android:navigationBarColor">#0B0E14</item>
+        <item name="android:windowOptOutEdgeToEdgeEnforcement">true</item>
+    </style>
+</resources>
+`;
+
+fs.writeFileSync(path.join(javaDir, 'MainActivity.java'), mainActivityJava, 'utf8');
+fs.writeFileSync(
+  path.join(javaDir, 'FloatingOverlayPlugin.java'),
+  floatingOverlayPluginJava,
+  'utf8'
+);
+fs.writeFileSync(
+  path.join(javaDir, 'FloatingOverlayService.java'),
+  floatingOverlayServiceJava,
+  'utf8'
+);
+fs.writeFileSync(path.join(stylesV35Dir, 'styles.xml'), stylesV35Xml, 'utf8');
+
+// 5. Patch AndroidManifest.xml with SYSTEM_ALERT_WINDOW, FOREGROUND_SERVICE_SPECIAL_USE, and service declaration
+if (fs.existsSync(manifestPath)) {
+  let manifest = fs.readFileSync(manifestPath, 'utf8');
+
+  const permissions = [
+    '<uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />',
+    '<uses-permission android:name="android.permission.FOREGROUND_SERVICE" />',
+    '<uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />',
+    '<uses-permission android:name="android.permission.POST_NOTIFICATIONS" />',
+  ];
+
+  const missingPerms = permissions.filter((p) => !manifest.includes(p));
+  if (missingPerms.length > 0) {
+    manifest = manifest.replace(
+      '<application',
+      `${missingPerms.map((p) => `    ${p}`).join('\n')}\n\n    <application`
+    );
+  }
+
+  if (!manifest.includes('android:name=".FloatingOverlayService"')) {
+    const serviceBlock = `
+        <service
+            android:name=".FloatingOverlayService"
+            android:enabled="true"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Draggable floating probability overlay displayed over other apps at user request" />
+        </service>
+    </application>`;
+    manifest = manifest.replace('</application>', serviceBlock);
+  }
+
+  fs.writeFileSync(manifestPath, manifest, 'utf8');
+}
+
+console.log(
+  'Patched Android project with Safe-Area WindowInsets, FloatingOverlayPlugin, FloatingOverlayService, and SYSTEM_ALERT_WINDOW manifest permissions.'
+);
