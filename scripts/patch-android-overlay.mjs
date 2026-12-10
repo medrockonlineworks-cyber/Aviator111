@@ -1288,7 +1288,7 @@ public class FloatingOverlayService extends Service {
         return result;
     }
 
-    private boolean approxEqual(double a, double b) {
+    private static boolean approxEqual(double a, double b) {
         return Math.abs(a - b) < 0.006;
     }
 
