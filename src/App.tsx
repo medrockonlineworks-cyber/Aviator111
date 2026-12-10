@@ -72,8 +72,10 @@ import {
   loadFairnessAuditLog,
 } from './lib/fairness';
 import {
+  ackPendingOverlayOdds,
   buildOverlayPayload,
   checkOverlayPermission,
+  drainPendingOverlayOdds,
   isAutoRecordRunning,
   isFloatingOverlayRunning,
   isNativeAndroidOverlaySupported,
@@ -1215,10 +1217,58 @@ export default function App() {
     [activeSection]
   );
 
+  const getOverlayHistorySnapshot = useCallback(() => {
+    if (isSampleData || analysis.values.length === 0) {
+      return { values: [] as number[], timestamps: [] as number[] };
+    }
+    const vals = analysis.values;
+    const ts =
+      allSqliteRows.length === vals.length
+        ? allSqliteRows.map((r) => r.recordedAt)
+        : [];
+    return { values: vals, timestamps: ts };
+  }, [isSampleData, analysis.values, allSqliteRows]);
+
   // Keep fresh refs so native overlay events always use latest React state
-  const overlayAddOddRef = useRef<(v: number) => void>(() => {});
-  overlayAddOddRef.current = (v: number) => {
+  const overlayAddOddRef = useRef<
+    (v: number, meta?: { id?: number; timestamp?: number }) => void
+  >(() => {});
+  overlayAddOddRef.current = (
+    v: number,
+    meta?: { id?: number; timestamp?: number }
+  ) => {
     handleAddSingleOdd(v, 'live');
+    if (meta?.id && meta.id > 0) {
+      void ackPendingOverlayOdds(meta.id);
+    }
+  };
+
+  const overlayPendingBatchRef = useRef<
+    (pending: Array<{ id: number; value: number; timestamp: number }>) => void
+  >(() => {});
+  overlayPendingBatchRef.current = (pending) => {
+    if (pending.length === 0) return;
+    setRefreshNotice(null);
+    if (pending.length === 1) {
+      handleAddSingleOdd(pending[0].value, 'live');
+      return;
+    }
+    const existing = isSampleData ? [] : parseNumberInput(rawInput).values;
+    const chronoAdded = pending.map((p) => p.value);
+    const orderedAdded =
+      orderMode === 'newest-first' ? [...chronoAdded].reverse() : chronoAdded;
+    const extended =
+      orderMode === 'newest-first'
+        ? [...orderedAdded, ...existing]
+        : [...existing, ...orderedAdded];
+    const nextText = formatSequenceRows(extended);
+    setDedupeNotice(null);
+    updateUserInput(nextText, orderMode);
+    runAnalysis(nextText, DEFAULT_THRESHOLDS, {
+      source: 'manual',
+      sqliteSource: 'live',
+      recordInBackground: true,
+    });
   };
 
   const overlayHistorySyncRef = useRef<(valuesNewestFirst: number[]) => void>(
@@ -1240,11 +1290,13 @@ export default function App() {
       orderMode
     );
     if (!isSampleData && mergedResult.addedCount === 0) {
-      // Bar already matches our latest history — still push fresh prediction back to overlay
+      const snap = getOverlayHistorySnapshot();
       const payload = buildOverlayPayload(
         adaptiveResult.prediction,
         latestVerification,
-        analysis.values.length
+        analysis.values.length,
+        snap.values,
+        snap.timestamps
       );
       void updateFloatingOverlay(payload);
       return;
@@ -1269,42 +1321,21 @@ export default function App() {
     });
   };
 
-  // Queue rapid multi-crash emissions (e.g. 2 instant 1.00x crashes) so each commits sequentially
-  const overlayOddQueueRef = useRef<number[]>([]);
-  const overlayQueueTimerRef = useRef<ReturnType<typeof setTimeout> | null>(
-    null
-  );
-
-  const enqueueOverlayOdd = useCallback((val: number) => {
-    const drainNext = () => {
-      const next = overlayOddQueueRef.current.shift();
-      if (typeof next === 'number') {
-        overlayAddOddRef.current(next);
-        overlayQueueTimerRef.current = setTimeout(drainNext, 120);
-      } else {
-        overlayQueueTimerRef.current = null;
-      }
-    };
-
-    if (overlayQueueTimerRef.current === null) {
-      overlayAddOddRef.current(val);
-      overlayQueueTimerRef.current = setTimeout(drainNext, 120);
-    } else {
-      overlayOddQueueRef.current.push(val);
-    }
-  }, []);
-
   const refreshOverlayStatus = useCallback(async () => {
     const perm = await checkOverlayPermission();
     setOverlaySupported(perm.supported || isNativeAndroidOverlaySupported());
     setOverlayPermissionGranted(perm.granted);
     if (perm.supported) {
-      const [running, autoActive] = await Promise.all([
+      const [running, autoActive, pendingOdds] = await Promise.all([
         isFloatingOverlayRunning(),
         isAutoRecordRunning(),
+        drainPendingOverlayOdds(),
       ]);
       setOverlayRunning(running);
       setOverlayAutoRecordActive(running && autoActive);
+      if (pendingOdds.length > 0) {
+        overlayPendingBatchRef.current(pendingOdds);
+      }
     }
   }, []);
 
@@ -1318,8 +1349,8 @@ export default function App() {
     window.addEventListener('focus', onFocusOrVisible);
     document.addEventListener('visibilitychange', onFocusOrVisible);
     const unsubscribe = subscribeFloatingOverlayEvents({
-      onOddAdded: (val) => {
-        enqueueOverlayOdd(val);
+      onOddAdded: (val, meta) => {
+        overlayAddOddRef.current(val, meta);
       },
       onHistorySynced: (valuesNewestFirst) => {
         overlayHistorySyncRef.current(valuesNewestFirst);
@@ -1340,20 +1371,19 @@ export default function App() {
       window.removeEventListener('focus', onFocusOrVisible);
       document.removeEventListener('visibilitychange', onFocusOrVisible);
       unsubscribe();
-      if (overlayQueueTimerRef.current !== null) {
-        clearTimeout(overlayQueueTimerRef.current);
-        overlayQueueTimerRef.current = null;
-      }
     };
-  }, [refreshOverlayStatus, enqueueOverlayOdd]);
+  }, [refreshOverlayStatus]);
 
-  // Push live Closest-Range prediction updates straight into the active Android Floating Overlay
+  // Push live Closest-Range prediction updates + history snapshot straight into the active Android Floating Overlay
   useEffect(() => {
     if (!overlayRunning || !overlaySupported) return;
+    const snap = getOverlayHistorySnapshot();
     const payload = buildOverlayPayload(
       adaptiveResult.prediction,
       latestVerification,
-      analysis.values.length
+      isSampleData ? 0 : analysis.values.length,
+      snap.values,
+      snap.timestamps
     );
     void updateFloatingOverlay(payload);
   }, [
@@ -1362,6 +1392,8 @@ export default function App() {
     adaptiveResult.prediction,
     latestVerification,
     analysis.values.length,
+    isSampleData,
+    getOverlayHistorySnapshot,
   ]);
 
   const handleRequestOverlayPermission = async () => {
@@ -1372,10 +1404,13 @@ export default function App() {
   };
 
   const handleStartFloatingOverlay = async () => {
+    const snap = getOverlayHistorySnapshot();
     const payload = buildOverlayPayload(
       adaptiveResult.prediction,
       latestVerification,
-      analysis.values.length
+      isSampleData ? 0 : analysis.values.length,
+      snap.values,
+      snap.timestamps
     );
     const res = await startFloatingOverlay(payload);
     if (res.needsPermission) {
@@ -1400,10 +1435,13 @@ export default function App() {
 
   const handleStartAutoRecord = async () => {
     if (!overlayRunning) {
+      const snap = getOverlayHistorySnapshot();
       const payload = buildOverlayPayload(
         adaptiveResult.prediction,
         latestVerification,
-        analysis.values.length
+        isSampleData ? 0 : analysis.values.length,
+        snap.values,
+        snap.timestamps
       );
       const startedRes = await startFloatingOverlay(payload);
       if (startedRes.needsPermission) {

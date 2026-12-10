@@ -10,10 +10,20 @@ export interface FloatingOverlayPayload {
   lastOddText: string;
   verdictText: string;
   roundCount: number;
+  recentHistoryCsv?: string;
+  recentTimestampsCsv?: string;
+}
+
+export interface PendingOverlayOdd {
+  id: number;
+  value: number;
+  timestamp: number;
 }
 
 interface OverlayEventPayload {
+  id?: number;
   value?: number;
+  timestamp?: number;
   values?: unknown[];
   active?: boolean;
   status?: string;
@@ -41,6 +51,8 @@ interface CapacitorOverlayPlugin {
   }>;
   stopAutoRecord?(): Promise<{ stopped: boolean }>;
   isAutoRecordRunning?(): Promise<{ active: boolean }>;
+  drainPendingOdds?(): Promise<{ odds?: PendingOverlayOdd[] }>;
+  ackPendingOdds?(opts: { upToId: number }): Promise<{ ok: boolean }>;
   addListener?(
     eventName: OverlayEventName,
     listener: (data: OverlayEventPayload) => void
@@ -77,8 +89,31 @@ export function isNativeAndroidOverlaySupported(): boolean {
 export function buildOverlayPayload(
   prediction: NextRoundPrediction | null,
   _latestVerification: VerificationEntry | null,
-  roundCount: number
+  roundCount: number,
+  chronologicalValues?: number[],
+  chronologicalTimestamps?: number[]
 ): FloatingOverlayPayload {
+  const MAX_SYNC = 240;
+  const slicedVals =
+    chronologicalValues && chronologicalValues.length > 0
+      ? chronologicalValues.slice(-MAX_SYNC)
+      : [];
+  const recentHistoryCsv =
+    slicedVals.length > 0
+      ? slicedVals.map((v) => v.toFixed(2)).join(',')
+      : '';
+  const slicedTs =
+    chronologicalTimestamps &&
+    chronologicalValues &&
+    chronologicalTimestamps.length === chronologicalValues.length &&
+    slicedVals.length > 0
+      ? chronologicalTimestamps.slice(-MAX_SYNC)
+      : [];
+  const recentTimestampsCsv =
+    slicedTs.length === slicedVals.length && slicedTs.length > 0
+      ? slicedTs.map((t) => Math.round(t)).join(',')
+      : '';
+
   if (!prediction) {
     return {
       pointText: '--',
@@ -89,6 +124,8 @@ export function buildOverlayPayload(
       lastOddText: 'After --',
       verdictText: '',
       roundCount,
+      recentHistoryCsv,
+      recentTimestampsCsv,
     };
   }
 
@@ -107,6 +144,8 @@ export function buildOverlayPayload(
     lastOddText: `After ${formatNumber(prediction.lastValue)}x (${lastColor})`,
     verdictText: '',
     roundCount,
+    recentHistoryCsv,
+    recentTimestampsCsv,
   };
 }
 
@@ -222,8 +261,47 @@ export async function isAutoRecordRunning(): Promise<boolean> {
   }
 }
 
+export async function drainPendingOverlayOdds(): Promise<PendingOverlayOdd[]> {
+  const plugin = getOverlayPlugin();
+  if (!plugin || typeof plugin.drainPendingOdds !== 'function') {
+    return [];
+  }
+  try {
+    const res = await plugin.drainPendingOdds();
+    if (!Array.isArray(res?.odds)) return [];
+    return res.odds
+      .map((item) => ({
+        id: Number(item?.id) || 0,
+        value: Number(item?.value),
+        timestamp: Number(item?.timestamp) || Date.now(),
+      }))
+      .filter(
+        (item) =>
+          Number.isFinite(item.value) &&
+          item.value >= 1.0 &&
+          item.value <= 1000000
+      );
+  } catch {
+    return [];
+  }
+}
+
+export async function ackPendingOverlayOdds(upToId: number): Promise<void> {
+  if (!Number.isFinite(upToId) || upToId <= 0) return;
+  const plugin = getOverlayPlugin();
+  if (!plugin || typeof plugin.ackPendingOdds !== 'function') return;
+  try {
+    await plugin.ackPendingOdds({ upToId });
+  } catch {
+    // Ignore ack errors gracefully
+  }
+}
+
 export function subscribeFloatingOverlayEvents(handlers: {
-  onOddAdded: (value: number) => void;
+  onOddAdded: (
+    value: number,
+    meta?: { id?: number; timestamp?: number }
+  ) => void;
   onHistorySynced?: (valuesNewestFirst: number[]) => void;
   onAutoRecordStateChanged?: (state: { active: boolean; status: string }) => void;
   onClosed: () => void;
@@ -265,7 +343,12 @@ export function subscribeFloatingOverlayEvents(handlers: {
   attach('overlayOddAdded', (data) => {
     const val = Number(data?.value);
     if (Number.isFinite(val) && val >= 1.0 && val <= 1000000) {
-      handlers.onOddAdded(val);
+      const id = Number(data?.id);
+      const timestamp = Number(data?.timestamp);
+      handlers.onOddAdded(val, {
+        id: Number.isFinite(id) && id > 0 ? id : undefined,
+        timestamp: Number.isFinite(timestamp) && timestamp > 0 ? timestamp : undefined,
+      });
     }
   });
 

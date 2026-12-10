@@ -83,6 +83,30 @@ public class MainActivity extends BridgeActivity {
             ViewCompat.requestApplyInsets(contentView);
         }
     }
+
+    @Override
+    public void onPause() {
+        super.onPause();
+        keepWebViewAliveIfOverlayRunning();
+    }
+
+    @Override
+    public void onStop() {
+        super.onStop();
+        keepWebViewAliveIfOverlayRunning();
+    }
+
+    private void keepWebViewAliveIfOverlayRunning() {
+        if (FloatingOverlayService.isServiceRunning()
+            && getBridge() != null
+            && getBridge().getWebView() != null) {
+            try {
+                getBridge().getWebView().onResume();
+                getBridge().getWebView().resumeTimers();
+            } catch (Exception ignored) {
+            }
+        }
+    }
 }
 `;
 
@@ -120,15 +144,31 @@ public class FloatingOverlayPlugin extends Plugin {
         super.handleOnDestroy();
     }
 
-    public static void emitOddAdded(double value) {
+    private static void wakeWebViewIfNeeded() {
+        final FloatingOverlayPlugin inst = activeInstance;
+        if (inst == null || inst.getBridge() == null || inst.getBridge().getWebView() == null) return;
+        inst.getBridge().getWebView().post(() -> {
+            try {
+                inst.getBridge().getWebView().onResume();
+                inst.getBridge().getWebView().resumeTimers();
+            } catch (Exception ignored) {
+            }
+        });
+    }
+
+    public static void emitOddAdded(long id, double value, long timestampMs) {
         if (activeInstance == null) return;
+        wakeWebViewIfNeeded();
         JSObject data = new JSObject();
+        data.put("id", id);
         data.put("value", value);
+        data.put("timestamp", timestampMs);
         activeInstance.notifyListeners("overlayOddAdded", data, true);
     }
 
     public static void emitHistorySynced(double[] valuesNewestFirst) {
         if (activeInstance == null || valuesNewestFirst == null || valuesNewestFirst.length == 0) return;
+        wakeWebViewIfNeeded();
         JSArray arr = new JSArray();
         for (double v : valuesNewestFirst) {
             if (Double.isFinite(v)) {
@@ -143,6 +183,7 @@ public class FloatingOverlayPlugin extends Plugin {
 
     public static void emitAutoRecordState(boolean active, String status) {
         if (activeInstance == null) return;
+        wakeWebViewIfNeeded();
         JSObject data = new JSObject();
         data.put("active", active);
         data.put("status", status != null ? status : "");
@@ -282,6 +323,32 @@ public class FloatingOverlayPlugin extends Plugin {
         call.resolve(ret);
     }
 
+    @PluginMethod
+    public void drainPendingOdds(PluginCall call) {
+        java.util.List<FloatingOverlayService.PendingOdd> pending =
+            FloatingOverlayService.drainPendingOdds();
+        JSArray arr = new JSArray();
+        for (FloatingOverlayService.PendingOdd item : pending) {
+            JSObject obj = new JSObject();
+            obj.put("id", item.id);
+            obj.put("value", item.value);
+            obj.put("timestamp", item.timestamp);
+            arr.put(obj);
+        }
+        JSObject ret = new JSObject();
+        ret.put("odds", arr);
+        call.resolve(ret);
+    }
+
+    @PluginMethod
+    public void ackPendingOdds(PluginCall call) {
+        long upToId = call.getLong("upToId", 0L);
+        FloatingOverlayService.ackPendingOdds(upToId);
+        JSObject ret = new JSObject();
+        ret.put("ok", true);
+        call.resolve(ret);
+    }
+
     private void attachPayload(Intent intent, PluginCall call) {
         intent.putExtra("pointText", call.getString("pointText", "--"));
         intent.putExtra("colorLabel", call.getString("colorLabel", "Blue"));
@@ -291,6 +358,8 @@ public class FloatingOverlayPlugin extends Plugin {
         intent.putExtra("lastOddText", call.getString("lastOddText", "After --"));
         intent.putExtra("verdictText", call.getString("verdictText", ""));
         intent.putExtra("roundCount", call.getInt("roundCount", 0));
+        intent.putExtra("recentHistoryCsv", call.getString("recentHistoryCsv", ""));
+        intent.putExtra("recentTimestampsCsv", call.getString("recentTimestampsCsv", ""));
     }
 }
 `;
@@ -418,7 +487,8 @@ public class FloatingOverlayService extends Service {
 
     private static final String CHANNEL_ID = "aviator_floating_overlay_ch";
     private static final int NOTIFICATION_ID = 7071;
-    private static final long SCAN_INTERVAL_MS = 1100L;
+    private static final long SCAN_INTERVAL_MS = 750L;
+    private static final int MAX_NATIVE_HISTORY = 360;
 
     private static final Pattern MULTIPLIER_X_PATTERN =
         Pattern.compile("^([0-9OoIl]{1,4}[.,][0-9OoIl]{1,2})[xX×]$");
@@ -427,6 +497,25 @@ public class FloatingOverlayService extends Service {
 
     private static volatile boolean running = false;
     private static volatile boolean autoRecordActive = false;
+
+    public static class PendingOdd {
+        public final long id;
+        public final double value;
+        public final long timestamp;
+
+        public PendingOdd(long id, double value, long timestamp) {
+            this.id = id;
+            this.value = value;
+            this.timestamp = timestamp;
+        }
+    }
+
+    private static final Object HISTORY_LOCK = new Object();
+    private static final List<Double> nativeHistory = new ArrayList<>();
+    private static final List<Long> nativeTimestamps = new ArrayList<>();
+    private static final List<PendingOdd> pendingOddsQueue = new ArrayList<>();
+    private static long nextPendingOddId = 1L;
+    private static volatile long lastNativeMutationMs = 0L;
 
     private WindowManager windowManager;
     private WindowManager.LayoutParams layoutParams;
@@ -476,6 +565,28 @@ public class FloatingOverlayService extends Service {
 
     public static boolean isAutoRecordActive() {
         return autoRecordActive;
+    }
+
+    public static List<PendingOdd> drainPendingOdds() {
+        synchronized (HISTORY_LOCK) {
+            List<PendingOdd> out = new ArrayList<>(pendingOddsQueue);
+            pendingOddsQueue.clear();
+            return out;
+        }
+    }
+
+    public static void ackPendingOdds(long upToId) {
+        if (upToId <= 0L) return;
+        synchronized (HISTORY_LOCK) {
+            int i = 0;
+            while (i < pendingOddsQueue.size()) {
+                if (pendingOddsQueue.get(i).id <= upToId) {
+                    pendingOddsQueue.remove(i);
+                } else {
+                    i++;
+                }
+            }
+        }
     }
 
     @Override
@@ -1005,13 +1116,15 @@ public class FloatingOverlayService extends Service {
             pendingStreak = 1;
         }
 
-        // Wait for 2 consecutive identical frames (~2.2s) to eliminate OCR flicker
+        // Wait for 2 consecutive identical frames (~1.5s) to eliminate OCR flicker
         if (pendingStreak < 2) return;
 
-        // First lock: sync visible history bar into the app
+        // First lock: sync visible history bar into native engine + app
         if (lastConfirmedBar == null) {
             lastConfirmedBar = new ArrayList<>(bar);
             mismatchStreak = 0;
+            mergeScannedBarIntoNativeHistory(bar);
+            computeAndRenderNativePrediction();
             FloatingOverlayPlugin.emitHistorySynced(toDoubleArray(bar));
             return;
         }
@@ -1045,27 +1158,422 @@ public class FloatingOverlayService extends Service {
             lastConfirmedBar = new ArrayList<>(bar);
             mismatchStreak = 0;
 
-            // Emit newly crashed odd(s) in chronological order (oldest new first, newest last)
+            // Record newly crashed odd(s) chronologically, predict natively right away, and notify WebView
+            long nowMs = System.currentTimeMillis();
             for (int idx = detectedShift - 1; idx >= 0; idx--) {
                 final double newOdd = bar.get(idx);
-                if (idx == 0) {
-                    mainHandler.post(() -> {
-                        if (lastOddTextView != null) {
-                            lastOddTextView.setText(String.format(Locale.US, "After %.2fx ...", newOdd));
-                        }
-                    });
-                }
-                FloatingOverlayPlugin.emitOddAdded(newOdd);
+                final long tsMs = nowMs - (idx * 8000L);
+                recordNativeOddAndEmit(newOdd, tsMs);
             }
+            computeAndRenderNativePrediction();
         } else {
             // If user navigated to a different table/history, re-anchor cleanly after 3 steady frames
             mismatchStreak++;
             if (mismatchStreak >= 3 && bar.size() >= 4) {
                 lastConfirmedBar = new ArrayList<>(bar);
                 mismatchStreak = 0;
+                mergeScannedBarIntoNativeHistory(bar);
+                computeAndRenderNativePrediction();
                 FloatingOverlayPlugin.emitHistorySynced(toDoubleArray(bar));
             }
         }
+    }
+
+    private static long estimateRoundDurationMs(double odd) {
+        if (odd >= 10.0) return 44000L;
+        if (odd >= 2.0) return 20000L;
+        return 9000L;
+    }
+
+    private static int classifyColorIdx(double odd) {
+        if (odd >= 10.0) return 2;
+        if (odd >= 2.0) return 1;
+        return 0;
+    }
+
+    private static String colorNameForIdx(int idx) {
+        if (idx == 2) return "Pink";
+        if (idx == 1) return "Purple";
+        return "Blue";
+    }
+
+    private void recordNativeOddAndEmit(double odd, long tsMs) {
+        PendingOdd queued;
+        synchronized (HISTORY_LOCK) {
+            nativeHistory.add(odd);
+            nativeTimestamps.add(tsMs);
+            while (nativeHistory.size() > MAX_NATIVE_HISTORY) {
+                nativeHistory.remove(0);
+                nativeTimestamps.remove(0);
+            }
+            queued = new PendingOdd(nextPendingOddId++, odd, tsMs);
+            pendingOddsQueue.add(queued);
+            while (pendingOddsQueue.size() > 200) {
+                pendingOddsQueue.remove(0);
+            }
+            lastNativeMutationMs = System.currentTimeMillis();
+        }
+        FloatingOverlayPlugin.emitOddAdded(queued.id, queued.value, queued.timestamp);
+    }
+
+    private void mergeScannedBarIntoNativeHistory(List<Double> newestFirstBar) {
+        if (newestFirstBar == null || newestFirstBar.isEmpty()) return;
+        List<Double> chronoBar = new ArrayList<>(newestFirstBar.size());
+        for (int i = newestFirstBar.size() - 1; i >= 0; i--) {
+            chronoBar.add(newestFirstBar.get(i));
+        }
+
+        synchronized (HISTORY_LOCK) {
+            if (nativeHistory.isEmpty()) {
+                long now = System.currentTimeMillis();
+                long[] estTs = new long[chronoBar.size()];
+                long cursor = now;
+                for (int i = chronoBar.size() - 1; i >= 0; i--) {
+                    estTs[i] = cursor;
+                    cursor -= estimateRoundDurationMs(chronoBar.get(i));
+                }
+                for (int i = 0; i < chronoBar.size(); i++) {
+                    nativeHistory.add(chronoBar.get(i));
+                    nativeTimestamps.add(estTs[i]);
+                }
+                lastNativeMutationMs = System.currentTimeMillis();
+                return;
+            }
+
+            // Find overlap between suffix of nativeHistory and prefix of chronoBar
+            int maxOverlap = Math.min(nativeHistory.size(), chronoBar.size());
+            int overlap = 0;
+            for (int len = maxOverlap; len >= 1; len--) {
+                boolean match = true;
+                for (int j = 0; j < len; j++) {
+                    double a = nativeHistory.get(nativeHistory.size() - len + j);
+                    double b = chronoBar.get(j);
+                    if (!approxEqual(a, b)) {
+                        match = false;
+                        break;
+                    }
+                }
+                if (match) {
+                    overlap = len;
+                    break;
+                }
+            }
+
+            int added = chronoBar.size() - overlap;
+            if (added > 0) {
+                long now = System.currentTimeMillis();
+                long cursor = now;
+                long[] estTs = new long[added];
+                for (int i = added - 1; i >= 0; i--) {
+                    estTs[i] = cursor;
+                    cursor -= estimateRoundDurationMs(chronoBar.get(overlap + i));
+                }
+                for (int i = 0; i < added; i++) {
+                    double v = chronoBar.get(overlap + i);
+                    nativeHistory.add(v);
+                    nativeTimestamps.add(estTs[i]);
+                }
+                while (nativeHistory.size() > MAX_NATIVE_HISTORY) {
+                    nativeHistory.remove(0);
+                    nativeTimestamps.remove(0);
+                }
+                lastNativeMutationMs = System.currentTimeMillis();
+            }
+        }
+    }
+
+    private void computeAndRenderNativePrediction() {
+        double[] vals;
+        long[] ts;
+        synchronized (HISTORY_LOCK) {
+            int n = nativeHistory.size();
+            if (n == 0) return;
+            vals = new double[n];
+            ts = new long[n];
+            for (int i = 0; i < n; i++) {
+                vals[i] = nativeHistory.get(i);
+                ts[i] = nativeTimestamps.get(i);
+            }
+        }
+
+        final int n = vals.length;
+        final double lastVal = vals[n - 1];
+        final String lastColor = colorNameForIdx(classifyColorIdx(lastVal));
+        final String afterText = String.format(Locale.US, "After %.2fx (%s)", lastVal, lastColor);
+
+        if (n < 2) {
+            renderPredictionToViews(afterText, "Waiting", "--", "Add 2+ odds");
+            return;
+        }
+
+        int[] colors = new int[n];
+        for (int i = 0; i < n; i++) {
+            colors[i] = classifyColorIdx(vals[i]);
+        }
+
+        // 1. Recency-weighted base & 1st-order Markov probabilities
+        double[] baseW = { 1.4, 1.0, 0.35 };
+        double[] markovW = { 0.8, 0.6, 0.18 };
+        int lastC = colors[n - 1];
+        for (int i = 0; i < n; i++) {
+            double rec = Math.pow(0.988, n - 1 - i);
+            baseW[colors[i]] += rec;
+            if (i < n - 1 && colors[i] == lastC) {
+                markovW[colors[i + 1]] += rec * 1.4;
+            }
+        }
+        double[] pBase = normalize3(baseW);
+        double[] pMarkov = normalize3(markovW);
+
+        // 2. Recency-weighted multi-order Color N-Grams (k = 2..5)
+        double[] ngramW = { 0.0, 0.0, 0.0 };
+        double ngramTotal = 0.0;
+        int maxOrder = Math.min(5, n - 1);
+        for (int order = 2; order <= maxOrder; order++) {
+            double orderBoost = order * order * 0.65;
+            for (int start = 0; start <= n - 1 - order; start++) {
+                boolean match = true;
+                for (int j = 0; j < order; j++) {
+                    if (colors[start + j] != colors[n - order + j]) {
+                        match = false;
+                        break;
+                    }
+                }
+                if (match) {
+                    int nextC = colors[start + order];
+                    double rec = Math.pow(0.992, n - 1 - (start + order));
+                    double w = orderBoost * rec;
+                    ngramW[nextC] += w;
+                    ngramTotal += w;
+                }
+            }
+        }
+        double[] pNgram = ngramTotal > 0.25 ? normalize3(ngramW) : pMarkov;
+
+        // 3. Block-Mirror Echoes (e.g. historical 4P -> current Purple run echoes toward 4P; same for Blue)
+        List<int[]> blocks = new ArrayList<>();
+        int runColor = colors[0];
+        int runLen = 1;
+        for (int i = 1; i < n; i++) {
+            if (colors[i] == runColor) {
+                runLen++;
+            } else {
+                blocks.add(new int[] { runColor, runLen });
+                runColor = colors[i];
+                runLen = 1;
+            }
+        }
+        blocks.add(new int[] { runColor, runLen });
+
+        double[] pMirror = { pBase[0], pBase[1], pBase[2] };
+        double mirrorWeight = 0.0;
+        int curBlockColor = blocks.get(blocks.size() - 1)[0];
+        int curBlockLen = blocks.get(blocks.size() - 1)[1];
+        if (curBlockColor != 2 && blocks.size() >= 3) {
+            int longerOrEqualEchoes = 0;
+            int exactLenEchoes = 0;
+            for (int b = 0; b < blocks.size() - 1; b++) {
+                if (blocks.get(b)[0] == curBlockColor) {
+                    int histLen = blocks.get(b)[1];
+                    if (histLen > curBlockLen && histLen >= 2) {
+                        longerOrEqualEchoes++;
+                    } else if (histLen == curBlockLen && histLen >= 2) {
+                        exactLenEchoes++;
+                    }
+                }
+            }
+            if (longerOrEqualEchoes > 0 || exactLenEchoes > 0) {
+                double continueProb = (longerOrEqualEchoes + 0.6) / (longerOrEqualEchoes + exactLenEchoes + 1.2);
+                continueProb = Math.max(0.24, Math.min(0.74, continueProb));
+                int otherC = curBlockColor == 1 ? 0 : 1;
+                double[] mw = { 0.0, 0.0, 0.0 };
+                mw[curBlockColor] = continueProb;
+                mw[otherC] = (1.0 - continueProb) * 0.86;
+                mw[2] = (1.0 - continueProb) * 0.14;
+                pMirror = normalize3(mw);
+                mirrorWeight = 0.24;
+            }
+        }
+
+        // 4. 5 / 10 / 15 / 20 / 30-Minute Time-Gap Cycles (Pink & Purple)
+        double[] pTime = { pBase[0], pBase[1], pBase[2] };
+        double timeWeight = 0.0;
+        double[] canonicalMins = { 5.0, 10.0, 15.0, 20.0, 30.0 };
+        long nowTs = ts[n - 1];
+
+        int lastPinkIdx = -1;
+        List<Double> pinkGapsMin = new ArrayList<>();
+        int prevPink = -1;
+        for (int i = 0; i < n; i++) {
+            if (colors[i] == 2) {
+                if (prevPink >= 0) {
+                    double g = (ts[i] - ts[prevPink]) / 60000.0;
+                    if (g >= 0.8 && g <= 45.0) pinkGapsMin.add(g);
+                }
+                prevPink = i;
+                lastPinkIdx = i;
+            }
+        }
+        if (lastPinkIdx >= 0 && (n - 1 - lastPinkIdx) >= 3) {
+            double elapsedPinkMin = (nowTs - ts[lastPinkIdx]) / 60000.0;
+            boolean inCanonical = false;
+            boolean confirmedRepeat = false;
+            for (double cm : canonicalMins) {
+                if (Math.abs(elapsedPinkMin - cm) <= 1.35) {
+                    inCanonical = true;
+                    for (double hg : pinkGapsMin) {
+                        if (Math.abs(hg - cm) <= 1.8) {
+                            confirmedRepeat = true;
+                            break;
+                        }
+                    }
+                }
+            }
+            if (confirmedRepeat) {
+                pTime = new double[] { 0.25, 0.27, 0.48 };
+                timeWeight = 0.42;
+            } else if (inCanonical && (n - 1 - lastPinkIdx) >= 6) {
+                pTime = new double[] { 0.34, 0.34, 0.32 };
+                timeWeight = 0.22;
+            }
+        }
+
+        if (timeWeight == 0.0 && lastC == 0) {
+            int lastPurpleIdx = -1;
+            for (int i = n - 1; i >= 0; i--) {
+                if (colors[i] == 1) {
+                    lastPurpleIdx = i;
+                    break;
+                }
+            }
+            if (lastPurpleIdx >= 0 && (n - 1 - lastPurpleIdx) >= 2) {
+                double elapsedPurpleMin = (nowTs - ts[lastPurpleIdx]) / 60000.0;
+                for (double cm : canonicalMins) {
+                    if (Math.abs(elapsedPurpleMin - cm) <= 1.25) {
+                        pTime = new double[] { 0.28, 0.60, 0.12 };
+                        timeWeight = 0.20;
+                        break;
+                    }
+                }
+            }
+        }
+
+        // 5. Recent 10-round Color-RSI / Post-Pink technical balance
+        int recentWin = Math.min(10, n);
+        int recentBlues = 0;
+        int recentPurples = 0;
+        for (int i = n - recentWin; i < n; i++) {
+            if (colors[i] == 0) recentBlues++;
+            else if (colors[i] == 1) recentPurples++;
+        }
+        double[] pTech = { pBase[0], pBase[1], pBase[2] };
+        if (lastC == 2) {
+            pTech = new double[] { 0.56, 0.37, 0.07 };
+        } else if (recentBlues >= 7) {
+            pTech = new double[] { 0.36, 0.52, 0.12 };
+        } else if (recentPurples >= 6) {
+            pTech = new double[] { 0.58, 0.34, 0.08 };
+        }
+
+        // Blend experts smoothly
+        double wMarkov = 0.24;
+        double wNgram = ngramTotal > 0.25 ? 0.28 : 0.10;
+        double wTech = 0.16;
+        double wBase = Math.max(0.10, 1.0 - wMarkov - wNgram - wTech - mirrorWeight - timeWeight);
+        double[] blended = new double[3];
+        for (int c = 0; c < 3; c++) {
+            blended[c] = wBase * pBase[c]
+                + wMarkov * pMarkov[c]
+                + wNgram * pNgram[c]
+                + wTech * pTech[c]
+                + mirrorWeight * pMirror[c]
+                + timeWeight * pTime[c];
+        }
+        blended = normalize3(blended);
+
+        int winColor = 0;
+        if (blended[1] > blended[winColor]) winColor = 1;
+        if (blended[2] > blended[winColor]) winColor = 2;
+
+        // Calibrate point odd & range from historical odds in the predicted color
+        List<Double> bucket = new ArrayList<>();
+        for (int i = Math.max(0, n - 120); i < n; i++) {
+            if (colors[i] == winColor) {
+                bucket.add(vals[i]);
+            }
+        }
+        Collections.sort(bucket);
+
+        double pointOdd;
+        double rangeLow;
+        double rangeHigh;
+        if (winColor == 0) {
+            pointOdd = bucket.isEmpty() ? 1.44 : percentileSorted(bucket, 0.52);
+            pointOdd = Math.max(1.12, Math.min(1.92, pointOdd));
+            rangeLow = 1.00;
+            rangeHigh = Math.max(2.35, Math.min(3.85, pointOdd * 2.10));
+        } else if (winColor == 1) {
+            pointOdd = bucket.isEmpty() ? 3.25 : percentileSorted(bucket, 0.48);
+            pointOdd = Math.max(2.15, Math.min(6.80, pointOdd));
+            rangeLow = Math.max(1.20, Math.min(2.10, pointOdd * 0.48));
+            rangeHigh = Math.max(pointOdd + 1.40, Math.min(8.80, pointOdd * 1.95));
+        } else {
+            pointOdd = bucket.isEmpty() ? 13.50 : percentileSorted(bucket, 0.40);
+            pointOdd = Math.max(10.20, Math.min(28.00, pointOdd));
+            rangeLow = Math.max(2.20, pointOdd * 0.35);
+            rangeHigh = Math.max(pointOdd + 4.50, Math.min(45.00, pointOdd * 1.65));
+        }
+
+        String predColorName = colorNameForIdx(winColor);
+        String pointStr = String.format(Locale.US, "%.2fx", pointOdd);
+        String rangeStr = String.format(Locale.US, "%.2fx – %.2fx", rangeLow, rangeHigh);
+        renderPredictionToViews(afterText, predColorName, pointStr, rangeStr);
+    }
+
+    private static double[] normalize3(double[] w) {
+        double sum = w[0] + w[1] + w[2];
+        if (sum <= 1e-9) return new double[] { 0.50, 0.40, 0.10 };
+        return new double[] { w[0] / sum, w[1] / sum, w[2] / sum };
+    }
+
+    private static double percentileSorted(List<Double> sorted, double p) {
+        if (sorted.isEmpty()) return 1.50;
+        int idx = (int) Math.round((sorted.size() - 1) * p);
+        idx = Math.max(0, Math.min(sorted.size() - 1, idx));
+        return sorted.get(idx);
+    }
+
+    private void renderPredictionToViews(
+        final String afterText,
+        final String colorLabel,
+        final String pointText,
+        final String rangeText
+    ) {
+        mainHandler.post(() -> {
+            if (lastOddTextView != null && afterText != null) {
+                lastOddTextView.setText(afterText);
+                if (afterText.contains("(Pink)")) {
+                    lastOddTextView.setTextColor(Color.parseColor("#F472B6"));
+                } else if (afterText.contains("(Purple)")) {
+                    lastOddTextView.setTextColor(Color.parseColor("#C084FC"));
+                } else if (afterText.contains("(Blue)")) {
+                    lastOddTextView.setTextColor(Color.parseColor("#38BDF8"));
+                } else {
+                    lastOddTextView.setTextColor(Color.parseColor("#CBD5E1"));
+                }
+            }
+            if (colorTextView != null && colorLabel != null) {
+                colorTextView.setText(colorLabel);
+                colorTextView.setTextColor(getColorHexForLabel(colorLabel, false));
+            }
+            if (pointTextView != null && pointText != null) {
+                pointTextView.setText(pointText);
+            }
+            if (rangeTextView != null && rangeText != null) {
+                rangeTextView.setText(rangeText);
+                rangeTextView.setTextColor(getColorHexForLabel(colorLabel, true));
+            }
+        });
     }
 
     private int dp(int value) {
@@ -1301,8 +1809,8 @@ public class FloatingOverlayService extends Service {
                 double val = Double.parseDouble(raw);
                 if (val >= 1.0 && val <= 1000000.0) {
                     oddInput.setText("");
-                    lastOddTextView.setText(String.format(Locale.US, "After %.2fx ...", val));
-                    FloatingOverlayPlugin.emitOddAdded(val);
+                    recordNativeOddAndEmit(val, System.currentTimeMillis());
+                    computeAndRenderNativePrediction();
                     hideKeyboardAndReleaseFocus();
                 }
             } catch (NumberFormatException ignored) {
@@ -1462,29 +1970,75 @@ public class FloatingOverlayService extends Service {
         String colorLabel = intent.getStringExtra("colorLabel");
         String rangeText = intent.getStringExtra("rangeText");
         String lastOddText = intent.getStringExtra("lastOddText");
+        int roundCount = intent.getIntExtra("roundCount", -1);
+        String recentHistoryCsv = intent.getStringExtra("recentHistoryCsv");
+        String recentTimestampsCsv = intent.getStringExtra("recentTimestampsCsv");
 
-        if (lastOddTextView != null && lastOddText != null) {
-            lastOddTextView.setText(lastOddText);
-            if (lastOddText.contains("(Pink)")) {
-                lastOddTextView.setTextColor(Color.parseColor("#F472B6"));
-            } else if (lastOddText.contains("(Purple)")) {
-                lastOddTextView.setTextColor(Color.parseColor("#C084FC"));
-            } else if (lastOddText.contains("(Blue)")) {
-                lastOddTextView.setTextColor(Color.parseColor("#38BDF8"));
-            } else {
-                lastOddTextView.setTextColor(Color.parseColor("#CBD5E1"));
+        boolean shouldApplyUi = true;
+        synchronized (HISTORY_LOCK) {
+            if (roundCount == 0) {
+                // Explicit reset/refresh from main app
+                nativeHistory.clear();
+                nativeTimestamps.clear();
+                pendingOddsQueue.clear();
+                lastNativeMutationMs = 0L;
+            } else if (recentHistoryCsv != null && !recentHistoryCsv.isEmpty()) {
+                String[] parts = recentHistoryCsv.split(",");
+                List<Double> parsedVals = new ArrayList<>(parts.length);
+                for (String p : parts) {
+                    try {
+                        double v = Double.parseDouble(p.trim());
+                        if (Double.isFinite(v) && v >= 1.0 && v <= 1000000.0) {
+                            parsedVals.add(v);
+                        }
+                    } catch (NumberFormatException ignored) {
+                    }
+                }
+                boolean jsCaughtUp = pendingOddsQueue.isEmpty()
+                    || nativeHistory.isEmpty()
+                    || (!parsedVals.isEmpty()
+                        && approxEqual(parsedVals.get(parsedVals.size() - 1), nativeHistory.get(nativeHistory.size() - 1)));
+                if (!parsedVals.isEmpty() && (nativeHistory.isEmpty() || jsCaughtUp)) {
+                    List<Long> parsedTs = new ArrayList<>(parsedVals.size());
+                    if (recentTimestampsCsv != null && !recentTimestampsCsv.isEmpty()) {
+                        String[] tParts = recentTimestampsCsv.split(",");
+                        for (String tp : tParts) {
+                            try {
+                                parsedTs.add(Long.parseLong(tp.trim()));
+                            } catch (NumberFormatException ignored) {
+                            }
+                        }
+                    }
+                    nativeHistory.clear();
+                    nativeTimestamps.clear();
+                    if (parsedTs.size() == parsedVals.size()) {
+                        nativeHistory.addAll(parsedVals);
+                        nativeTimestamps.addAll(parsedTs);
+                    } else {
+                        long now = System.currentTimeMillis();
+                        long[] est = new long[parsedVals.size()];
+                        long cursor = now;
+                        for (int i = parsedVals.size() - 1; i >= 0; i--) {
+                            est[i] = cursor;
+                            cursor -= estimateRoundDurationMs(parsedVals.get(i));
+                        }
+                        for (int i = 0; i < parsedVals.size(); i++) {
+                            nativeHistory.add(parsedVals.get(i));
+                            nativeTimestamps.add(est[i]);
+                        }
+                    }
+                }
+                // Avoid letting a delayed stale JS render overwrite a newer native prediction
+                if (!nativeHistory.isEmpty()
+                    && !jsCaughtUp
+                    && (System.currentTimeMillis() - lastNativeMutationMs) < 15000L) {
+                    shouldApplyUi = false;
+                }
             }
         }
-        if (colorTextView != null && colorLabel != null) {
-            colorTextView.setText(colorLabel);
-            colorTextView.setTextColor(getColorHexForLabel(colorLabel, false));
-        }
-        if (pointTextView != null && pointText != null) {
-            pointTextView.setText(pointText);
-        }
-        if (rangeTextView != null && rangeText != null) {
-            rangeTextView.setText(rangeText);
-            rangeTextView.setTextColor(getColorHexForLabel(colorLabel, true));
+
+        if (shouldApplyUi) {
+            renderPredictionToViews(lastOddText, colorLabel, pointText, rangeText);
         }
     }
 }
