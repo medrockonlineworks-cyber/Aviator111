@@ -35,6 +35,7 @@ import {
 import { FairnessCheckerView } from './components/FairnessCheckerView';
 import { FloatingOverlayControl } from './components/FloatingOverlayControl';
 import { HistoryView } from './components/HistoryView';
+import { LiveAdaptiveLearningCard } from './components/LiveAdaptiveLearningCard';
 import { LossProtectionCard } from './components/LossProtectionCard';
 import { MarkovMatrix } from './components/MarkovMatrix';
 import { NGramMatcher } from './components/NGramMatcher';
@@ -1843,6 +1844,13 @@ export default function App() {
                     />
                   </div>
                 </div>
+
+                {/* Live Round-by-Round Self-Adaptation & Real Results Ledger */}
+                <LiveAdaptiveLearningCard
+                  prediction={adaptiveResult.prediction}
+                  verifications={memoryStore.verifications}
+                  isSampleData={isSampleData}
+                />
 
               {/* Full Detailed Analysis & Charts (Collapsed by Default for Simplicity) */}
               {showFullDashboard && (

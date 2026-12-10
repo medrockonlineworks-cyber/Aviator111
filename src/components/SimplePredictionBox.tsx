@@ -174,33 +174,42 @@ export const SimplePredictionBox: React.FC<SimplePredictionBoxProps> = ({
         <div className="p-4 space-y-4">
           {/* Live Detected Color Pattern Callout (Alternating / Paired / Series / Pink) */}
           {rhythm && (
-            <div className="rounded-lg bg-[#121722] border border-white/[0.08] px-3 py-2.5 flex flex-wrap items-start justify-between gap-2">
-              <div className="flex items-start gap-2 min-w-0">
-                <Waves
-                  className={`w-4 h-4 shrink-0 mt-0.5 ${predTheme.textClass}`}
-                />
-                <div className="min-w-0">
-                  <div className="text-xs font-semibold text-slate-100 leading-snug">
-                    {rhythm.patternTitle}
+            <div className="rounded-lg bg-[#121722] border border-white/[0.08] px-3 py-2.5 space-y-2">
+              <div className="flex flex-wrap items-start justify-between gap-2">
+                <div className="flex items-start gap-2 min-w-0">
+                  <Waves
+                    className={`w-4 h-4 shrink-0 mt-0.5 ${predTheme.textClass}`}
+                  />
+                  <div className="min-w-0">
+                    <div className="text-xs font-semibold text-slate-100 leading-snug">
+                      {rhythm.patternTitle}
+                    </div>
+                    <div className="text-[11px] text-slate-400 mt-0.5 leading-snug">
+                      {rhythm.patternDetail}
+                    </div>
                   </div>
-                  <div className="text-[11px] text-slate-400 mt-0.5 leading-snug">
-                    {rhythm.patternDetail}
-                  </div>
+                </div>
+
+                <div
+                  className={`inline-flex items-center gap-1 font-mono text-[11px] tabular-nums shrink-0 ${
+                    rhythm.pinkWatchLevel === 'high'
+                      ? 'text-pink-300 font-semibold'
+                      : rhythm.pinkWatchLevel === 'elevated'
+                        ? 'text-pink-300/80'
+                        : 'text-slate-400'
+                  }`}
+                >
+                  <Sparkles className="w-3 h-3 shrink-0" />
+                  <span>{rhythm.pinkWatchNote}</span>
                 </div>
               </div>
 
-              <div
-                className={`inline-flex items-center gap-1 font-mono text-[11px] tabular-nums shrink-0 ${
-                  rhythm.pinkWatchLevel === 'high'
-                    ? 'text-pink-300 font-semibold'
-                    : rhythm.pinkWatchLevel === 'elevated'
-                      ? 'text-pink-300/80'
-                      : 'text-slate-400'
-                }`}
-              >
-                <Sparkles className="w-3 h-3 shrink-0" />
-                <span>{rhythm.pinkWatchNote}</span>
-              </div>
+              {rhythm.adaptiveLearning.roundsStudied > 0 && (
+                <div className="pt-2 border-t border-white/[0.06] font-mono text-[11px] text-slate-300 tabular-nums leading-snug">
+                  <span className="text-sky-400 font-medium">Adapted:</span>{' '}
+                  {rhythm.adaptiveLearning.lastRoundReaction}
+                </div>
+              )}
             </div>
           )}
 

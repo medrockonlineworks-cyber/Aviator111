@@ -101,6 +101,12 @@ export function buildOverlayPayload(
     )}x vs ${formatNumber(latestVerification.rangeLow)}-${formatNumber(
       latestVerification.rangeHigh
     )}x)`;
+  } else if (rhythm?.adaptiveLearning && rhythm.adaptiveLearning.roundsStudied > 0) {
+    const lead = rhythm.adaptiveLearning.leadingExpertLabel;
+    const hitRate = rhythm.adaptiveLearning.walkForwardRangeHitRatePct;
+    verdictText = `Lead: ${lead}${
+      hitRate !== null ? ` · ${hitRate.toFixed(0)}% in-range` : ''
+    } · RNG estimate`;
   }
 
   return {
