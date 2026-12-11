@@ -150,13 +150,13 @@ export const StrategySimulatorView: React.FC<StrategySimulatorViewProps> = ({
   return (
     <div className="space-y-6">
       {/* Strategy & Bankroll Controls */}
-      <section className="bg-[#0D0D0D] border border-white/[0.08] rounded-xl p-6 space-y-5">
+      <section className="bg-black/75 backdrop-blur-md border border-white/[0.15] rounded-xl p-6 space-y-5">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <h2 className="text-base font-semibold text-white">
               Bankroll Strategy Backtester &amp; Monte Carlo Risk Simulator
             </h2>
-            <p className="text-xs text-neutral-400 mt-0.5">
+            <p className="text-xs text-neutral-300 mt-0.5">
               Stress-test cashout rules, stop-loss limits, and stake sizing on your recorded SQLite history and across hundreds of independent 97% RTP Monte Carlo paths.
             </p>
           </div>
@@ -184,13 +184,13 @@ export const StrategySimulatorView: React.FC<StrategySimulatorViewProps> = ({
                 className={`text-left rounded-lg border p-3 transition-colors cursor-pointer ${
                   active
                     ? 'bg-white/[0.08] border-white/25'
-                    : 'bg-[#000000] border-white/[0.08] hover:border-white/[0.16]'
+                    : 'bg-black/85 border-white/[0.15] hover:border-white/[0.16]'
                 }`}
               >
                 <div className="text-xs font-semibold text-white">
                   {item.label}
                 </div>
-                <div className="text-[11px] text-neutral-400 mt-0.5 leading-snug">
+                <div className="text-[11px] text-neutral-300 mt-0.5 leading-snug">
                   {item.hint}
                 </div>
               </button>
@@ -201,7 +201,7 @@ export const StrategySimulatorView: React.FC<StrategySimulatorViewProps> = ({
         {/* Parameter Grid */}
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
           <label className="space-y-1">
-            <span className="block text-[11px] text-neutral-400">
+            <span className="block text-[11px] text-neutral-300">
               Starting Bankroll
             </span>
             <input
@@ -210,13 +210,13 @@ export const StrategySimulatorView: React.FC<StrategySimulatorViewProps> = ({
               step={10}
               value={config.startingBankroll}
               onChange={(e) => updateNum('startingBankroll', e.target.value, 1000)}
-              className="w-full h-10 bg-[#000000] border border-white/[0.1] rounded-lg px-3 font-mono text-xs text-white tabular-nums focus:outline-none focus:border-neutral-400"
+              className="w-full h-10 bg-black/85 border border-white/[0.2] rounded-lg px-3 font-mono text-xs text-white tabular-nums focus:outline-none focus:border-neutral-400"
             />
           </label>
 
           {config.mode === 'percent-bankroll' ? (
             <label className="space-y-1">
-              <span className="block text-[11px] text-neutral-400">
+              <span className="block text-[11px] text-neutral-300">
                 Stake (% Bankroll)
               </span>
               <input
@@ -226,25 +226,25 @@ export const StrategySimulatorView: React.FC<StrategySimulatorViewProps> = ({
                 step={0.5}
                 value={config.stakeBankrollPct}
                 onChange={(e) => updateNum('stakeBankrollPct', e.target.value, 2)}
-                className="w-full h-10 bg-[#000000] border border-white/[0.1] rounded-lg px-3 font-mono text-xs text-white tabular-nums focus:outline-none focus:border-neutral-400"
+                className="w-full h-10 bg-black/85 border border-white/[0.2] rounded-lg px-3 font-mono text-xs text-white tabular-nums focus:outline-none focus:border-neutral-400"
               />
             </label>
           ) : (
             <label className="space-y-1">
-              <span className="block text-[11px] text-neutral-400">Base Stake</span>
+              <span className="block text-[11px] text-neutral-300">Base Stake</span>
               <input
                 type="number"
                 min={1}
                 step={1}
                 value={config.baseStake}
                 onChange={(e) => updateNum('baseStake', e.target.value, 20)}
-                className="w-full h-10 bg-[#000000] border border-white/[0.1] rounded-lg px-3 font-mono text-xs text-white tabular-nums focus:outline-none focus:border-neutral-400"
+                className="w-full h-10 bg-black/85 border border-white/[0.2] rounded-lg px-3 font-mono text-xs text-white tabular-nums focus:outline-none focus:border-neutral-400"
               />
             </label>
           )}
 
           <label className="space-y-1">
-            <span className="block text-[11px] text-neutral-400">
+            <span className="block text-[11px] text-neutral-300">
               {config.mode === 'dual-split' ? 'Primary Target (x)' : 'Target Cashout (x)'}
             </span>
             <input
@@ -253,14 +253,14 @@ export const StrategySimulatorView: React.FC<StrategySimulatorViewProps> = ({
               step={0.05}
               value={config.targetMultiplier}
               onChange={(e) => updateNum('targetMultiplier', e.target.value, 1.5)}
-              className="w-full h-10 bg-[#000000] border border-white/[0.1] rounded-lg px-3 font-mono text-xs text-white tabular-nums focus:outline-none focus:border-neutral-400"
+              className="w-full h-10 bg-black/85 border border-white/[0.2] rounded-lg px-3 font-mono text-xs text-white tabular-nums focus:outline-none focus:border-neutral-400"
             />
           </label>
 
           {config.mode === 'dual-split' && (
             <>
               <label className="space-y-1">
-                <span className="block text-[11px] text-neutral-400">
+                <span className="block text-[11px] text-neutral-300">
                   Runner Target (x)
                 </span>
                 <input
@@ -271,11 +271,11 @@ export const StrategySimulatorView: React.FC<StrategySimulatorViewProps> = ({
                   onChange={(e) =>
                     updateNum('secondaryMultiplier', e.target.value, 5.0)
                   }
-                  className="w-full h-10 bg-[#000000] border border-white/[0.1] rounded-lg px-3 font-mono text-xs text-white tabular-nums focus:outline-none focus:border-neutral-400"
+                  className="w-full h-10 bg-black/85 border border-white/[0.2] rounded-lg px-3 font-mono text-xs text-white tabular-nums focus:outline-none focus:border-neutral-400"
                 />
               </label>
               <label className="space-y-1">
-                <span className="block text-[11px] text-neutral-400">
+                <span className="block text-[11px] text-neutral-300">
                   Primary Split (%)
                 </span>
                 <input
@@ -293,7 +293,7 @@ export const StrategySimulatorView: React.FC<StrategySimulatorViewProps> = ({
                       ),
                     }))
                   }
-                  className="w-full h-10 bg-[#000000] border border-white/[0.1] rounded-lg px-3 font-mono text-xs text-white tabular-nums focus:outline-none focus:border-neutral-400"
+                  className="w-full h-10 bg-black/85 border border-white/[0.2] rounded-lg px-3 font-mono text-xs text-white tabular-nums focus:outline-none focus:border-neutral-400"
                 />
               </label>
             </>
@@ -301,7 +301,7 @@ export const StrategySimulatorView: React.FC<StrategySimulatorViewProps> = ({
 
           {config.mode === 'martingale-capped' && (
             <label className="space-y-1">
-              <span className="block text-[11px] text-neutral-400">
+              <span className="block text-[11px] text-neutral-300">
                 Max Doubling Steps
               </span>
               <input
@@ -313,13 +313,13 @@ export const StrategySimulatorView: React.FC<StrategySimulatorViewProps> = ({
                 onChange={(e) =>
                   updateNum('martingaleMaxSteps', e.target.value, 4)
                 }
-                className="w-full h-10 bg-[#000000] border border-white/[0.1] rounded-lg px-3 font-mono text-xs text-white tabular-nums focus:outline-none focus:border-neutral-400"
+                className="w-full h-10 bg-black/85 border border-white/[0.2] rounded-lg px-3 font-mono text-xs text-white tabular-nums focus:outline-none focus:border-neutral-400"
               />
             </label>
           )}
 
           <label className="space-y-1">
-            <span className="block text-[11px] text-neutral-400">
+            <span className="block text-[11px] text-neutral-300">
               Stop-Loss (% drop, 0=off)
             </span>
             <input
@@ -329,12 +329,12 @@ export const StrategySimulatorView: React.FC<StrategySimulatorViewProps> = ({
               step={5}
               value={config.stopLossPct}
               onChange={(e) => updateNum('stopLossPct', e.target.value, 30)}
-              className="w-full h-10 bg-[#000000] border border-white/[0.1] rounded-lg px-3 font-mono text-xs text-white tabular-nums focus:outline-none focus:border-neutral-400"
+              className="w-full h-10 bg-black/85 border border-white/[0.2] rounded-lg px-3 font-mono text-xs text-white tabular-nums focus:outline-none focus:border-neutral-400"
             />
           </label>
 
           <label className="space-y-1">
-            <span className="block text-[11px] text-neutral-400">
+            <span className="block text-[11px] text-neutral-300">
               Take-Profit (% gain, 0=off)
             </span>
             <input
@@ -344,7 +344,7 @@ export const StrategySimulatorView: React.FC<StrategySimulatorViewProps> = ({
               step={10}
               value={config.takeProfitPct}
               onChange={(e) => updateNum('takeProfitPct', e.target.value, 50)}
-              className="w-full h-10 bg-[#000000] border border-white/[0.1] rounded-lg px-3 font-mono text-xs text-white tabular-nums focus:outline-none focus:border-neutral-400"
+              className="w-full h-10 bg-black/85 border border-white/[0.2] rounded-lg px-3 font-mono text-xs text-white tabular-nums focus:outline-none focus:border-neutral-400"
             />
           </label>
         </div>
@@ -353,13 +353,13 @@ export const StrategySimulatorView: React.FC<StrategySimulatorViewProps> = ({
       {/* Historical Backtest + Monte Carlo Two-Column Results */}
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
         {/* Historical SQLite Backtest */}
-        <section className="bg-[#0D0D0D] border border-white/[0.08] rounded-xl p-6 space-y-4">
+        <section className="bg-black/75 backdrop-blur-md border border-white/[0.15] rounded-xl p-6 space-y-4">
           <div className="flex items-baseline justify-between gap-2">
             <div>
               <h3 className="text-sm font-semibold text-white">
                 Historical Backtest (Your Stored Sequence)
               </h3>
-              <p className="text-xs text-neutral-400 mt-0.5 font-mono tabular-nums">
+              <p className="text-xs text-neutral-300 mt-0.5 font-mono tabular-nums">
                 {backtest.roundsPlayed} rounds simulated · {backtest.stoppedReason}
               </p>
             </div>
@@ -375,32 +375,32 @@ export const StrategySimulatorView: React.FC<StrategySimulatorViewProps> = ({
           </div>
 
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs font-mono tabular-nums">
-            <div className="rounded-lg bg-[#000000] border border-white/[0.07] p-3">
-              <div className="font-sans text-[11px] text-neutral-400">
+            <div className="rounded-lg bg-black/85 border border-white/[0.15] p-3">
+              <div className="font-sans text-[11px] text-neutral-300">
                 Final Bankroll
               </div>
               <div className="text-sm font-semibold text-white mt-0.5">
                 {backtest.finalBankroll.toFixed(2)}
               </div>
             </div>
-            <div className="rounded-lg bg-[#000000] border border-white/[0.07] p-3">
-              <div className="font-sans text-[11px] text-neutral-400">
+            <div className="rounded-lg bg-black/85 border border-white/[0.15] p-3">
+              <div className="font-sans text-[11px] text-neutral-300">
                 Win Rate
               </div>
               <div className="text-sm font-semibold text-white mt-0.5">
                 {formatPercent(backtest.winRatePct)}
               </div>
             </div>
-            <div className="rounded-lg bg-[#000000] border border-white/[0.07] p-3">
-              <div className="font-sans text-[11px] text-neutral-400">
+            <div className="rounded-lg bg-black/85 border border-white/[0.15] p-3">
+              <div className="font-sans text-[11px] text-neutral-300">
                 Max Drawdown
               </div>
               <div className="text-sm font-semibold text-red-300 mt-0.5">
                 -{formatPercent(backtest.maxDrawdownPct)}
               </div>
             </div>
-            <div className="rounded-lg bg-[#000000] border border-white/[0.07] p-3">
-              <div className="font-sans text-[11px] text-neutral-400">
+            <div className="rounded-lg bg-black/85 border border-white/[0.15] p-3">
+              <div className="font-sans text-[11px] text-neutral-300">
                 Worst Loss Streak
               </div>
               <div className="text-sm font-semibold text-red-300 mt-0.5">
@@ -410,8 +410,8 @@ export const StrategySimulatorView: React.FC<StrategySimulatorViewProps> = ({
           </div>
 
           {backtestSvg ? (
-            <div className="rounded-lg bg-[#000000] border border-white/[0.07] p-3 space-y-1.5">
-              <div className="flex items-center justify-between text-[11px] font-mono text-neutral-400 tabular-nums">
+            <div className="rounded-lg bg-black/85 border border-white/[0.15] p-3 space-y-1.5">
+              <div className="flex items-center justify-between text-[11px] font-mono text-neutral-300 tabular-nums">
                 <span>Peak {backtestSvg.maxY.toFixed(0)}</span>
                 <span>Start {backtest.startingBankroll.toFixed(0)} (dashed)</span>
                 <span>Low {backtestSvg.minY.toFixed(0)}</span>
@@ -441,20 +441,20 @@ export const StrategySimulatorView: React.FC<StrategySimulatorViewProps> = ({
               </svg>
             </div>
           ) : (
-            <div className="rounded-lg bg-[#000000] border border-white/[0.07] p-6 text-center text-xs text-neutral-400">
+            <div className="rounded-lg bg-black/85 border border-white/[0.15] p-6 text-center text-xs text-neutral-300">
               Add at least 2 rounds in SQLite to plot the historical equity curve.
             </div>
           )}
         </section>
 
         {/* Monte Carlo Risk Simulation */}
-        <section className="bg-[#0D0D0D] border border-white/[0.08] rounded-xl p-6 space-y-4">
+        <section className="bg-black/75 backdrop-blur-md border border-white/[0.15] rounded-xl p-6 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h3 className="text-sm font-semibold text-white">
                 Monte Carlo Simulation (97% RTP i.i.d. Pareto)
               </h3>
-              <p className="text-xs text-neutral-400 mt-0.5">
+              <p className="text-xs text-neutral-300 mt-0.5">
                 Percentile bankroll distribution across independent sessions
               </p>
             </div>
@@ -463,7 +463,7 @@ export const StrategySimulatorView: React.FC<StrategySimulatorViewProps> = ({
                 aria-label="Simulation count"
                 value={mcSims}
                 onChange={(e) => setMcSims(Number(e.target.value))}
-                className="bg-[#000000] border border-white/[0.1] rounded-md px-2 py-1 text-neutral-200"
+                className="bg-black/85 border border-white/[0.2] rounded-md px-2 py-1 text-neutral-200"
               >
                 <option value={100}>100 sims</option>
                 <option value={500}>500 sims</option>
@@ -474,7 +474,7 @@ export const StrategySimulatorView: React.FC<StrategySimulatorViewProps> = ({
                 aria-label="Rounds per simulation"
                 value={mcRounds}
                 onChange={(e) => setMcRounds(Number(e.target.value))}
-                className="bg-[#000000] border border-white/[0.1] rounded-md px-2 py-1 text-neutral-200"
+                className="bg-black/85 border border-white/[0.2] rounded-md px-2 py-1 text-neutral-200"
               >
                 <option value={50}>50 rds</option>
                 <option value={150}>150 rds</option>
@@ -485,24 +485,24 @@ export const StrategySimulatorView: React.FC<StrategySimulatorViewProps> = ({
           </div>
 
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs font-mono tabular-nums">
-            <div className="rounded-lg bg-[#000000] border border-white/[0.07] p-3">
-              <div className="font-sans text-[11px] text-neutral-400">
+            <div className="rounded-lg bg-black/85 border border-white/[0.15] p-3">
+              <div className="font-sans text-[11px] text-neutral-300">
                 Median Final
               </div>
               <div className="text-sm font-semibold text-white mt-0.5">
                 {mcResult.medianFinalBankroll.toFixed(1)}
               </div>
             </div>
-            <div className="rounded-lg bg-[#000000] border border-white/[0.07] p-3">
-              <div className="font-sans text-[11px] text-neutral-400">
+            <div className="rounded-lg bg-black/85 border border-white/[0.15] p-3">
+              <div className="font-sans text-[11px] text-neutral-300">
                 Profit Prob
               </div>
               <div className="text-sm font-semibold text-red-400 mt-0.5">
                 {formatPercent(mcResult.profitProbabilityPct)}
               </div>
             </div>
-            <div className="rounded-lg bg-[#000000] border border-white/[0.07] p-3">
-              <div className="font-sans text-[11px] text-neutral-400">
+            <div className="rounded-lg bg-black/85 border border-white/[0.15] p-3">
+              <div className="font-sans text-[11px] text-neutral-300">
                 Ruin / SL Hit
               </div>
               <div className="text-sm font-semibold text-red-400 mt-0.5">
@@ -510,8 +510,8 @@ export const StrategySimulatorView: React.FC<StrategySimulatorViewProps> = ({
                 {formatPercent(mcResult.stopLossHitPct)}
               </div>
             </div>
-            <div className="rounded-lg bg-[#000000] border border-white/[0.07] p-3">
-              <div className="font-sans text-[11px] text-neutral-400">
+            <div className="rounded-lg bg-black/85 border border-white/[0.15] p-3">
+              <div className="font-sans text-[11px] text-neutral-300">
                 Avg Max DD
               </div>
               <div className="text-sm font-semibold text-red-300 mt-0.5">
@@ -521,8 +521,8 @@ export const StrategySimulatorView: React.FC<StrategySimulatorViewProps> = ({
           </div>
 
           {mcSvg && (
-            <div className="rounded-lg bg-[#000000] border border-white/[0.07] p-3 space-y-1.5">
-              <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono text-neutral-400 tabular-nums">
+            <div className="rounded-lg bg-black/85 border border-white/[0.15] p-3 space-y-1.5">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono text-neutral-300 tabular-nums">
                 <span className="text-red-400">
                   P90: {mcResult.p90FinalBankroll.toFixed(0)}
                 </span>
@@ -577,7 +577,7 @@ export const StrategySimulatorView: React.FC<StrategySimulatorViewProps> = ({
       </div>
 
       {/* Mathematical Reality Footer */}
-      <div className="rounded-xl bg-[#0D0D0D] border border-white/[0.08] px-5 py-3.5 flex items-start gap-3 text-xs text-neutral-400">
+      <div className="rounded-xl bg-black/75 backdrop-blur-md border border-white/[0.15] px-5 py-3.5 flex items-start gap-3 text-xs text-neutral-300">
         <ShieldAlert className="w-4 h-4 text-red-400 shrink-0 mt-0.5" />
         <p className="leading-relaxed">
           Under a 97% RTP Provably Fair model, every betting progression (including Martingale) carries a -3.0% expected value per unit wagered. Use Stop-Loss and bankroll percentage caps strictly to bound downside risk rather than expecting positive long-run EV.

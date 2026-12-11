@@ -160,7 +160,7 @@ export const SequenceChart: React.FC<SequenceChartProps> = ({
     <section
       id="chart"
       aria-labelledby="chart-heading"
-      className="bg-[#0D0D0D] border border-white/[0.08] rounded-xl p-6 space-y-5"
+      className="bg-black/75 backdrop-blur-md border border-white/[0.15] rounded-xl p-6 space-y-5"
     >
       {/* Chart Header & Controls */}
       <div className="flex flex-wrap items-center justify-between gap-4">
@@ -168,7 +168,7 @@ export const SequenceChart: React.FC<SequenceChartProps> = ({
           <h2 id="chart-heading" className="text-base font-semibold text-white">
             Sequence Timeline
           </h2>
-          <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-neutral-400">
+          <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-neutral-300">
             {STATE_ORDER.map((state, idx) => {
               const rangeLabel =
                 state === 'Low'
@@ -179,7 +179,7 @@ export const SequenceChart: React.FC<SequenceChartProps> = ({
               return (
                 <React.Fragment key={state}>
                   {idx > 0 && (
-                    <span aria-hidden="true" className="text-neutral-700">
+                    <span aria-hidden="true" className="text-neutral-300">
                       ·
                     </span>
                   )}
@@ -189,7 +189,7 @@ export const SequenceChart: React.FC<SequenceChartProps> = ({
                       aria-hidden="true"
                     />
                     <span className="text-neutral-300">{state}</span>
-                    <span className="font-mono text-neutral-400 tabular-nums">
+                    <span className="font-mono text-neutral-300 tabular-nums">
                       ({rangeLabel})
                     </span>
                   </span>
@@ -203,7 +203,7 @@ export const SequenceChart: React.FC<SequenceChartProps> = ({
         <div className="flex flex-wrap items-center gap-2 shrink-0">
           {/* Scale Toggle */}
           <div
-            className="inline-flex items-center p-1 bg-[#000000] border border-white/[0.08] rounded-lg"
+            className="inline-flex items-center p-1 bg-black/85 border border-white/[0.15] rounded-lg"
             role="group"
             aria-label="Y-axis scale mode"
           >
@@ -213,7 +213,7 @@ export const SequenceChart: React.FC<SequenceChartProps> = ({
               className={`px-2.5 py-1 text-xs font-medium rounded-md transition-colors whitespace-nowrap cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-400 ${
                 effectiveScale === 'linear'
                   ? 'bg-white/[0.12] text-white'
-                  : 'text-neutral-400 hover:text-neutral-200'
+                  : 'text-neutral-300 hover:text-neutral-200'
               }`}
             >
               Linear
@@ -226,7 +226,7 @@ export const SequenceChart: React.FC<SequenceChartProps> = ({
               className={`px-2.5 py-1 text-xs font-medium rounded-md transition-colors whitespace-nowrap cursor-pointer disabled:opacity-35 disabled:pointer-events-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-400 ${
                 effectiveScale === 'log'
                   ? 'bg-white/[0.12] text-white'
-                  : 'text-neutral-400 hover:text-neutral-200'
+                  : 'text-neutral-300 hover:text-neutral-200'
               }`}
             >
               Log Scale
@@ -235,7 +235,7 @@ export const SequenceChart: React.FC<SequenceChartProps> = ({
 
           {/* Chart Type Toggle */}
           <div
-            className="inline-flex items-center p-1 bg-[#000000] border border-white/[0.08] rounded-lg"
+            className="inline-flex items-center p-1 bg-black/85 border border-white/[0.15] rounded-lg"
             role="group"
             aria-label="Chart visualization type"
           >
@@ -245,7 +245,7 @@ export const SequenceChart: React.FC<SequenceChartProps> = ({
               className={`inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium rounded-md transition-colors whitespace-nowrap cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-400 ${
                 chartMode === 'bar'
                   ? 'bg-white/[0.12] text-white'
-                  : 'text-neutral-400 hover:text-neutral-200'
+                  : 'text-neutral-300 hover:text-neutral-200'
               }`}
             >
               <BarChart3 className="w-3.5 h-3.5" aria-hidden="true" />
@@ -257,7 +257,7 @@ export const SequenceChart: React.FC<SequenceChartProps> = ({
               className={`inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium rounded-md transition-colors whitespace-nowrap cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-400 ${
                 chartMode === 'line'
                   ? 'bg-white/[0.12] text-white'
-                  : 'text-neutral-400 hover:text-neutral-200'
+                  : 'text-neutral-300 hover:text-neutral-200'
               }`}
             >
               <TrendingUp className="w-3.5 h-3.5" aria-hidden="true" />
@@ -270,7 +270,7 @@ export const SequenceChart: React.FC<SequenceChartProps> = ({
       {/* Interactive Chart Viewport */}
       <div ref={containerRef} className="relative w-full select-none">
         {total === 0 ? (
-          <div className="h-[320px] flex items-center justify-center text-sm text-neutral-400 border border-dashed border-white/[0.08] rounded-lg">
+          <div className="h-[320px] flex items-center justify-center text-sm text-neutral-300 border border-dashed border-white/[0.15] rounded-lg">
             Paste numbers above and click Analyze Sequence to visualize the timeline.
           </div>
         ) : (
@@ -463,9 +463,9 @@ export const SequenceChart: React.FC<SequenceChartProps> = ({
                       : `${Math.min(containerWidth - 188, hoveredX + 14)}px`,
                   top: '16px',
                 }}
-                className="pointer-events-none absolute z-10 w-44 bg-[#000000]/95 border border-white/[0.14] rounded-lg px-3 py-2.5 shadow-xl"
+                className="pointer-events-none absolute z-10 w-44 bg-black/95 border border-white/[0.14] rounded-lg px-3 py-2.5 shadow-xl"
               >
-                <div className="flex items-center justify-between text-[11px] text-neutral-400 font-mono tabular-nums">
+                <div className="flex items-center justify-between text-[11px] text-neutral-300 font-mono tabular-nums">
                   <span>Round #{hoveredIndex + 1}</span>
                   <span>of {total}</span>
                 </div>
@@ -480,7 +480,7 @@ export const SequenceChart: React.FC<SequenceChartProps> = ({
                   </span>
                 </div>
                 {hoveredIndex < total - 1 && (
-                  <div className="mt-1.5 pt-1.5 border-t border-white/[0.08] flex items-center justify-between text-[11px] text-neutral-400 font-mono tabular-nums">
+                  <div className="mt-1.5 pt-1.5 border-t border-white/[0.15] flex items-center justify-between text-[11px] text-neutral-300 font-mono tabular-nums">
                     <span>Next (#{hoveredIndex + 2})</span>
                     <span className={STATE_THEMES[states[hoveredIndex + 1]].textClass}>
                       {formatNumber(values[hoveredIndex + 1])} {states[hoveredIndex + 1]}

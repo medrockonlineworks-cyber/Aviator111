@@ -109,12 +109,12 @@ export const AddResultsView: React.FC<AddResultsViewProps> = ({
     <div className="space-y-6">
       {/* Quick Single-Multiplier Entry + CSV Import/Export */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <section className="bg-[#0D0D0D] border border-white/[0.08] rounded-xl p-6 space-y-4">
+        <section className="bg-black/75 backdrop-blur-md border border-white/[0.15] rounded-xl p-6 space-y-4">
           <div>
             <h2 className="text-base font-semibold text-white">
               Quick Manual Round Entry
             </h2>
-            <p className="text-xs text-neutral-400 mt-0.5">
+            <p className="text-xs text-neutral-300 mt-0.5">
               Log one completed crash multiplier immediately into SQLite and re-run all 3 analysis methods.
             </p>
           </div>
@@ -127,7 +127,7 @@ export const AddResultsView: React.FC<AddResultsViewProps> = ({
                 value={singleValue}
                 onChange={(e) => setSingleValue(e.target.value)}
                 placeholder="Enter multiplier (e.g. 1.74 or 4.26)"
-                className="w-full h-11 bg-[#000000] border border-white/[0.1] focus:border-neutral-400 rounded-lg px-3.5 pr-20 font-mono text-sm text-white placeholder:text-neutral-600 tabular-nums focus:outline-none"
+                className="w-full h-11 bg-black/85 border border-white/[0.2] focus:border-neutral-400 rounded-lg px-3.5 pr-20 font-mono text-sm text-white placeholder:text-neutral-300 tabular-nums focus:outline-none"
               />
               {singleColor && (
                 <span
@@ -157,13 +157,13 @@ export const AddResultsView: React.FC<AddResultsViewProps> = ({
           />
         </section>
 
-        <section className="bg-[#0D0D0D] border border-white/[0.08] rounded-xl p-6 space-y-4">
+        <section className="bg-black/75 backdrop-blur-md border border-white/[0.15] rounded-xl p-6 space-y-4">
           <div className="flex items-start justify-between gap-3">
             <div>
               <h2 className="text-base font-semibold text-white">
                 CSV Dataset Import &amp; Export
               </h2>
-              <p className="text-xs text-neutral-400 mt-0.5">
+              <p className="text-xs text-neutral-300 mt-0.5">
                 Import spreadsheets with a multiplier column or export all{' '}
                 <span className="font-mono text-neutral-200 tabular-nums">
                   {totalSqliteRounds.toLocaleString()}
@@ -171,18 +171,18 @@ export const AddResultsView: React.FC<AddResultsViewProps> = ({
                 SQLite rounds as CSV.
               </p>
             </div>
-            <FileSpreadsheet className="w-4 h-4 text-neutral-400 shrink-0 mt-1" />
+            <FileSpreadsheet className="w-4 h-4 text-neutral-300 shrink-0 mt-1" />
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5">
-            <div className="inline-flex items-center p-0.5 bg-[#000000] border border-white/[0.08] rounded-lg">
+            <div className="inline-flex items-center p-0.5 bg-black/85 border border-white/[0.15] rounded-lg">
               <button
                 type="button"
                 onClick={() => setCsvMode('merge')}
                 className={`px-2.5 py-1.5 text-xs font-medium rounded-md cursor-pointer ${
                   csvMode === 'merge'
                     ? 'bg-white/[0.12] text-white'
-                    : 'text-neutral-400 hover:text-neutral-200'
+                    : 'text-neutral-300 hover:text-neutral-200'
                 }`}
               >
                 Merge
@@ -193,7 +193,7 @@ export const AddResultsView: React.FC<AddResultsViewProps> = ({
                 className={`px-2.5 py-1.5 text-xs font-medium rounded-md cursor-pointer ${
                   csvMode === 'replace'
                     ? 'bg-white/[0.12] text-white'
-                    : 'text-neutral-400 hover:text-neutral-200'
+                    : 'text-neutral-300 hover:text-neutral-200'
                 }`}
               >
                 Replace
@@ -219,7 +219,7 @@ export const AddResultsView: React.FC<AddResultsViewProps> = ({
               type="button"
               onClick={onExportCsv}
               disabled={totalSqliteRounds === 0}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-neutral-200 bg-[#000000] hover:bg-white/[0.08] border border-white/[0.08] disabled:opacity-40 rounded-lg transition-colors cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-neutral-200 bg-black/85 hover:bg-white/[0.08] border border-white/[0.15] disabled:opacity-40 rounded-lg transition-colors cursor-pointer"
             >
               <Download className="w-3.5 h-3.5" />
               Export CSV

@@ -81,14 +81,14 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
   };
 
   return (
-    <section className="bg-[#0D0D0D] border border-white/[0.08] rounded-xl overflow-hidden">
+    <section className="bg-black/75 backdrop-blur-md border border-white/[0.15] rounded-xl overflow-hidden">
       {/* Header & Actions */}
-      <div className="px-6 py-4 border-b border-white/[0.08] flex flex-wrap items-center justify-between gap-3">
+      <div className="px-6 py-4 border-b border-white/[0.15] flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="text-base font-semibold text-white">
             SQLite Round History Ledger
           </h2>
-          <p className="text-xs text-neutral-400 mt-0.5 font-mono tabular-nums">
+          <p className="text-xs text-neutral-300 mt-0.5 font-mono tabular-nums">
             {totalMatched.toLocaleString()} matching rounds · newest at top · offline SQLite
           </p>
         </div>
@@ -96,7 +96,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
           type="button"
           onClick={onExportCsv}
           disabled={totalMatched === 0}
-          className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-medium text-neutral-200 bg-[#000000] hover:bg-white/[0.08] border border-white/[0.08] disabled:opacity-40 rounded-lg transition-colors cursor-pointer"
+          className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-medium text-neutral-200 bg-black/85 hover:bg-white/[0.08] border border-white/[0.15] disabled:opacity-40 rounded-lg transition-colors cursor-pointer"
         >
           <Download className="w-3.5 h-3.5" />
           Export CSV
@@ -104,9 +104,9 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
       </div>
 
       {/* Filter Bar */}
-      <div className="px-6 py-3.5 bg-[#070707] border-b border-white/[0.08] flex flex-wrap items-center gap-3">
+      <div className="px-6 py-3.5 bg-black/85 backdrop-blur-md border-b border-white/[0.15] flex flex-wrap items-center gap-3">
         <div className="relative flex-1 min-w-[180px]">
-          <Search className="w-3.5 h-3.5 text-neutral-400 absolute left-3 top-1/2 -translate-y-1/2" />
+          <Search className="w-3.5 h-3.5 text-neutral-300 absolute left-3 top-1/2 -translate-y-1/2" />
           <input
             type="text"
             value={search}
@@ -115,12 +115,12 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
               setPage(0);
             }}
             placeholder="Search odd or source..."
-            className="w-full bg-[#000000] border border-white/[0.08] rounded-lg pl-8 pr-3 py-1.5 text-xs font-mono text-white placeholder:text-neutral-600 focus:outline-none focus:border-neutral-400"
+            className="w-full bg-black/85 border border-white/[0.15] rounded-lg pl-8 pr-3 py-1.5 text-xs font-mono text-white placeholder:text-neutral-300 focus:outline-none focus:border-neutral-400"
           />
         </div>
 
         {/* Color Filter */}
-        <div className="inline-flex items-center p-0.5 bg-[#000000] border border-white/[0.08] rounded-lg">
+        <div className="inline-flex items-center p-0.5 bg-black/85 border border-white/[0.15] rounded-lg">
           {(['All', ...AVIATOR_COLOR_ORDER] as const).map((col) => (
             <button
               key={col}
@@ -132,7 +132,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
               className={`px-2.5 py-1 text-xs font-medium rounded-md transition-colors cursor-pointer ${
                 colorFilter === col
                   ? 'bg-white/[0.12] text-white'
-                  : 'text-neutral-400 hover:text-neutral-200'
+                  : 'text-neutral-300 hover:text-neutral-200'
               }`}
             >
               {col}
@@ -148,7 +148,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
             setSourceFilter(e.target.value as RoundSource | 'All');
             setPage(0);
           }}
-          className="bg-[#000000] border border-white/[0.08] rounded-lg px-2.5 py-1.5 text-xs text-neutral-200 focus:outline-none focus:border-neutral-400"
+          className="bg-black/85 border border-white/[0.15] rounded-lg px-2.5 py-1.5 text-xs text-neutral-200 focus:outline-none focus:border-neutral-400"
         >
           <option value="All">All Sources</option>
           <option value="manual">Manual</option>
@@ -169,9 +169,9 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
               setPage(0);
             }}
             placeholder="Min x"
-            className="w-18 bg-[#000000] border border-white/[0.08] rounded-lg px-2 py-1.5 text-xs text-white placeholder:text-neutral-600 focus:outline-none"
+            className="w-18 bg-black/85 border border-white/[0.15] rounded-lg px-2 py-1.5 text-xs text-white placeholder:text-neutral-300 focus:outline-none"
           />
-          <span className="text-neutral-600">–</span>
+          <span className="text-neutral-300">–</span>
           <input
             type="text"
             inputMode="decimal"
@@ -181,7 +181,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
               setPage(0);
             }}
             placeholder="Max x"
-            className="w-18 bg-[#000000] border border-white/[0.08] rounded-lg px-2 py-1.5 text-xs text-white placeholder:text-neutral-600 focus:outline-none"
+            className="w-18 bg-black/85 border border-white/[0.15] rounded-lg px-2 py-1.5 text-xs text-white placeholder:text-neutral-300 focus:outline-none"
           />
         </div>
       </div>
@@ -204,7 +204,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse">
             <thead>
-              <tr className="border-b border-white/[0.08] text-[11px] font-medium text-neutral-400 bg-[#070707]">
+              <tr className="border-b border-white/[0.15] text-[11px] font-medium text-neutral-300 bg-black/85 backdrop-blur-md">
                 <th className="py-2.5 px-4">Order #</th>
                 <th className="py-2.5 px-4">Multiplier</th>
                 <th className="py-2.5 px-4">Color Band</th>
@@ -222,7 +222,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
                     key={row.id}
                     className="hover:bg-white/[0.02] transition-colors"
                   >
-                    <td className="py-2.5 px-4 text-neutral-400">
+                    <td className="py-2.5 px-4 text-neutral-300">
                       #{row.seqOrder}
                     </td>
                     <td className="py-2.5 px-4">
@@ -237,7 +237,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
                             if (e.key === 'Escape') setEditingId(null);
                           }}
                           autoFocus
-                          className="w-24 bg-[#000000] border border-red-400/50 rounded px-2 py-0.5 text-xs text-white focus:outline-none"
+                          className="w-24 bg-black/85 border border-red-400/50 rounded px-2 py-0.5 text-xs text-white focus:outline-none"
                         />
                       ) : (
                         <span className={`font-semibold ${colTheme.textClass}`}>
@@ -248,10 +248,10 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
                     <td className={`py-2.5 px-4 font-sans ${colTheme.textClass}`}>
                       {row.aviatorColor}
                     </td>
-                    <td className="py-2.5 px-4 font-sans text-neutral-400 capitalize">
+                    <td className="py-2.5 px-4 font-sans text-neutral-300 capitalize">
                       {row.source}
                     </td>
-                    <td className="py-2.5 px-4 text-neutral-400">
+                    <td className="py-2.5 px-4 text-neutral-300">
                       {new Date(row.recordedAt).toLocaleString(undefined, {
                         month: 'short',
                         day: 'numeric',
@@ -275,7 +275,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
                               type="button"
                               onClick={() => setEditingId(null)}
                               aria-label="Cancel edit"
-                              className="p-1.5 text-neutral-400 hover:bg-white/[0.06] rounded cursor-pointer"
+                              className="p-1.5 text-neutral-300 hover:bg-white/[0.06] rounded cursor-pointer"
                             >
                               <X className="w-3.5 h-3.5" />
                             </button>
@@ -286,7 +286,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
                               type="button"
                               onClick={() => startEdit(row)}
                               aria-label={`Edit round ${row.seqOrder}`}
-                              className="p-1.5 text-neutral-400 hover:text-white hover:bg-white/[0.06] rounded cursor-pointer"
+                              className="p-1.5 text-neutral-300 hover:text-white hover:bg-white/[0.06] rounded cursor-pointer"
                             >
                               <Pencil className="w-3.5 h-3.5" />
                             </button>
@@ -294,7 +294,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
                               type="button"
                               onClick={() => onDeleteRound(row.id)}
                               aria-label={`Delete round ${row.seqOrder}`}
-                              className="p-1.5 text-neutral-400 hover:text-red-400 hover:bg-white/[0.06] rounded cursor-pointer"
+                              className="p-1.5 text-neutral-300 hover:text-red-400 hover:bg-white/[0.06] rounded cursor-pointer"
                             >
                               <Trash2 className="w-3.5 h-3.5" />
                             </button>
@@ -312,7 +312,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
 
       {/* Pagination */}
       {totalMatched > PAGE_SIZE && (
-        <div className="px-6 py-3 border-t border-white/[0.08] flex items-center justify-between text-xs font-mono text-neutral-400 tabular-nums">
+        <div className="px-6 py-3 border-t border-white/[0.15] flex items-center justify-between text-xs font-mono text-neutral-300 tabular-nums">
           <span>
             Page {page + 1} of {totalPages}
           </span>
@@ -321,7 +321,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
               type="button"
               disabled={page === 0}
               onClick={() => setPage((p) => Math.max(0, p - 1))}
-              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-[#000000] border border-white/[0.08] disabled:opacity-40 hover:text-white cursor-pointer"
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-black/85 border border-white/[0.15] disabled:opacity-40 hover:text-white cursor-pointer"
             >
               <ChevronLeft className="w-3.5 h-3.5" />
               Prev
@@ -330,7 +330,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
               type="button"
               disabled={page + 1 >= totalPages}
               onClick={() => setPage((p) => Math.min(totalPages - 1, p + 1))}
-              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-[#000000] border border-white/[0.08] disabled:opacity-40 hover:text-white cursor-pointer"
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-black/85 border border-white/[0.15] disabled:opacity-40 hover:text-white cursor-pointer"
             >
               Next
               <ChevronRight className="w-3.5 h-3.5" />

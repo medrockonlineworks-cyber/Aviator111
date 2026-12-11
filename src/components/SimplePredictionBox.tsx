@@ -26,7 +26,7 @@ export const SimplePredictionBox: React.FC<SimplePredictionBoxProps> = ({
 }) => {
   if (!prediction) {
     return (
-      <div className="rounded-xl bg-[#000000] border border-white/[0.08] p-4 text-xs text-neutral-400">
+      <div className="rounded-xl bg-black/85 border border-white/[0.15] p-4 text-xs text-neutral-300">
         Upload a screenshot or add at least 2 odds above to see the next prediction.
       </div>
     );
@@ -78,16 +78,16 @@ export const SimplePredictionBox: React.FC<SimplePredictionBoxProps> = ({
   return (
     <div className="space-y-2.5">
       {/* 1. Immediate Prediction Card: After Odd -> Color Predict, Odd, Range */}
-      <div className="rounded-xl bg-[#000000] border border-white/[0.1] overflow-hidden">
+      <div className="rounded-xl bg-black/85 border border-white/[0.2] overflow-hidden">
         {/* After Odd Header */}
-        <div className="px-4 py-2.5 bg-white/[0.02] border-b border-white/[0.06] flex items-center justify-between gap-2 text-xs">
+        <div className="px-4 py-2.5 bg-white/[0.02] border-b border-white/[0.15] flex items-center justify-between gap-2 text-xs">
           <span className="font-mono tabular-nums text-neutral-300">
             After{' '}
             <strong className={lastTheme.textClass}>
               {formatNumber(prediction.lastValue)}x ({lastColor})
             </strong>
           </span>
-          <span className="font-mono text-[11px] text-neutral-400 tabular-nums shrink-0">
+          <span className="font-mono text-[11px] text-neutral-300 tabular-nums shrink-0">
             {isSampleData
               ? 'Sample'
               : roundCount > 0
@@ -100,7 +100,7 @@ export const SimplePredictionBox: React.FC<SimplePredictionBoxProps> = ({
         <div className="p-4 space-y-3.5">
           <div className="grid grid-cols-2 gap-3 items-end">
             <div className="space-y-1 min-w-0">
-              <div className="text-[11px] text-neutral-400">Color</div>
+              <div className="text-[11px] text-neutral-300">Color</div>
               <div
                 className={`text-2xl sm:text-3xl font-bold tracking-tight leading-none ${predTheme.textClass}`}
               >
@@ -109,15 +109,15 @@ export const SimplePredictionBox: React.FC<SimplePredictionBoxProps> = ({
             </div>
 
             <div className="space-y-1 min-w-0 text-right">
-              <div className="text-[11px] text-neutral-400">Odd</div>
+              <div className="text-[11px] text-neutral-300">Odd</div>
               <div className="font-mono text-2xl sm:text-3xl font-bold text-white tabular-nums tracking-tight leading-none">
                 {formatNumber(prediction.pointEstimate)}x
               </div>
             </div>
           </div>
 
-          <div className="pt-3 border-t border-white/[0.07] flex flex-wrap items-baseline justify-between gap-2">
-            <span className="text-[11px] text-neutral-400">Range</span>
+          <div className="pt-3 border-t border-white/[0.15] flex flex-wrap items-baseline justify-between gap-2">
+            <span className="text-[11px] text-neutral-300">Range</span>
             <span
               className={`font-mono text-xl sm:text-2xl font-bold tabular-nums tracking-tight leading-none ${
                 predColor === 'Pink'
@@ -151,13 +151,13 @@ export const SimplePredictionBox: React.FC<SimplePredictionBoxProps> = ({
                   style={{ width: `${rhythm.colorProbs.Pink}%` }}
                 />
               </div>
-              <div className="flex flex-wrap items-center justify-between gap-2 font-mono text-[11px] text-neutral-400 tabular-nums">
+              <div className="flex flex-wrap items-center justify-between gap-2 font-mono text-[11px] text-neutral-300 tabular-nums">
                 <span>
                   B {rhythm.colorProbs.Blue.toFixed(0)}% · P{' '}
                   {rhythm.colorProbs.Purple.toFixed(0)}% · K{' '}
                   {rhythm.colorProbs.Pink.toFixed(0)}%
                 </span>
-                <span className="text-neutral-400">
+                <span className="text-neutral-300">
                   {rhythm.activeTimeWindowMin
                     ? `${rhythm.activeTimeWindowMin}m ${rhythm.timeWindowColor ?? 'Pink'} cycle`
                     : rhythm.activeEchoTarget

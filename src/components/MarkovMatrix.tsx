@@ -42,24 +42,24 @@ export const MarkovMatrix: React.FC<MarkovMatrixProps> = ({ analysis }) => {
     <section
       id="markov"
       aria-labelledby="markov-heading"
-      className="bg-[#0D0D0D] border border-white/[0.08] rounded-xl p-6 flex flex-col justify-between gap-5"
+      className="bg-black/75 backdrop-blur-md border border-white/[0.15] rounded-xl p-6 flex flex-col justify-between gap-5"
     >
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <div>
           <h2 id="markov-heading" className="text-base font-semibold text-white">
             Markov Chain Transition Matrix
           </h2>
-          <p className="text-xs text-neutral-400 mt-0.5">
+          <p className="text-xs text-neutral-300 mt-0.5">
             Next-round state probability given the current state
           </p>
         </div>
-        <span className="font-mono text-xs text-neutral-400 tabular-nums">
+        <span className="font-mono text-xs text-neutral-300 tabular-nums">
           {totalTransitions} transitions
         </span>
       </div>
 
       {totalTransitions === 0 ? (
-        <div className="py-12 text-center text-sm text-neutral-400 border border-dashed border-white/[0.08] rounded-lg">
+        <div className="py-12 text-center text-sm text-neutral-300 border border-dashed border-white/[0.15] rounded-lg">
           Enter at least 2 numbers to compute state transition probabilities.
         </div>
       ) : (
@@ -67,7 +67,7 @@ export const MarkovMatrix: React.FC<MarkovMatrixProps> = ({ analysis }) => {
           <table className="w-full border-separate border-spacing-1.5 text-left min-w-[420px]">
             <thead>
               <tr>
-                <th className="pb-2 pl-2 text-xs font-medium text-neutral-400 w-[26%]">
+                <th className="pb-2 pl-2 text-xs font-medium text-neutral-300 w-[26%]">
                   Current \ Next
                 </th>
                 {STATE_ORDER.map((toState) => (
@@ -78,7 +78,7 @@ export const MarkovMatrix: React.FC<MarkovMatrixProps> = ({ analysis }) => {
                     {toState}
                   </th>
                 ))}
-                <th className="pb-2 pr-2 text-right text-xs font-medium text-neutral-400 w-[14%]">
+                <th className="pb-2 pr-2 text-right text-xs font-medium text-neutral-300 w-[14%]">
                   Total
                 </th>
               </tr>
@@ -103,7 +103,7 @@ export const MarkovMatrix: React.FC<MarkovMatrixProps> = ({ analysis }) => {
                           {fromState}
                         </span>
                         {isLatestRow && (
-                          <span className="text-[11px] font-normal text-neutral-400 mt-0.5">
+                          <span className="text-[11px] font-normal text-neutral-300 mt-0.5">
                             Latest state
                           </span>
                         )}
@@ -159,7 +159,7 @@ export const MarkovMatrix: React.FC<MarkovMatrixProps> = ({ analysis }) => {
                       );
                     })}
 
-                    <td className="pr-2 pl-2 text-right font-mono text-xs text-neutral-400 tabular-nums align-middle">
+                    <td className="pr-2 pl-2 text-right font-mono text-xs text-neutral-300 tabular-nums align-middle">
                       {row.rowTotal}
                     </td>
                   </tr>
@@ -171,7 +171,7 @@ export const MarkovMatrix: React.FC<MarkovMatrixProps> = ({ analysis }) => {
       )}
 
       {/* Plain-English Contextual Reading */}
-      <div className="pt-3 border-t border-white/[0.07] min-h-[40px] flex items-center text-xs text-neutral-400">
+      <div className="pt-3 border-t border-white/[0.15] min-h-[40px] flex items-center text-xs text-neutral-300">
         {activeCell && markov[activeCell.from].rowTotal > 0 ? (
           <p>
             {hoveredCell ? 'Selected transition: ' : 'From latest state: '}
@@ -187,7 +187,7 @@ export const MarkovMatrix: React.FC<MarkovMatrixProps> = ({ analysis }) => {
               {formatPercent(activeCell.probability)}
             </span>{' '}
             of the time{' '}
-            <span className="font-mono text-neutral-400 tabular-nums">
+            <span className="font-mono text-neutral-300 tabular-nums">
               ({activeCell.count} of {markov[activeCell.from].rowTotal})
             </span>
             .

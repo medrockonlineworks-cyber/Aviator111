@@ -146,7 +146,7 @@ export const AdminAccessView: React.FC<AdminAccessViewProps> = ({ session }) => 
         <h2 className="text-lg sm:text-xl font-bold tracking-tight text-white">
           Admin Customer Password Generator
         </h2>
-        <p className="text-xs sm:text-sm text-neutral-400">
+        <p className="text-xs sm:text-sm text-neutral-300">
           Generate phone-locked, time-limited passwords for customers. Each code only unlocks
           the APK for that exact phone number and expires automatically.
         </p>
@@ -155,7 +155,7 @@ export const AdminAccessView: React.FC<AdminAccessViewProps> = ({ session }) => 
       {/* Main 2-Column Grid */}
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
         {/* Generator Card */}
-        <div className="xl:col-span-7 rounded-2xl bg-[#0D0D0D] border border-white/[0.08] p-5 sm:p-6 space-y-5">
+        <div className="xl:col-span-7 rounded-2xl bg-black/75 backdrop-blur-md border border-white/[0.15] p-5 sm:p-6 space-y-5">
           <div className="flex items-center gap-2 text-sm font-semibold text-white">
             <KeyRound className="w-4 h-4 text-red-400 shrink-0" />
             <span>Create Customer Password</span>
@@ -170,7 +170,7 @@ export const AdminAccessView: React.FC<AdminAccessViewProps> = ({ session }) => 
                 Customer Phone Number
               </label>
               <div className="relative">
-                <Phone className="w-4 h-4 text-neutral-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <Phone className="w-4 h-4 text-neutral-300 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <input
                   id="admin-customer-phone"
                   type="tel"
@@ -181,7 +181,7 @@ export const AdminAccessView: React.FC<AdminAccessViewProps> = ({ session }) => 
                     if (genError) setGenError(null);
                   }}
                   placeholder="09XXXXXXXX or +2519XXXXXXXX"
-                  className="w-full h-11 pl-10 pr-4 rounded-xl bg-[#000000] border border-white/[0.12] focus:border-red-400/70 focus:outline-none text-sm font-mono text-white placeholder:text-neutral-600 tabular-nums"
+                  className="w-full h-11 pl-10 pr-4 rounded-xl bg-black/85 border border-white/[0.2] focus:border-red-400/70 focus:outline-none text-sm font-mono text-white placeholder:text-neutral-300 tabular-nums"
                 />
               </div>
             </div>
@@ -201,7 +201,7 @@ export const AdminAccessView: React.FC<AdminAccessViewProps> = ({ session }) => 
                       className={`min-h-[44px] px-3 py-2 rounded-xl border text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
                         active
                           ? 'bg-red-500/20 border-red-400/60 text-red-200'
-                          : 'bg-[#000000] border-white/[0.08] text-neutral-400 hover:text-neutral-200 hover:border-white/[0.18]'
+                          : 'bg-black/85 border-white/[0.15] text-neutral-300 hover:text-neutral-200 hover:border-white/[0.18]'
                       }`}
                     >
                       {plan.label}
@@ -227,8 +227,8 @@ export const AdminAccessView: React.FC<AdminAccessViewProps> = ({ session }) => 
 
           {/* Latest Generated Password Output */}
           {latestLicense && (
-            <div className="pt-4 border-t border-white/[0.08] space-y-3">
-              <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-neutral-400">
+            <div className="pt-4 border-t border-white/[0.15] space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-neutral-300">
                 <span>
                   Locked to{' '}
                   <strong className="font-mono text-white tabular-nums">
@@ -240,7 +240,7 @@ export const AdminAccessView: React.FC<AdminAccessViewProps> = ({ session }) => 
                 </span>
               </div>
 
-              <div className="rounded-xl bg-[#000000] border border-red-500/35 px-4 py-3.5 flex items-center justify-between gap-3">
+              <div className="rounded-xl bg-black/85 border border-red-500/35 px-4 py-3.5 flex items-center justify-between gap-3">
                 <code className="text-base sm:text-lg font-mono font-bold tracking-wider text-red-300 break-all tabular-nums">
                   {latestLicense.password}
                 </code>
@@ -269,7 +269,7 @@ export const AdminAccessView: React.FC<AdminAccessViewProps> = ({ session }) => 
                   onClick={() =>
                     void copyText(buildTelegramShareMessage(latestLicense), 'latest-msg')
                   }
-                  className="min-h-[44px] px-3.5 py-2 rounded-xl bg-white/[0.06] hover:bg-white/[0.1] border border-white/[0.08] text-xs font-medium text-neutral-200 inline-flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap"
+                  className="min-h-[44px] px-3.5 py-2 rounded-xl bg-white/[0.06] hover:bg-white/[0.1] border border-white/[0.15] text-xs font-medium text-neutral-200 inline-flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap"
                 >
                   {copiedId === 'latest-msg' ? (
                     <>
@@ -278,7 +278,7 @@ export const AdminAccessView: React.FC<AdminAccessViewProps> = ({ session }) => 
                     </>
                   ) : (
                     <>
-                      <Copy className="w-4 h-4 text-neutral-400" />
+                      <Copy className="w-4 h-4 text-neutral-300" />
                       <span>Copy Full Telegram Message</span>
                     </>
                   )}
@@ -303,7 +303,7 @@ export const AdminAccessView: React.FC<AdminAccessViewProps> = ({ session }) => 
         {/* Right Column: Verifier & Telegram Settings */}
         <div className="xl:col-span-5 space-y-6">
           {/* Verify Password Card */}
-          <div className="rounded-2xl bg-[#0D0D0D] border border-white/[0.08] p-5 space-y-4">
+          <div className="rounded-2xl bg-black/75 backdrop-blur-md border border-white/[0.15] p-5 space-y-4">
             <div className="flex items-center gap-2 text-sm font-semibold text-white">
               <ShieldCheck className="w-4 h-4 text-red-400 shrink-0" />
               <span>Verify Customer Password</span>
@@ -315,14 +315,14 @@ export const AdminAccessView: React.FC<AdminAccessViewProps> = ({ session }) => 
                 value={verifyPhone}
                 onChange={(e) => setVerifyPhone(e.target.value)}
                 placeholder="Customer phone (09XXXXXXXX)"
-                className="w-full h-10 px-3.5 rounded-xl bg-[#000000] border border-white/[0.12] focus:border-red-400/70 focus:outline-none text-xs font-mono text-white placeholder:text-neutral-600 tabular-nums"
+                className="w-full h-10 px-3.5 rounded-xl bg-black/85 border border-white/[0.2] focus:border-red-400/70 focus:outline-none text-xs font-mono text-white placeholder:text-neutral-300 tabular-nums"
               />
               <input
                 type="text"
                 value={verifyPass}
                 onChange={(e) => setVerifyPass(e.target.value)}
                 placeholder="AVP-1M-XXXXXX-XXXXXXXX"
-                className="w-full h-10 px-3.5 rounded-xl bg-[#000000] border border-white/[0.12] focus:border-red-400/70 focus:outline-none text-xs font-mono text-white placeholder:text-neutral-600"
+                className="w-full h-10 px-3.5 rounded-xl bg-black/85 border border-white/[0.2] focus:border-red-400/70 focus:outline-none text-xs font-mono text-white placeholder:text-neutral-300"
               />
               <button
                 type="submit"
@@ -366,12 +366,12 @@ export const AdminAccessView: React.FC<AdminAccessViewProps> = ({ session }) => 
           </div>
 
           {/* Admin Telegram Contact Settings */}
-          <div className="rounded-2xl bg-[#0D0D0D] border border-white/[0.08] p-5 space-y-3">
+          <div className="rounded-2xl bg-black/75 backdrop-blur-md border border-white/[0.15] p-5 space-y-3">
             <div className="flex items-center gap-2 text-sm font-semibold text-white">
               <Send className="w-4 h-4 text-red-400 shrink-0" />
               <span>Login Page Telegram Link</span>
             </div>
-            <p className="text-xs text-neutral-400">
+            <p className="text-xs text-neutral-300">
               Set your Telegram username or phone link shown on the login screen.
             </p>
             <form onSubmit={handleSaveTelegram} className="space-y-2.5">
@@ -384,7 +384,7 @@ export const AdminAccessView: React.FC<AdminAccessViewProps> = ({ session }) => 
                   setTelegramSavedMsg(null);
                 }}
                 placeholder="https://t.me/AviatorProSupport24 or @AviatorProSupport24"
-                className="w-full h-10 px-3.5 rounded-xl bg-[#000000] border border-white/[0.12] focus:border-red-400/70 focus:outline-none text-xs font-mono text-white placeholder:text-neutral-600"
+                className="w-full h-10 px-3.5 rounded-xl bg-black/85 border border-white/[0.2] focus:border-red-400/70 focus:outline-none text-xs font-mono text-white placeholder:text-neutral-300"
               />
               <button
                 type="submit"
@@ -404,18 +404,18 @@ export const AdminAccessView: React.FC<AdminAccessViewProps> = ({ session }) => 
       </div>
 
       {/* Issued Passwords Log */}
-      <div className="rounded-2xl bg-[#0D0D0D] border border-white/[0.08] p-5 space-y-4">
+      <div className="rounded-2xl bg-black/75 backdrop-blur-md border border-white/[0.15] p-5 space-y-4">
         <div className="flex items-center justify-between gap-2">
           <h3 className="text-sm font-semibold text-white">
             Generated Customer Passwords
           </h3>
-          <span className="text-xs font-mono text-neutral-400 tabular-nums">
+          <span className="text-xs font-mono text-neutral-300 tabular-nums">
             {issuedList.length} saved
           </span>
         </div>
 
         {issuedList.length === 0 ? (
-          <p className="text-xs text-neutral-400 py-4 text-center">
+          <p className="text-xs text-neutral-300 py-4 text-center">
             No customer passwords generated on this device yet.
           </p>
         ) : (
@@ -432,11 +432,11 @@ export const AdminAccessView: React.FC<AdminAccessViewProps> = ({ session }) => 
                       <span className="font-mono font-semibold text-white tabular-nums">
                         {item.phone}
                       </span>
-                      <span className="text-neutral-600" aria-hidden="true">
+                      <span className="text-neutral-300" aria-hidden="true">
                         ·
                       </span>
                       <span className="text-neutral-300">{item.planLabel}</span>
-                      <span className="text-neutral-600" aria-hidden="true">
+                      <span className="text-neutral-300" aria-hidden="true">
                         ·
                       </span>
                       <span
@@ -452,7 +452,7 @@ export const AdminAccessView: React.FC<AdminAccessViewProps> = ({ session }) => 
                     <div className="font-mono text-xs text-red-300 break-all tabular-nums">
                       {item.password}
                     </div>
-                    <div className="text-[11px] text-neutral-400 font-mono tabular-nums">
+                    <div className="text-[11px] text-neutral-300 font-mono tabular-nums">
                       Expires {formatExpiryDate(item.expiresAtMs)}
                     </div>
                   </div>
@@ -470,7 +470,7 @@ export const AdminAccessView: React.FC<AdminAccessViewProps> = ({ session }) => 
                         </>
                       ) : (
                         <>
-                          <Copy className="w-3.5 h-3.5 text-neutral-400" />
+                          <Copy className="w-3.5 h-3.5 text-neutral-300" />
                           <span>Copy</span>
                         </>
                       )}
@@ -479,7 +479,7 @@ export const AdminAccessView: React.FC<AdminAccessViewProps> = ({ session }) => 
                       type="button"
                       onClick={() => setIssuedList(deleteIssuedLicense(item.id))}
                       aria-label={`Remove license record for ${item.phone}`}
-                      className="min-h-[38px] min-w-[38px] flex items-center justify-center rounded-lg text-neutral-400 hover:text-red-400 hover:bg-red-500/10 cursor-pointer"
+                      className="min-h-[38px] min-w-[38px] flex items-center justify-center rounded-lg text-neutral-300 hover:text-red-400 hover:bg-red-500/10 cursor-pointer"
                     >
                       <Trash2 className="w-4 h-4" />
                     </button>

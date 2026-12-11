@@ -130,11 +130,11 @@ export const LoginGateView: React.FC<LoginGateViewProps> = ({
             </p>
 
             {/* Unboxed duration metadata with clean non-dangling separators */}
-            <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs font-medium text-white/75 tabular-nums">
+            <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs font-medium text-white/90 tabular-nums">
               {planTiers.map((tier, idx) => (
                 <span key={tier} className="inline-flex items-center gap-2.5 whitespace-nowrap">
                   {idx > 0 && (
-                    <span aria-hidden="true" className="text-red-500 font-bold">
+                    <span aria-hidden="true" className="text-red-400 font-bold">
                       ·
                     </span>
                   )}
@@ -149,13 +149,13 @@ export const LoginGateView: React.FC<LoginGateViewProps> = ({
             aria-label="Account Unlock"
             className="lg:col-span-6 lg:col-start-7 lg:row-start-1 lg:row-span-2 lg:self-center"
           >
-            <div className="rounded-2xl bg-black/55 backdrop-blur-md border border-white/15 p-5 sm:p-7 space-y-5 shadow-[0_24px_60px_rgba(0,0,0,0.65)]">
+            <div className="rounded-2xl bg-black/65 backdrop-blur-md border border-white/15 p-5 sm:p-7 space-y-5 shadow-[0_24px_60px_rgba(0,0,0,0.65)]">
               <div className="space-y-1">
                 <div className="flex items-center gap-2 text-white">
-                  <Lock className="w-4 h-4 text-red-500 shrink-0" />
+                  <Lock className="w-4 h-4 text-red-400 shrink-0" />
                   <h2 className="text-lg font-bold tracking-tight">Unlock Access</h2>
                 </div>
-                <p className="text-xs text-white/75 leading-relaxed">
+                <p className="text-xs text-white/90 leading-relaxed">
                   Sign in with your phone number and password. One-time login until expiry.
                 </p>
               </div>
@@ -191,7 +191,7 @@ export const LoginGateView: React.FC<LoginGateViewProps> = ({
                         if (errorMsg) setErrorMsg(null);
                       }}
                       placeholder="09XXXXXXXX"
-                      className="w-full h-12 pl-10 pr-4 rounded-xl bg-black/70 border border-white/20 focus:border-red-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-red-500/35 text-sm font-mono text-white placeholder:text-white/40 tabular-nums transition-colors"
+                      className="w-full h-12 pl-10 pr-4 rounded-xl bg-black/70 border border-white/20 focus:border-red-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-red-500/35 text-sm font-mono text-white placeholder:text-white/55 tabular-nums transition-colors"
                     />
                   </div>
                 </div>
@@ -215,13 +215,13 @@ export const LoginGateView: React.FC<LoginGateViewProps> = ({
                         if (errorMsg) setErrorMsg(null);
                       }}
                       placeholder="Enter password from Admin"
-                      className="w-full h-12 pl-10 pr-12 rounded-xl bg-black/70 border border-white/20 focus:border-red-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-red-500/35 text-sm font-mono text-white placeholder:text-white/40 transition-colors"
+                      className="w-full h-12 pl-10 pr-12 rounded-xl bg-black/70 border border-white/20 focus:border-red-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-red-500/35 text-sm font-mono text-white placeholder:text-white/55 transition-colors"
                     />
                     <button
                       type="button"
                       onClick={() => setShowPassword((prev) => !prev)}
                       aria-label={showPassword ? 'Hide password' : 'Show password'}
-                      className="absolute right-1 top-1/2 -translate-y-1/2 min-w-[44px] min-h-[44px] flex items-center justify-center rounded-lg text-white/65 hover:text-white cursor-pointer transition-colors"
+                      className="absolute right-1 top-1/2 -translate-y-1/2 min-w-[44px] min-h-[44px] flex items-center justify-center rounded-lg text-white/85 hover:text-white cursor-pointer transition-colors"
                     >
                       {showPassword ? (
                         <EyeOff className="w-4 h-4" />
@@ -242,7 +242,7 @@ export const LoginGateView: React.FC<LoginGateViewProps> = ({
 
               <div className="flex items-center gap-3">
                 <div className="flex-1 h-px bg-white/15" />
-                <span className="text-xs text-white/65 whitespace-nowrap">
+                <span className="text-xs text-white/85 whitespace-nowrap">
                   or try before unlocking
                 </span>
                 <div className="flex-1 h-px bg-white/15" />
@@ -262,7 +262,7 @@ export const LoginGateView: React.FC<LoginGateViewProps> = ({
                     onClick={handleStartTrial}
                     className="w-full min-h-[48px] px-5 py-2.5 rounded-xl bg-black/60 hover:bg-white/10 active:scale-[0.99] border border-white/25 text-white text-sm font-semibold transition-all duration-150 cursor-pointer flex items-center justify-center gap-2 whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60"
                   >
-                    <Clock className="w-4 h-4 shrink-0 text-red-500" />
+                    <Clock className="w-4 h-4 shrink-0 text-red-400" />
                     <span>
                       {trialTick.state === 'active'
                         ? `Resume Free Trial (${formatRemainingDuration(trialTick.remainingMs)})`
@@ -270,7 +270,7 @@ export const LoginGateView: React.FC<LoginGateViewProps> = ({
                     </span>
                   </button>
                 )}
-                <p className="text-xs text-white/65 text-center leading-relaxed">
+                <p className="text-xs text-white/85 text-center leading-relaxed">
                   Test how closely the analysis estimates upcoming rounds for 3 hours before
                   automatic logout.
                 </p>
@@ -283,13 +283,13 @@ export const LoginGateView: React.FC<LoginGateViewProps> = ({
             aria-label="Admin Contact and Statistical Notice"
             className="lg:col-span-6 lg:col-start-1 lg:row-start-2"
           >
-            <div className="rounded-2xl bg-black/50 backdrop-blur-md border border-white/15 divide-y divide-white/10 shadow-[0_16px_44px_rgba(0,0,0,0.5)]">
+            <div className="rounded-2xl bg-black/65 backdrop-blur-md border border-white/15 divide-y divide-white/10 shadow-[0_16px_44px_rgba(0,0,0,0.5)]">
               <div className="p-5 space-y-3.5">
                 <div className="space-y-1">
                   <h2 className="text-sm font-semibold text-white">
                     Need an Access Password?
                   </h2>
-                  <p className="text-xs text-white/75 leading-relaxed">
+                  <p className="text-xs text-white/90 leading-relaxed">
                     Message Admin (<span className="font-mono text-white">{telegram.label}</span>) on Telegram with your phone number to receive your code.
                   </p>
                 </div>
@@ -299,7 +299,7 @@ export const LoginGateView: React.FC<LoginGateViewProps> = ({
                   rel="noopener noreferrer"
                   className="w-full min-h-[46px] px-5 py-2.5 rounded-xl bg-white/10 hover:bg-white/15 active:scale-[0.99] border border-white/25 text-white text-sm font-semibold inline-flex items-center justify-center gap-2 transition-all duration-150 whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
                 >
-                  <Send className="w-4 h-4 shrink-0 text-red-500" />
+                  <Send className="w-4 h-4 shrink-0 text-red-400" />
                   <span>Contact Admin on Telegram</span>
                 </a>
               </div>

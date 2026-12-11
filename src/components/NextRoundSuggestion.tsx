@@ -34,7 +34,7 @@ export const NextRoundSuggestion: React.FC<NextRoundSuggestionProps> = ({
       <section
         id="suggestion"
         aria-labelledby="suggestion-heading"
-        className="bg-[#0D0D0D] border border-white/[0.08] rounded-xl p-6"
+        className="bg-black/75 backdrop-blur-md border border-white/[0.15] rounded-xl p-6"
       >
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <div>
@@ -44,7 +44,7 @@ export const NextRoundSuggestion: React.FC<NextRoundSuggestionProps> = ({
             >
               Next-Odd Best Scenario
             </h2>
-            <p className="text-xs text-neutral-400 mt-0.5">
+            <p className="text-xs text-neutral-300 mt-0.5">
               Analyze at least 2 historical numbers to run the 3-method analysis (Color Pattern, Number Sequence, and Pareto 97% RTP).
             </p>
           </div>
@@ -126,7 +126,7 @@ export const NextRoundSuggestion: React.FC<NextRoundSuggestionProps> = ({
     <section
       id="suggestion"
       aria-labelledby="suggestion-heading"
-      className="bg-[#0D0D0D] border border-white/[0.08] rounded-xl overflow-hidden"
+      className="bg-black/75 backdrop-blur-md border border-white/[0.15] rounded-xl overflow-hidden"
     >
       {/* Honest Previous Prediction Verdict Banner (Explicitly Admits Misses) */}
       {latestVerification && verificationSummary && (
@@ -175,7 +175,7 @@ export const NextRoundSuggestion: React.FC<NextRoundSuggestionProps> = ({
                       ? 'Previous Prediction: WRONG RANGE (Right Color, Outside Band)'
                       : 'Previous Prediction: WRONG (Missed)'}
                 </span>
-                <span className="text-[11px] font-mono text-neutral-400">
+                <span className="text-[11px] font-mono text-neutral-300">
                   (
                   {latestVerification.source === 'auto-overlap'
                     ? 'auto-checked from upload'
@@ -218,8 +218,8 @@ export const NextRoundSuggestion: React.FC<NextRoundSuggestionProps> = ({
           </div>
 
           {verificationSummary.total > 0 && (
-            <div className="sm:text-right shrink-0 pl-6 sm:pl-4 sm:border-l sm:border-white/[0.1] font-mono text-[11px] tabular-nums">
-              <div className="text-neutral-400">
+            <div className="sm:text-right shrink-0 pl-6 sm:pl-4 sm:border-l sm:border-white/[0.2] font-mono text-[11px] tabular-nums">
+              <div className="text-neutral-300">
                 Verified Track Record ({verificationSummary.total})
               </div>
               <div className="text-white font-semibold mt-0.5">
@@ -249,17 +249,17 @@ export const NextRoundSuggestion: React.FC<NextRoundSuggestionProps> = ({
               >
                 Next-Odd Suggestion · Best Scenario
               </h2>
-              <p className="text-xs text-neutral-400 mt-0.5">
+              <p className="text-xs text-neutral-300 mt-0.5">
                 {prediction.basisSummary}
               </p>
             </div>
-            <span className="font-mono text-xs text-neutral-400 tabular-nums">
+            <span className="font-mono text-xs text-neutral-300 tabular-nums">
               Round #{prediction.nextRoundNumber - 1} → #{prediction.nextRoundNumber}
             </span>
           </div>
 
           {/* Explicit Direct Callout Statement with Aviator Color + Range */}
-          <div className="rounded-xl bg-[#000000] border border-white/[0.1] p-4 space-y-3">
+          <div className="rounded-xl bg-black/85 border border-white/[0.2] p-4 space-y-3">
             <p className="text-sm sm:text-base text-neutral-200 leading-relaxed">
               After{' '}
               <span
@@ -298,9 +298,9 @@ export const NextRoundSuggestion: React.FC<NextRoundSuggestionProps> = ({
               .
             </p>
 
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2 border-t border-white/[0.07]">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2 border-t border-white/[0.15]">
               <div>
-                <div className="text-[11px] text-neutral-400">
+                <div className="text-[11px] text-neutral-300">
                   Last odd (#{prediction.nextRoundNumber - 1})
                 </div>
                 <div className="mt-1 flex items-baseline gap-2">
@@ -309,12 +309,12 @@ export const NextRoundSuggestion: React.FC<NextRoundSuggestionProps> = ({
                   >
                     {formatNumber(prediction.lastValue)}x
                   </span>
-                  <span className="text-xs text-neutral-400">{lastColor}</span>
+                  <span className="text-xs text-neutral-300">{lastColor}</span>
                 </div>
               </div>
 
-              <div className="sm:pl-4 sm:border-l sm:border-white/[0.08]">
-                <div className="text-[11px] text-neutral-400">
+              <div className="sm:pl-4 sm:border-l sm:border-white/[0.15]">
+                <div className="text-[11px] text-neutral-300">
                   Prediction (All Methods)
                 </div>
                 <div className="mt-1 flex items-baseline gap-2">
@@ -327,23 +327,23 @@ export const NextRoundSuggestion: React.FC<NextRoundSuggestionProps> = ({
                     {predictedColor}
                   </span>
                 </div>
-                <div className="font-mono text-[11px] text-neutral-400 tabular-nums">
+                <div className="font-mono text-[11px] text-neutral-300 tabular-nums">
                   {formatPercent(prediction.confidence)} model weight
                 </div>
               </div>
 
-              <div className="sm:pl-4 sm:border-l sm:border-white/[0.08]">
-                <div className="text-[11px] text-neutral-400">
+              <div className="sm:pl-4 sm:border-l sm:border-white/[0.15]">
+                <div className="text-[11px] text-neutral-300">
                   Estimated Range (From – To)
                 </div>
                 <div className="mt-1 font-mono text-xl sm:text-2xl font-bold text-red-300 tabular-nums">
                   {hasRangeSpread ? (
                     <>
-                      <span className="text-neutral-400 text-xs font-sans font-normal mr-1">
+                      <span className="text-neutral-300 text-xs font-sans font-normal mr-1">
                         from
                       </span>
                       {formatNumber(prediction.rangeLow)}x
-                      <span className="text-neutral-400 text-xs font-sans font-normal mx-1.5">
+                      <span className="text-neutral-300 text-xs font-sans font-normal mx-1.5">
                         to
                       </span>
                       {formatNumber(prediction.rangeHigh)}x
@@ -352,7 +352,7 @@ export const NextRoundSuggestion: React.FC<NextRoundSuggestionProps> = ({
                     <span>{formatNumber(prediction.pointEstimate)}x</span>
                   )}
                 </div>
-                <div className="text-[10px] text-neutral-400">
+                <div className="text-[10px] text-neutral-300">
                   Provably Fair SHA-512 RNG · probability band, not guaranteed
                 </div>
               </div>
@@ -363,11 +363,11 @@ export const NextRoundSuggestion: React.FC<NextRoundSuggestionProps> = ({
           {onRecordActual && learningEnabled && (
             <form
               onSubmit={handleSubmitActual}
-              className="pt-3 border-t border-white/[0.07] flex flex-wrap items-center justify-between gap-2.5"
+              className="pt-3 border-t border-white/[0.15] flex flex-wrap items-center justify-between gap-2.5"
             >
               <label
                 htmlFor="actual-outcome-input"
-                className="text-xs text-neutral-400"
+                className="text-xs text-neutral-300"
               >
                 Log actual Round #{prediction.nextRoundNumber} to grade hit/miss:
               </label>
@@ -379,7 +379,7 @@ export const NextRoundSuggestion: React.FC<NextRoundSuggestionProps> = ({
                   value={actualInput}
                   onChange={(e) => setActualInput(e.target.value)}
                   placeholder="e.g. 1.54"
-                  className="w-28 bg-[#000000] border border-white/[0.1] focus:border-neutral-400 rounded-lg px-2.5 py-1.5 font-mono text-xs text-white placeholder:text-neutral-600 tabular-nums focus:outline-none focus-visible:ring-2 focus-visible:ring-neutral-400/40"
+                  className="w-28 bg-black/85 border border-white/[0.2] focus:border-neutral-400 rounded-lg px-2.5 py-1.5 font-mono text-xs text-white placeholder:text-neutral-300 tabular-nums focus:outline-none focus-visible:ring-2 focus-visible:ring-neutral-400/40"
                 />
                 <button
                   type="submit"
@@ -406,7 +406,7 @@ export const NextRoundSuggestion: React.FC<NextRoundSuggestionProps> = ({
                   <span className="font-medium text-neutral-200">
                     Aviator Color Odds (Next Round)
                   </span>
-                  <span className="font-mono text-neutral-400 tabular-nums">
+                  <span className="font-mono text-neutral-300 tabular-nums">
                     {threeMethods.colorSummary.currentStreakLength}×{' '}
                     <span
                       className={
@@ -441,12 +441,12 @@ export const NextRoundSuggestion: React.FC<NextRoundSuggestionProps> = ({
                           <span className={`text-sm font-medium ${theme.textClass}`}>
                             {color}
                           </span>
-                          <span className="font-mono text-[11px] text-neutral-400">
+                          <span className="font-mono text-[11px] text-neutral-300">
                             {theme.rangeLabel}
                           </span>
                         </div>
                         <div className="flex items-center gap-3 shrink-0">
-                          <div className="w-20 h-1.5 rounded-full bg-[#000000] overflow-hidden hidden sm:block">
+                          <div className="w-20 h-1.5 rounded-full bg-black/85 overflow-hidden hidden sm:block">
                             <div
                               style={{ width: `${Math.min(100, prob)}%` }}
                               className={`h-full rounded-full ${theme.barClass}`}
@@ -463,10 +463,10 @@ export const NextRoundSuggestion: React.FC<NextRoundSuggestionProps> = ({
               </div>
 
               {/* Recent Official Aviator Color Sequence (Newest Left) */}
-              <div className="pt-3 border-t border-white/[0.07] space-y-2">
-                <div className="flex items-center justify-between text-[11px] text-neutral-400">
+              <div className="pt-3 border-t border-white/[0.15] space-y-2">
+                <div className="flex items-center justify-between text-[11px] text-neutral-300">
                   <span>Recent Color Tape (newest first)</span>
-                  <span className="font-mono text-neutral-400">
+                  <span className="font-mono text-neutral-300">
                     {threeMethods.colorSummary.patternLabel}
                   </span>
                 </div>
@@ -511,17 +511,17 @@ export const NextRoundSuggestion: React.FC<NextRoundSuggestionProps> = ({
 
       {/* Middle Band: 3-Method Head-to-Head Comparison -> Best Scenario */}
       {threeMethods && (
-        <div className="border-t border-white/[0.08] bg-[#070707] px-6 py-5 space-y-3.5">
+        <div className="border-t border-white/[0.15] bg-black/85 backdrop-blur-md px-6 py-5 space-y-3.5">
           <div className="flex flex-wrap items-baseline justify-between gap-2">
             <div>
               <h3 className="text-xs font-semibold uppercase tracking-wider text-neutral-300">
                 3-Method Analysis Comparison · Selecting Best Scenario
               </h3>
-              <p className="text-xs text-neutral-400 mt-0.5">
+              <p className="text-xs text-neutral-300 mt-0.5">
                 {threeMethods.selectionReason}
               </p>
             </div>
-            <span className="text-[11px] font-mono text-neutral-400">
+            <span className="text-[11px] font-mono text-neutral-300">
               Ranked by walk-forward Brier score &amp; consensus
             </span>
           </div>
@@ -536,7 +536,7 @@ export const NextRoundSuggestion: React.FC<NextRoundSuggestionProps> = ({
                   className={`rounded-lg p-3.5 border transition-colors ${
                     isWinner
                       ? 'bg-[#121212] border-white/25'
-                      : 'bg-[#0D0D0D] border-white/[0.07]'
+                      : 'bg-black/75 backdrop-blur-md border-white/[0.15]'
                   }`}
                 >
                   <div className="flex items-center justify-between gap-2">
@@ -562,7 +562,7 @@ export const NextRoundSuggestion: React.FC<NextRoundSuggestionProps> = ({
                         {method.predictedColor}
                       </span>
                     </div>
-                    <span className="text-xs text-neutral-400">
+                    <span className="text-xs text-neutral-300">
                       {formatPercent(method.confidence)}
                     </span>
                   </div>
@@ -572,7 +572,7 @@ export const NextRoundSuggestion: React.FC<NextRoundSuggestionProps> = ({
                     {formatNumber(method.rangeHigh)}x
                   </div>
 
-                  <div className="mt-2.5 pt-2 border-t border-white/[0.06] flex items-center justify-between gap-2 text-[11px] font-mono text-neutral-400 tabular-nums">
+                  <div className="mt-2.5 pt-2 border-t border-white/[0.15] flex items-center justify-between gap-2 text-[11px] font-mono text-neutral-300 tabular-nums">
                     <span>
                       Color hit:{' '}
                       <strong className="text-neutral-200">
@@ -591,7 +591,7 @@ export const NextRoundSuggestion: React.FC<NextRoundSuggestionProps> = ({
                     </span>
                   </div>
 
-                  <p className="mt-1.5 text-[11px] text-neutral-400 leading-snug">
+                  <p className="mt-1.5 text-[11px] text-neutral-300 leading-snug">
                     {method.rationale}
                   </p>
                 </div>
@@ -603,13 +603,13 @@ export const NextRoundSuggestion: React.FC<NextRoundSuggestionProps> = ({
 
       {/* Bottom Band: Aviator 97% RTP Pareto Survival Odds & Expert Risk Framework */}
       {prediction.expertInsights && (
-        <div className="border-t border-white/[0.08] bg-[#070707] px-6 py-5 space-y-4">
+        <div className="border-t border-white/[0.15] bg-black/85 backdrop-blur-md px-6 py-5 space-y-4">
           <div className="flex flex-wrap items-baseline justify-between gap-2">
             <div>
               <h3 className="text-xs font-semibold uppercase tracking-wider text-neutral-300">
                 Aviator Pareto (97% RTP) Survival Odds &amp; Risk Discipline
               </h3>
-              <p className="text-xs text-neutral-400 mt-1 leading-relaxed max-w-3xl">
+              <p className="text-xs text-neutral-300 mt-1 leading-relaxed max-w-3xl">
                 <span
                   className={
                     prediction.expertInsights.regime === 'low-cluster'
@@ -626,20 +626,20 @@ export const NextRoundSuggestion: React.FC<NextRoundSuggestionProps> = ({
             </div>
             <div className="flex flex-wrap items-center gap-4 font-mono text-xs tabular-nums shrink-0">
               <div>
-                <span className="text-neutral-400">Conservative target </span>
+                <span className="text-neutral-300">Conservative target </span>
                 <span className="font-semibold text-red-300">
                   {formatNumber(prediction.expertInsights.safeExitTarget)}x
                 </span>
-                <span className="text-neutral-400 ml-1">
+                <span className="text-neutral-300 ml-1">
                   ({formatPercent(prediction.expertInsights.safeExitSurvivalPct)})
                 </span>
               </div>
-              <div className="sm:pl-4 sm:border-l sm:border-white/[0.08]">
-                <span className="text-neutral-400">Pareto median </span>
+              <div className="sm:pl-4 sm:border-l sm:border-white/[0.15]">
+                <span className="text-neutral-300">Pareto median </span>
                 <span className="font-semibold text-red-300">
                   {formatNumber(prediction.expertInsights.balancedExitTarget)}x
                 </span>
-                <span className="text-neutral-400 ml-1">
+                <span className="text-neutral-300 ml-1">
                   (
                   {formatPercent(
                     prediction.expertInsights.balancedExitSurvivalPct
@@ -654,20 +654,20 @@ export const NextRoundSuggestion: React.FC<NextRoundSuggestionProps> = ({
             {prediction.expertInsights.targets.map((target) => (
               <div
                 key={target.multiplier}
-                className="rounded-lg bg-[#0D0D0D] border border-white/[0.07] px-3 py-2.5 space-y-1"
+                className="rounded-lg bg-black/75 backdrop-blur-md border border-white/[0.15] px-3 py-2.5 space-y-1"
               >
                 <div className="flex items-baseline justify-between gap-1">
                   <span className="font-mono text-xs font-semibold text-white tabular-nums">
                     ≥ {formatNumber(target.multiplier)}x
                   </span>
-                  <span className="text-[11px] text-neutral-400 truncate">
+                  <span className="text-[11px] text-neutral-300 truncate">
                     {target.label}
                   </span>
                 </div>
                 <div className="font-mono text-base font-semibold text-white tabular-nums">
                   {formatPercent(target.blendedPct)}
                 </div>
-                <div className="font-mono text-[11px] text-neutral-400 tabular-nums">
+                <div className="font-mono text-[11px] text-neutral-300 tabular-nums">
                   Theory {formatPercent(target.theoreticalPct)}
                 </div>
               </div>

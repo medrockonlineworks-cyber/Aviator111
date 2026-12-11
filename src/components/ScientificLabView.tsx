@@ -218,19 +218,19 @@ export const ScientificLabView: React.FC<ScientificLabViewProps> = ({
       ) : null}
 
       {/* Configuration & Dataset Controls (Persisted Locally) */}
-      <section className="bg-[#0D0D0D] border border-white/[0.08] rounded-xl p-5 space-y-4">
+      <section className="bg-black/75 backdrop-blur-md border border-white/[0.15] rounded-xl p-5 space-y-4">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <h2 className="text-base font-semibold text-white">
               Model Configuration &amp; Sample Window
             </h2>
-            <p className="text-xs text-neutral-400 mt-0.5">
+            <p className="text-xs text-neutral-300 mt-0.5">
               All parameters persist locally offline. Theoretical fairness models are explicitly separated from provider-verified cryptographic checks.
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <div
-              className="inline-flex items-center p-0.5 bg-[#000000] border border-white/[0.08] rounded-lg"
+              className="inline-flex items-center p-0.5 bg-black/85 border border-white/[0.15] rounded-lg"
               role="group"
               aria-label="Dataset source"
             >
@@ -240,7 +240,7 @@ export const ScientificLabView: React.FC<ScientificLabViewProps> = ({
                 className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors cursor-pointer ${
                   !useSimulated
                     ? 'bg-white/[0.12] text-white'
-                    : 'text-neutral-400 hover:text-neutral-200'
+                    : 'text-neutral-300 hover:text-neutral-200'
                 }`}
               >
                 Actual Data ({actualValues.length})
@@ -251,7 +251,7 @@ export const ScientificLabView: React.FC<ScientificLabViewProps> = ({
                 className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors cursor-pointer ${
                   useSimulated
                     ? 'bg-red-400/20 text-red-200'
-                    : 'text-neutral-400 hover:text-neutral-200'
+                    : 'text-neutral-300 hover:text-neutral-200'
                 }`}
               >
                 Synthetic Test ({simCount})
@@ -260,9 +260,9 @@ export const ScientificLabView: React.FC<ScientificLabViewProps> = ({
             <button
               type="button"
               onClick={onExportCsv}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-neutral-200 bg-[#000000] hover:bg-white/[0.08] border border-white/[0.08] rounded-lg cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-neutral-200 bg-black/85 hover:bg-white/[0.08] border border-white/[0.15] rounded-lg cursor-pointer"
             >
-              <Download className="w-3.5 h-3.5 text-neutral-400" />
+              <Download className="w-3.5 h-3.5 text-neutral-300" />
               Export CSV
             </button>
           </div>
@@ -270,7 +270,7 @@ export const ScientificLabView: React.FC<ScientificLabViewProps> = ({
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 pt-1">
           <label className="space-y-1.5 block">
-            <span className="text-xs text-neutral-400">Theoretical Model</span>
+            <span className="text-xs text-neutral-300">Theoretical Model</span>
             <select
               value={settings.distribution}
               onChange={(e) =>
@@ -278,7 +278,7 @@ export const ScientificLabView: React.FC<ScientificLabViewProps> = ({
                   distribution: e.target.value as TheoreticalDistributionId,
                 })
               }
-              className="w-full h-10 bg-[#000000] border border-white/[0.1] rounded-lg px-2.5 text-xs text-white focus:outline-none focus:border-neutral-400"
+              className="w-full h-10 bg-black/85 border border-white/[0.2] rounded-lg px-2.5 text-xs text-white focus:outline-none focus:border-neutral-400"
             >
               <option value="pareto-house-edge">Pareto House-Edge</option>
               <option value="instant-bust-pareto">Instant-Bust + Pareto</option>
@@ -289,7 +289,7 @@ export const ScientificLabView: React.FC<ScientificLabViewProps> = ({
           </label>
 
           <label className="space-y-1.5 block">
-            <span className="text-xs text-neutral-400">
+            <span className="text-xs text-neutral-300">
               House Edge % ({(100 - settings.houseEdgePct).toFixed(1)}% RTP)
             </span>
             <input
@@ -303,12 +303,12 @@ export const ScientificLabView: React.FC<ScientificLabViewProps> = ({
                   houseEdgePct: Number(e.target.value),
                 })
               }
-              className="w-full h-10 bg-[#000000] border border-white/[0.1] rounded-lg px-3 font-mono text-xs text-white tabular-nums focus:outline-none focus:border-neutral-400"
+              className="w-full h-10 bg-black/85 border border-white/[0.2] rounded-lg px-3 font-mono text-xs text-white tabular-nums focus:outline-none focus:border-neutral-400"
             />
           </label>
 
           <label className="space-y-1.5 block">
-            <span className="text-xs text-neutral-400">
+            <span className="text-xs text-neutral-300">
               Bayesian Prior Strength (α)
             </span>
             <div className="flex items-center gap-1">
@@ -320,7 +320,7 @@ export const ScientificLabView: React.FC<ScientificLabViewProps> = ({
                   className={`flex-1 h-10 rounded-lg font-mono text-xs tabular-nums border transition-colors cursor-pointer ${
                     settings.priorAlpha === a
                       ? 'bg-white/[0.12] border-white/25 text-white font-semibold'
-                      : 'bg-[#000000] border-white/[0.08] text-neutral-400 hover:text-neutral-200'
+                      : 'bg-black/85 border-white/[0.15] text-neutral-300 hover:text-neutral-200'
                   }`}
                 >
                   {a}
@@ -330,7 +330,7 @@ export const ScientificLabView: React.FC<ScientificLabViewProps> = ({
           </label>
 
           <label className="space-y-1.5 block">
-            <span className="text-xs text-neutral-400">Custom Threshold (x)</span>
+            <span className="text-xs text-neutral-300">Custom Threshold (x)</span>
             <input
               type="text"
               inputMode="decimal"
@@ -343,12 +343,12 @@ export const ScientificLabView: React.FC<ScientificLabViewProps> = ({
                 }
               }}
               placeholder="e.g. 2.50"
-              className="w-full h-10 bg-[#000000] border border-white/[0.1] rounded-lg px-3 font-mono text-xs text-white tabular-nums focus:outline-none focus:border-neutral-400"
+              className="w-full h-10 bg-black/85 border border-white/[0.2] rounded-lg px-3 font-mono text-xs text-white tabular-nums focus:outline-none focus:border-neutral-400"
             />
           </label>
 
           <div className="space-y-1.5">
-            <span className="text-xs text-neutral-400 block">
+            <span className="text-xs text-neutral-300 block">
               Sample Window {useSimulated ? '(Sim Count)' : '(Rounds)'}
             </span>
             {useSimulated ? (
@@ -361,7 +361,7 @@ export const ScientificLabView: React.FC<ScientificLabViewProps> = ({
                     className={`flex-1 h-10 rounded-lg font-mono text-xs tabular-nums border cursor-pointer ${
                       simCount === cnt
                         ? 'bg-red-400/20 border-red-400/40 text-red-200 font-semibold'
-                        : 'bg-[#000000] border-white/[0.08] text-neutral-400 hover:text-neutral-200'
+                        : 'bg-black/85 border-white/[0.15] text-neutral-300 hover:text-neutral-200'
                     }`}
                   >
                     {cnt}
@@ -378,7 +378,7 @@ export const ScientificLabView: React.FC<ScientificLabViewProps> = ({
                     className={`flex-1 h-10 rounded-lg font-mono text-[11px] tabular-nums border cursor-pointer ${
                       settings.windowOption === w
                         ? 'bg-white/[0.12] border-white/25 text-white font-semibold'
-                        : 'bg-[#000000] border-white/[0.08] text-neutral-400 hover:text-neutral-200'
+                        : 'bg-black/85 border-white/[0.15] text-neutral-300 hover:text-neutral-200'
                     }`}
                   >
                     {w === 'all' ? 'All' : w}
@@ -391,18 +391,18 @@ export const ScientificLabView: React.FC<ScientificLabViewProps> = ({
       </section>
 
       {/* Module 5 & 4: Combined Next-Round Threshold Probability Estimates */}
-      <section className="bg-[#0D0D0D] border border-white/[0.08] rounded-xl overflow-hidden">
-        <div className="p-5 border-b border-white/[0.08] flex flex-wrap items-start justify-between gap-4">
+      <section className="bg-black/75 backdrop-blur-md border border-white/[0.15] rounded-xl overflow-hidden">
+        <div className="p-5 border-b border-white/[0.15] flex flex-wrap items-start justify-between gap-4">
           <div className="space-y-1">
             <h2 className="text-base font-semibold text-white">
               Combined Next-Round Threshold Probability Estimates
             </h2>
-            <p className="text-xs text-neutral-400 max-w-3xl">
+            <p className="text-xs text-neutral-300 max-w-3xl">
               {combined.methodologyNote}
             </p>
           </div>
           <div className="font-mono text-xs tabular-nums text-right space-y-0.5 shrink-0">
-            <div className="text-neutral-400">
+            <div className="text-neutral-300">
               Validation Weight:{' '}
               <strong
                 className={
@@ -414,21 +414,21 @@ export const ScientificLabView: React.FC<ScientificLabViewProps> = ({
                 w = {combined.selectedHistoricalWeightW.toFixed(2)}
               </strong>
             </div>
-            <div className="text-neutral-400">
+            <div className="text-neutral-300">
               Sample Quality: <span className="text-neutral-200">{combined.sampleQuality}</span> (n = {combined.totalValidRounds})
             </div>
           </div>
         </div>
 
-        <div className="px-5 py-3 bg-[#070707] border-b border-white/[0.08] text-xs text-neutral-300 space-y-1">
+        <div className="px-5 py-3 bg-black/85 backdrop-blur-md border-b border-white/[0.15] text-xs text-neutral-300 space-y-1">
           <div>{combined.validationReason}</div>
-          <div className="text-[11px] text-neutral-400">{bayesian.shortSequenceNote}</div>
+          <div className="text-[11px] text-neutral-300">{bayesian.shortSequenceNote}</div>
         </div>
 
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse">
             <thead>
-              <tr className="border-b border-white/[0.08] text-[11px] font-medium text-neutral-400">
+              <tr className="border-b border-white/[0.15] text-[11px] font-medium text-neutral-300">
                 <th className="py-3 px-5">Threshold</th>
                 <th className="py-3 px-3 text-right">Observed (k/n)</th>
                 <th className="py-3 px-3 text-right">Theoretical p₀</th>
@@ -444,7 +444,7 @@ export const ScientificLabView: React.FC<ScientificLabViewProps> = ({
                   <td className="py-3 px-5 font-semibold text-white">
                     ≥ {formatNumber(row.threshold)}x
                   </td>
-                  <td className="py-3 px-3 text-right text-neutral-400">
+                  <td className="py-3 px-3 text-right text-neutral-300">
                     {row.hitsK}/{row.sampleN}{' '}
                     {row.sampleN > 0 ? `(${pct(row.hitsK / row.sampleN)})` : ''}
                   </td>
@@ -478,17 +478,17 @@ export const ScientificLabView: React.FC<ScientificLabViewProps> = ({
       </section>
 
       {/* Module 6: Chronological Train / Validation / Test & Rolling Backtesting */}
-      <section className="bg-[#0D0D0D] border border-white/[0.08] rounded-xl p-5 space-y-4">
+      <section className="bg-black/75 backdrop-blur-md border border-white/[0.15] rounded-xl p-5 space-y-4">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <h2 className="text-base font-semibold text-white">
               Chronological Out-of-Sample Backtesting
             </h2>
-            <p className="text-xs text-neutral-400 mt-0.5">
+            <p className="text-xs text-neutral-300 mt-0.5">
               Strict 50% Train / 25% Validation / 25% Test chronological split with zero future-data leakage. Lower Brier Score, Log Loss, and Calibration Error (ECE) are better.
             </p>
           </div>
-          <span className="font-mono text-xs text-neutral-400 tabular-nums">
+          <span className="font-mono text-xs text-neutral-300 tabular-nums">
             {combined.hasSufficientSplitData
               ? `Train ${combined.trainCount} · Val ${combined.validationCount} · Test ${combined.testCount}`
               : `Need ≥ 60 valid rounds (have ${combined.totalValidRounds})`}
@@ -499,7 +499,7 @@ export const ScientificLabView: React.FC<ScientificLabViewProps> = ({
           className={`rounded-lg px-4 py-3 border text-xs ${
             combined.historicalImprovesPredictions
               ? 'bg-red-500/10 border-red-500/30 text-red-200'
-              : 'bg-[#000000] border-white/[0.08] text-neutral-200'
+              : 'bg-black/85 border-white/[0.15] text-neutral-200'
           }`}
         >
           {combined.verdictSummary}
@@ -508,13 +508,13 @@ export const ScientificLabView: React.FC<ScientificLabViewProps> = ({
         {combined.hasSufficientSplitData && combined.testMetrics && combined.validationMetrics && (
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
             {/* Test Split Metrics Table */}
-            <div className="rounded-lg bg-[#000000] border border-white/[0.08] overflow-hidden">
-              <div className="px-4 py-2.5 border-b border-white/[0.08] text-xs font-semibold text-neutral-200">
+            <div className="rounded-lg bg-black/85 border border-white/[0.15] overflow-hidden">
+              <div className="px-4 py-2.5 border-b border-white/[0.15] text-xs font-semibold text-neutral-200">
                 Untouched Test Split ({combined.testMetrics.steps} rounds)
               </div>
               <table className="w-full text-left border-collapse font-mono text-xs tabular-nums">
                 <thead>
-                  <tr className="border-b border-white/[0.06] text-[11px] text-neutral-400">
+                  <tr className="border-b border-white/[0.15] text-[11px] text-neutral-300">
                     <th className="py-2 px-4">Model</th>
                     <th className="py-2 px-3 text-right">Brier</th>
                     <th className="py-2 px-3 text-right">Log Loss</th>
@@ -546,7 +546,7 @@ export const ScientificLabView: React.FC<ScientificLabViewProps> = ({
                     <td className="py-2.5 px-3 text-right text-neutral-300">
                       {combined.testMetrics.historicalLogLoss.toFixed(4)}
                     </td>
-                    <td className="py-2.5 px-4 text-right text-neutral-400">—</td>
+                    <td className="py-2.5 px-4 text-right text-neutral-300">—</td>
                   </tr>
                   <tr className="bg-white/[0.02]">
                     <td className="py-2.5 px-4 font-sans font-semibold text-white">
@@ -567,13 +567,13 @@ export const ScientificLabView: React.FC<ScientificLabViewProps> = ({
             </div>
 
             {/* Rolling-Window Evaluation */}
-            <div className="rounded-lg bg-[#000000] border border-white/[0.08] overflow-hidden">
-              <div className="px-4 py-2.5 border-b border-white/[0.08] text-xs font-semibold text-neutral-200">
+            <div className="rounded-lg bg-black/85 border border-white/[0.15] overflow-hidden">
+              <div className="px-4 py-2.5 border-b border-white/[0.15] text-xs font-semibold text-neutral-200">
                 Rolling-Window Evaluation (Post-Train)
               </div>
               <table className="w-full text-left border-collapse font-mono text-xs tabular-nums">
                 <thead>
-                  <tr className="border-b border-white/[0.06] text-[11px] text-neutral-400">
+                  <tr className="border-b border-white/[0.15] text-[11px] text-neutral-300">
                     <th className="py-2 px-4">Rounds</th>
                     <th className="py-2 px-3 text-right">Base Brier</th>
                     <th className="py-2 px-3 text-right">Comb Brier</th>
@@ -598,7 +598,7 @@ export const ScientificLabView: React.FC<ScientificLabViewProps> = ({
                             ? 'text-red-300'
                             : rw.deltaBrier < -0.0005
                               ? 'text-red-300'
-                              : 'text-neutral-400'
+                              : 'text-neutral-300'
                         }`}
                       >
                         {rw.deltaBrier >= 0 ? '+' : ''}
@@ -616,31 +616,31 @@ export const ScientificLabView: React.FC<ScientificLabViewProps> = ({
       {/* Module 1 + Module 2 Grid: Fairness Mathematics & Historical Distribution */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         {/* Module 1: Fairness Mathematics Analysis */}
-        <section className="bg-[#0D0D0D] border border-white/[0.08] rounded-xl p-5 space-y-4">
+        <section className="bg-black/75 backdrop-blur-md border border-white/[0.15] rounded-xl p-5 space-y-4">
           <div>
             <h2 className="text-base font-semibold text-white">
               Fairness Mathematics Reference
             </h2>
-            <p className="text-xs text-neutral-400 mt-0.5">
+            <p className="text-xs text-neutral-300 mt-0.5">
               {fairnessMath.distributionName} · {fairnessMath.modelClassification}
             </p>
           </div>
 
           <div className="grid grid-cols-3 gap-3 text-xs font-mono tabular-nums">
-            <div className="rounded-lg bg-[#000000] border border-white/[0.07] p-3">
-              <div className="text-[11px] font-sans text-neutral-400">House Edge / RTP</div>
+            <div className="rounded-lg bg-black/85 border border-white/[0.15] p-3">
+              <div className="text-[11px] font-sans text-neutral-300">House Edge / RTP</div>
               <div className="text-sm font-semibold text-white mt-1">
                 {fairnessMath.houseEdgePct.toFixed(1)}% / {fairnessMath.rtpPct.toFixed(1)}%
               </div>
             </div>
-            <div className="rounded-lg bg-[#000000] border border-white/[0.07] p-3">
-              <div className="text-[11px] font-sans text-neutral-400">Instant 1.00x</div>
+            <div className="rounded-lg bg-black/85 border border-white/[0.15] p-3">
+              <div className="text-[11px] font-sans text-neutral-300">Instant 1.00x</div>
               <div className="text-sm font-semibold text-white mt-1">
                 {pct(fairnessMath.instantBustProbability, 2)}
               </div>
             </div>
-            <div className="rounded-lg bg-[#000000] border border-white/[0.07] p-3">
-              <div className="text-[11px] font-sans text-neutral-400">Theory Median</div>
+            <div className="rounded-lg bg-black/85 border border-white/[0.15] p-3">
+              <div className="text-[11px] font-sans text-neutral-300">Theory Median</div>
               <div className="text-sm font-semibold text-white mt-1">
                 {fairnessMath.theoreticalMedian.toFixed(2)}x
               </div>
@@ -650,7 +650,7 @@ export const ScientificLabView: React.FC<ScientificLabViewProps> = ({
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse font-mono text-xs tabular-nums">
               <thead>
-                <tr className="border-b border-white/[0.08] text-[11px] text-neutral-400">
+                <tr className="border-b border-white/[0.15] text-[11px] text-neutral-300">
                   <th className="py-2 pr-3">Target</th>
                   <th className="py-2 px-2 text-right">Survival</th>
                   <th className="py-2 px-2 text-right">Crash &lt; T</th>
@@ -667,7 +667,7 @@ export const ScientificLabView: React.FC<ScientificLabViewProps> = ({
                     <td className="py-2 px-2 text-right text-red-300">
                       {pct(r.survivalProbability)}
                     </td>
-                    <td className="py-2 px-2 text-right text-neutral-400">
+                    <td className="py-2 px-2 text-right text-neutral-300">
                       {pct(r.crashBelowProbability)}
                     </td>
                     <td className="py-2 px-2 text-right text-neutral-300">
@@ -683,23 +683,23 @@ export const ScientificLabView: React.FC<ScientificLabViewProps> = ({
             </table>
           </div>
 
-          <p className="text-[11px] text-neutral-400 leading-relaxed">
+          <p className="text-[11px] text-neutral-300 leading-relaxed">
             {fairnessMath.disclaimer}
           </p>
         </section>
 
         {/* Module 2: Historical Distribution & Data Quality Audit */}
-        <section className="bg-[#0D0D0D] border border-white/[0.08] rounded-xl p-5 space-y-4">
+        <section className="bg-black/75 backdrop-blur-md border border-white/[0.15] rounded-xl p-5 space-y-4">
           <div className="flex items-start justify-between gap-2">
             <div>
               <h2 className="text-base font-semibold text-white">
                 Historical Distribution &amp; Data Quality
               </h2>
-              <p className="text-xs text-neutral-400 mt-0.5">
+              <p className="text-xs text-neutral-300 mt-0.5">
                 Showing {historical.windowUsedCount} of {historical.totalValidCount} valid rounds · Quality: {historical.dataQuality.sampleQualityGrade}
               </p>
             </div>
-            <span className="font-mono text-xs text-neutral-400 tabular-nums shrink-0">
+            <span className="font-mono text-xs text-neutral-300 tabular-nums shrink-0">
               Med {historical.median.toFixed(2)}x · Geo {historical.geometricMean.toFixed(2)}x
             </span>
           </div>
@@ -710,11 +710,11 @@ export const ScientificLabView: React.FC<ScientificLabViewProps> = ({
               <div key={bin.label} className="space-y-1">
                 <div className="flex items-center justify-between text-xs font-mono tabular-nums">
                   <span className="text-neutral-300">{bin.label}</span>
-                  <span className="text-neutral-400">
+                  <span className="text-neutral-300">
                     {bin.count} ({bin.pct.toFixed(1)}%)
                   </span>
                 </div>
-                <div className="h-1.5 rounded-full bg-[#000000] overflow-hidden">
+                <div className="h-1.5 rounded-full bg-black/85 overflow-hidden">
                   <div
                     style={{ width: `${Math.min(100, bin.pct)}%` }}
                     className="h-full rounded-full bg-red-400/80"
@@ -725,9 +725,9 @@ export const ScientificLabView: React.FC<ScientificLabViewProps> = ({
           </div>
 
           {/* Moving Averages & Data Integrity Summary */}
-          <div className="pt-3 border-t border-white/[0.08] grid grid-cols-2 sm:grid-cols-4 gap-2 font-mono text-xs tabular-nums">
+          <div className="pt-3 border-t border-white/[0.15] grid grid-cols-2 sm:grid-cols-4 gap-2 font-mono text-xs tabular-nums">
             <div>
-              <div className="text-[10px] font-sans text-neutral-400">SMA-5</div>
+              <div className="text-[10px] font-sans text-neutral-300">SMA-5</div>
               <div className="text-white font-semibold">
                 {historical.sma5Latest !== null
                   ? `${historical.sma5Latest.toFixed(2)}x`
@@ -735,7 +735,7 @@ export const ScientificLabView: React.FC<ScientificLabViewProps> = ({
               </div>
             </div>
             <div>
-              <div className="text-[10px] font-sans text-neutral-400">SMA-20</div>
+              <div className="text-[10px] font-sans text-neutral-300">SMA-20</div>
               <div className="text-white font-semibold">
                 {historical.sma20Latest !== null
                   ? `${historical.sma20Latest.toFixed(2)}x`
@@ -743,14 +743,14 @@ export const ScientificLabView: React.FC<ScientificLabViewProps> = ({
               </div>
             </div>
             <div>
-              <div className="text-[10px] font-sans text-neutral-400">Duplicates</div>
+              <div className="text-[10px] font-sans text-neutral-300">Duplicates</div>
               <div className="text-white font-semibold">
                 {historical.dataQuality.repeatedBlockCount} blocks /{' '}
                 {historical.dataQuality.consecutiveDuplicateCount} adj
               </div>
             </div>
             <div>
-              <div className="text-[10px] font-sans text-neutral-400">
+              <div className="text-[10px] font-sans text-neutral-300">
                 Invalid / Gaps
               </div>
               <div className="text-white font-semibold">
@@ -774,19 +774,19 @@ export const ScientificLabView: React.FC<ScientificLabViewProps> = ({
       </div>
 
       {/* Module 2b: Recent Sequence & Conditional Dependence Table */}
-      <section className="bg-[#0D0D0D] border border-white/[0.08] rounded-xl overflow-hidden">
-        <div className="p-5 border-b border-white/[0.08]">
+      <section className="bg-black/75 backdrop-blur-md border border-white/[0.15] rounded-xl overflow-hidden">
+        <div className="p-5 border-b border-white/[0.15]">
           <h2 className="text-base font-semibold text-white">
             Recent Sequence Streaks &amp; Conditional Dependence
           </h2>
-          <p className="text-xs text-neutral-400 mt-0.5">
+          <p className="text-xs text-neutral-300 mt-0.5">
             Compares active window rates against full long-term history and checks whether next-round hit rates differ after a miss vs. after a hit.
           </p>
         </div>
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse font-mono text-xs tabular-nums">
             <thead>
-              <tr className="border-b border-white/[0.08] text-[11px] text-neutral-400">
+              <tr className="border-b border-white/[0.15] text-[11px] text-neutral-300">
                 <th className="py-2.5 px-5">Threshold</th>
                 <th className="py-2.5 px-3 text-right">Window Rate</th>
                 <th className="py-2.5 px-3 text-right">Long-Term</th>
@@ -804,7 +804,7 @@ export const ScientificLabView: React.FC<ScientificLabViewProps> = ({
                   <td className="py-2.5 px-3 text-right text-white">
                     {pct(t.rate)}
                   </td>
-                  <td className="py-2.5 px-3 text-right text-neutral-400">
+                  <td className="py-2.5 px-3 text-right text-neutral-300">
                     {pct(t.longTermRate)}
                   </td>
                   <td className="py-2.5 px-3 text-right text-neutral-200">
@@ -828,12 +828,12 @@ export const ScientificLabView: React.FC<ScientificLabViewProps> = ({
       </section>
 
       {/* Module 3: Randomness & Independence Test Results */}
-      <section className="bg-[#0D0D0D] border border-white/[0.08] rounded-xl p-5 space-y-4">
+      <section className="bg-black/75 backdrop-blur-md border border-white/[0.15] rounded-xl p-5 space-y-4">
         <div>
           <h2 className="text-base font-semibold text-white">
             Randomness &amp; Independence Statistical Tests
           </h2>
-          <p className="text-xs text-neutral-400 mt-0.5">
+          <p className="text-xs text-neutral-300 mt-0.5">
             {randomness.globalDisclaimer}
           </p>
         </div>
@@ -846,7 +846,7 @@ export const ScientificLabView: React.FC<ScientificLabViewProps> = ({
                   <span className="text-sm font-medium text-white">
                     {test.name}
                   </span>
-                  <span className="font-mono text-[11px] text-neutral-400 tabular-nums">
+                  <span className="font-mono text-[11px] text-neutral-300 tabular-nums">
                     n = {test.sampleSize}
                   </span>
                 </div>
@@ -858,7 +858,7 @@ export const ScientificLabView: React.FC<ScientificLabViewProps> = ({
                         ? 'text-red-300 font-semibold'
                         : test.status === 'consistent'
                           ? 'text-red-300'
-                          : 'text-neutral-400'
+                          : 'text-neutral-300'
                     }
                   >
                     {test.pValue !== null
@@ -868,7 +868,7 @@ export const ScientificLabView: React.FC<ScientificLabViewProps> = ({
                 </div>
               </div>
               <p className="text-xs text-neutral-300">{test.summary}</p>
-              <p className="text-[11px] text-neutral-400">
+              <p className="text-[11px] text-neutral-300">
                 Assumptions: {test.assumptions} · Limitation: {test.limitation}
               </p>
             </div>
@@ -877,13 +877,13 @@ export const ScientificLabView: React.FC<ScientificLabViewProps> = ({
       </section>
 
       {/* Module 7/8: Cryptographic Verification Status of Completed Rounds */}
-      <section className="bg-[#0D0D0D] border border-white/[0.08] rounded-xl p-5 space-y-4">
+      <section className="bg-black/75 backdrop-blur-md border border-white/[0.15] rounded-xl p-5 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h2 className="text-base font-semibold text-white">
               Completed Round Fairness Verification Log
             </h2>
-            <p className="text-xs text-neutral-400 mt-0.5">
+            <p className="text-xs text-neutral-300 mt-0.5">
               Cryptographic verifications run offline via SHA-256, HMAC-SHA256, or SHA-512. Never fabricated—only user-verified seeds appear here.
             </p>
           </div>
@@ -898,14 +898,14 @@ export const ScientificLabView: React.FC<ScientificLabViewProps> = ({
         </div>
 
         {fairnessAuditLog.length === 0 ? (
-          <p className="text-xs text-neutral-400">
+          <p className="text-xs text-neutral-300">
             No completed rounds cryptographically verified yet. Open Fairness Checker to verify revealed server seeds, client seeds, and nonces offline.
           </p>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse font-mono text-xs tabular-nums">
               <thead>
-                <tr className="border-b border-white/[0.08] text-[11px] text-neutral-400">
+                <tr className="border-b border-white/[0.15] text-[11px] text-neutral-300">
                   <th className="py-2 pr-3">Scheme</th>
                   <th className="py-2 px-3">Server Seed</th>
                   <th className="py-2 px-3">Nonce</th>
@@ -917,10 +917,10 @@ export const ScientificLabView: React.FC<ScientificLabViewProps> = ({
                 {fairnessAuditLog.slice(0, 10).map((item) => (
                   <tr key={item.id}>
                     <td className="py-2 pr-3 text-neutral-300">{item.scheme}</td>
-                    <td className="py-2 px-3 text-neutral-400">
+                    <td className="py-2 px-3 text-neutral-300">
                       {item.serverSeedPreview}
                     </td>
-                    <td className="py-2 px-3 text-neutral-400">{item.nonce}</td>
+                    <td className="py-2 px-3 text-neutral-300">{item.nonce}</td>
                     <td className="py-2 px-3 text-right font-semibold text-white">
                       {item.computedMultiplier.toFixed(2)}x
                     </td>
@@ -930,7 +930,7 @@ export const ScientificLabView: React.FC<ScientificLabViewProps> = ({
                       ) : item.commitmentMatches === false ? (
                         <span className="text-red-300">Mismatch</span>
                       ) : (
-                        <span className="text-neutral-400">Not supplied</span>
+                        <span className="text-neutral-300">Not supplied</span>
                       )}
                     </td>
                   </tr>

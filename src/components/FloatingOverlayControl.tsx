@@ -29,17 +29,17 @@ export const FloatingOverlayControl: React.FC<FloatingOverlayControlProps> = ({
   onOpenGuide,
 }) => {
   return (
-    <section className="bg-[#0D0D0D] border border-white/[0.08] rounded-xl p-4 space-y-3">
+    <section className="bg-black/75 backdrop-blur-md border border-white/[0.15] rounded-xl p-4 space-y-3">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="flex items-start gap-2.5 min-w-0">
-          <div className="w-8 h-8 rounded-lg bg-[#000000] border border-white/[0.08] flex items-center justify-center text-red-400 shrink-0 mt-0.5">
+          <div className="w-8 h-8 rounded-lg bg-black/85 border border-white/[0.15] flex items-center justify-center text-red-400 shrink-0 mt-0.5">
             <Layers className="w-4 h-4" />
           </div>
           <div className="min-w-0">
             <h2 className="text-sm font-semibold text-white leading-tight">
               Android Floating Overlay &amp; Auto-Record
             </h2>
-            <p className="text-xs text-neutral-400 mt-0.5 leading-relaxed">
+            <p className="text-xs text-neutral-300 mt-0.5 leading-relaxed">
               Tap Float, tap Auto, choose &ldquo;A single app&rdquo; &amp; Start, then select your Aviator game app or browser.
             </p>
           </div>
@@ -47,7 +47,7 @@ export const FloatingOverlayControl: React.FC<FloatingOverlayControlProps> = ({
 
         <div className="flex flex-wrap items-center gap-2 shrink-0 w-full sm:w-auto">
           {!supported ? (
-            <span className="text-[11px] font-mono text-neutral-400 bg-[#000000] border border-white/[0.08] rounded-lg px-3 py-2">
+            <span className="text-[11px] font-mono text-neutral-300 bg-black/85 border border-white/[0.15] rounded-lg px-3 py-2">
               Android APK Feature (Install APK to enable)
             </span>
           ) : !permissionGranted ? (
@@ -106,7 +106,7 @@ export const FloatingOverlayControl: React.FC<FloatingOverlayControlProps> = ({
       </div>
 
       {supported && permissionGranted && (
-        <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-white/[0.06] text-[11px] text-neutral-400">
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-white/[0.15] text-[11px] text-neutral-300">
           <span className="inline-flex items-center gap-1.5 text-red-300 font-medium">
             <ShieldCheck className="w-3.5 h-3.5" />
             Permission granted ·{' '}
@@ -123,7 +123,7 @@ export const FloatingOverlayControl: React.FC<FloatingOverlayControlProps> = ({
       )}
 
       {statusMessage && (
-        <div className="rounded-lg bg-[#000000] border border-white/[0.08] px-3 py-2 text-xs text-neutral-300">
+        <div className="rounded-lg bg-black/85 border border-white/[0.15] px-3 py-2 text-xs text-neutral-300">
           {statusMessage}
         </div>
       )}

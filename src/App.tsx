@@ -1753,15 +1753,15 @@ export default function App() {
   };
 
   const renderSidebarNav = () => (
-    <div className="flex flex-col h-full bg-[#070707] border-r border-white/[0.08] safe-top safe-bottom">
+    <div className="flex flex-col h-full bg-black/85 backdrop-blur-md border-r border-white/[0.15] safe-top safe-bottom">
       {/* Brand Header */}
-      <div className="h-14 px-5 border-b border-white/[0.08] flex items-center justify-between shrink-0">
+      <div className="h-14 px-5 border-b border-white/[0.15] flex items-center justify-between shrink-0">
         <button
           type="button"
           onClick={() => selectSection('dashboard')}
           className="flex items-center gap-2.5 text-left cursor-pointer focus-visible:outline-none"
         >
-          <div className="w-8 h-8 rounded-lg bg-black border border-white/[0.12] overflow-hidden flex items-center justify-center shrink-0">
+          <div className="w-8 h-8 rounded-lg bg-black border border-white/[0.2] overflow-hidden flex items-center justify-center shrink-0">
             <img
               src="/assets/aistudio/images_8742885d.jpeg"
               alt="Aviator Predict logo"
@@ -1773,7 +1773,7 @@ export default function App() {
             <div className="text-sm font-bold tracking-tight text-white leading-none">
               Aviator Predict
             </div>
-            <div className="text-[10px] font-mono text-neutral-400 mt-0.5 tabular-nums">
+            <div className="text-[10px] font-mono text-neutral-300 mt-0.5 tabular-nums">
               SQLite · v{CURRENT_APP_VERSION}
             </div>
           </div>
@@ -1783,7 +1783,7 @@ export default function App() {
           type="button"
           onClick={() => setMobileMenuOpen(false)}
           aria-label="Close navigation menu"
-          className="lg:hidden p-2 text-neutral-400 hover:text-white rounded-lg cursor-pointer"
+          className="lg:hidden p-2 text-neutral-300 hover:text-white rounded-lg cursor-pointer"
         >
           <X className="w-4 h-4" />
         </button>
@@ -1803,7 +1803,7 @@ export default function App() {
           if (groupItems.length === 0) return null;
           return (
             <div key={group} className="space-y-1">
-              <div className="px-2.5 text-[10px] font-semibold uppercase tracking-wider text-neutral-400">
+              <div className="px-2.5 text-[10px] font-semibold uppercase tracking-wider text-neutral-300">
                 {group}
               </div>
               {groupItems.map((item) => {
@@ -1817,7 +1817,7 @@ export default function App() {
                     className={`w-full min-h-[40px] px-2.5 py-2 rounded-lg flex items-center justify-between gap-2 text-xs font-medium transition-colors cursor-pointer ${
                       isActive
                         ? 'bg-white/[0.1] text-white'
-                        : 'text-neutral-400 hover:text-neutral-200 hover:bg-white/[0.04]'
+                        : 'text-neutral-300 hover:text-neutral-200 hover:bg-white/[0.04]'
                     }`}
                   >
                     <span className="flex items-center gap-2.5 truncate">
@@ -1827,13 +1827,13 @@ export default function App() {
                             ? item.id === 'admin'
                               ? 'text-red-400'
                               : 'text-red-400'
-                            : 'text-neutral-400'
+                            : 'text-neutral-300'
                         }`}
                       />
                       <span className="truncate">{item.label}</span>
                     </span>
                     {item.id === 'history' && dbStats.roundCount > 0 && (
-                      <span className="font-mono text-[10px] text-neutral-400 tabular-nums shrink-0">
+                      <span className="font-mono text-[10px] text-neutral-300 tabular-nums shrink-0">
                         {dbStats.roundCount}
                       </span>
                     )}
@@ -1846,8 +1846,8 @@ export default function App() {
       </nav>
 
       {/* Bottom Access, APK & Offline Status Footer */}
-      <div className="p-3 border-t border-white/[0.08] space-y-2.5 shrink-0">
-        <div className="px-2.5 py-2 rounded-lg bg-white/[0.03] border border-white/[0.06] space-y-1">
+      <div className="p-3 border-t border-white/[0.15] space-y-2.5 shrink-0">
+        <div className="px-2.5 py-2 rounded-lg bg-white/[0.03] border border-white/[0.15] space-y-1">
           <div className="flex items-center justify-between gap-2 text-[11px]">
             <span className="font-semibold text-neutral-200 truncate">
               {isAdminSession
@@ -1868,7 +1868,7 @@ export default function App() {
               {remainingAccessText}
             </span>
           </div>
-          <div className="flex items-center justify-between text-[10px] font-mono text-neutral-400 tabular-nums">
+          <div className="flex items-center justify-between text-[10px] font-mono text-neutral-300 tabular-nums">
             <span>{dbStats.ready ? 'SQLite Offline' : 'Local Store'}</span>
             <span>{analysis.values.length} active</span>
           </div>
@@ -1881,7 +1881,7 @@ export default function App() {
             className={`min-h-[38px] inline-flex items-center justify-center gap-1.5 rounded-lg border px-2.5 py-2 text-[11px] font-medium transition-colors cursor-pointer ${
               updateInfo?.hasUpdate
                 ? 'bg-red-500/15 hover:bg-red-500/25 border-red-500/40 text-red-200'
-                : 'bg-[#0D0D0D] hover:bg-[#181818] border-white/[0.08] text-neutral-200'
+                : 'bg-black/75 backdrop-blur-md hover:bg-white/10 border-white/[0.15] text-neutral-200'
             }`}
           >
             {updateInfo?.hasUpdate ? (
@@ -1891,7 +1891,7 @@ export default function App() {
               </>
             ) : (
               <>
-                <Download className="w-3.5 h-3.5 text-neutral-400 shrink-0" />
+                <Download className="w-3.5 h-3.5 text-neutral-300 shrink-0" />
                 <span className="truncate">Updates</span>
               </>
             )}
@@ -1900,7 +1900,7 @@ export default function App() {
           <button
             type="button"
             onClick={handleSignOut}
-            className="min-h-[38px] inline-flex items-center justify-center gap-1.5 rounded-lg border border-white/[0.08] bg-[#0D0D0D] hover:bg-red-500/15 hover:border-red-500/35 hover:text-red-200 px-2.5 py-2 text-[11px] font-medium text-neutral-300 transition-colors cursor-pointer"
+            className="min-h-[38px] inline-flex items-center justify-center gap-1.5 rounded-lg border border-white/[0.15] bg-black/75 backdrop-blur-md hover:bg-red-500/15 hover:border-red-500/35 hover:text-red-200 px-2.5 py-2 text-[11px] font-medium text-neutral-300 transition-colors cursor-pointer"
           >
             <LogOut className="w-3.5 h-3.5 shrink-0" />
             <span>Sign Out</span>
@@ -1911,9 +1911,22 @@ export default function App() {
   );
 
   return (
-    <div className="min-h-[100dvh] bg-[#000000] text-white flex safe-x">
+    <div className="relative min-h-[100dvh] bg-black text-white flex safe-x overflow-x-hidden">
+      {/* Shared Aviator Background Image — visible behind translucent panels inside the APK */}
+      <div
+        aria-hidden="true"
+        className="fixed inset-0 pointer-events-none select-none overflow-hidden"
+      >
+        <img
+          src="/assets/aistudio/322ceaa69a98cbb3fccddfbb4012052b_08b8d908.jpg"
+          alt=""
+          className="absolute inset-0 w-full h-full object-cover object-center opacity-95"
+        />
+        <div className="absolute inset-0 bg-gradient-to-b from-black/70 via-black/40 to-black/80" />
+      </div>
+
       {/* Desktop 240px Sticky Left Sidebar */}
-      <aside className="hidden lg:block w-60 shrink-0 sticky top-0 h-[100dvh]">
+      <aside className="relative z-10 hidden lg:block w-60 shrink-0 sticky top-0 h-[100dvh]">
         {renderSidebarNav()}
       </aside>
 
@@ -1933,9 +1946,9 @@ export default function App() {
       )}
 
       {/* Main Workspace Column */}
-      <div className="flex-1 min-w-0 flex flex-col">
+      <div className="relative z-10 flex-1 min-w-0 flex flex-col">
         {/* Top Bar (safe-area aware so status bar never overlaps header) */}
-        <header className="sticky top-0 z-30 bg-[#000000]/95 backdrop-blur-md border-b border-white/[0.08] safe-top">
+        <header className="sticky top-0 z-30 bg-black/85 backdrop-blur-md border-b border-white/[0.15] safe-top">
           <div className="h-14 px-4 sm:px-6 flex items-center justify-between gap-4">
             <div className="flex items-center gap-3 min-w-0">
               <button
@@ -1952,12 +1965,12 @@ export default function App() {
                   src="/assets/aistudio/images_8742885d.jpeg"
                   alt="Aviator Predict logo"
                   referrerPolicy="no-referrer"
-                  className="lg:hidden w-7 h-7 rounded-md bg-black border border-white/[0.12] object-cover shrink-0"
+                  className="lg:hidden w-7 h-7 rounded-md bg-black border border-white/[0.2] object-cover shrink-0"
                 />
-                <span className="text-neutral-400 hidden sm:inline">
+                <span className="text-neutral-300 hidden sm:inline">
                   Aviator Predict
                 </span>
-                <span className="text-neutral-600 hidden sm:inline">/</span>
+                <span className="text-neutral-300 hidden sm:inline">/</span>
                 <span className="font-semibold text-white truncate">
                   {currentNav.label}
                 </span>
@@ -1985,7 +1998,7 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => selectSection('guide')}
-                  className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-red-200 bg-[#0D0D0D] hover:bg-[#181818] border border-red-400/25 rounded-lg transition-colors whitespace-nowrap cursor-pointer"
+                  className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-red-200 bg-black/75 backdrop-blur-md hover:bg-white/10 border border-red-400/25 rounded-lg transition-colors whitespace-nowrap cursor-pointer"
                 >
                   <BookOpen className="w-3.5 h-3.5 text-red-400" />
                   <span>How to Use</span>
@@ -2011,7 +2024,7 @@ export default function App() {
                     ? 'bg-red-500/20 border-red-400/40 text-red-200'
                     : overlaySupported && !overlayPermissionGranted
                       ? 'bg-red-400/15 border-red-400/35 text-red-200'
-                      : 'bg-[#0D0D0D] hover:bg-[#181818] border-white/[0.1] text-red-300'
+                      : 'bg-black/75 backdrop-blur-md hover:bg-white/10 border-white/[0.2] text-red-300'
                 }`}
               >
                 <Layers className="w-3.5 h-3.5" />
@@ -2029,7 +2042,7 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => selectSection('scientific')}
-                  className="hidden md:inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-neutral-200 bg-[#0D0D0D] hover:bg-[#181818] border border-white/[0.08] rounded-lg transition-colors whitespace-nowrap cursor-pointer"
+                  className="hidden md:inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-neutral-200 bg-black/75 backdrop-blur-md hover:bg-white/10 border border-white/[0.15] rounded-lg transition-colors whitespace-nowrap cursor-pointer"
                 >
                   <FlaskConical className="w-3.5 h-3.5 text-red-400" />
                   Scientific Lab
@@ -2039,7 +2052,7 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => selectSection('add')}
-                  className="px-3 py-1.5 text-xs font-medium text-neutral-200 bg-[#0D0D0D] hover:bg-[#181818] border border-white/[0.08] rounded-lg transition-colors whitespace-nowrap cursor-pointer"
+                  className="px-3 py-1.5 text-xs font-medium text-neutral-200 bg-black/75 backdrop-blur-md hover:bg-white/10 border border-white/[0.15] rounded-lg transition-colors whitespace-nowrap cursor-pointer"
                 >
                   + Add Results
                 </button>
@@ -2155,7 +2168,7 @@ export default function App() {
                   {currentNav.label}
                 </h1>
                 {activeSection !== 'live' && (
-                  <p className="text-xs sm:text-sm text-neutral-400 max-w-3xl">
+                  <p className="text-xs sm:text-sm text-neutral-300 max-w-3xl">
                     {currentNav.description}
                   </p>
                 )}
@@ -2182,15 +2195,15 @@ export default function App() {
               <div className="space-y-4 sm:space-y-5">
                 {/* Executive Overview KPI Strip (Zero Wrapping / Zero Truncated Buttons) */}
                 <section className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-3">
-                  <div className="bg-[#0D0D0D] border border-white/[0.08] rounded-xl px-3.5 py-3">
-                    <div className="text-[11px] text-neutral-400 truncate">
+                  <div className="bg-black/75 backdrop-blur-md border border-white/[0.15] rounded-xl px-3.5 py-3">
+                    <div className="text-[11px] text-neutral-300 truncate">
                       Saved Rounds
                     </div>
                     <div className="mt-1 flex items-baseline justify-between gap-2">
                       <span className="font-mono text-lg font-bold text-white tabular-nums">
                         {analysis.values.length.toLocaleString()}
                       </span>
-                      <span className="font-mono text-[11px] text-neutral-400 whitespace-nowrap shrink-0">
+                      <span className="font-mono text-[11px] text-neutral-300 whitespace-nowrap shrink-0">
                         {analysis.values.length === 0
                           ? 'Empty'
                           : isSampleData
@@ -2200,8 +2213,8 @@ export default function App() {
                     </div>
                   </div>
 
-                  <div className="bg-[#0D0D0D] border border-white/[0.08] rounded-xl px-3.5 py-3">
-                    <div className="text-[11px] text-neutral-400 truncate">
+                  <div className="bg-black/75 backdrop-blur-md border border-white/[0.15] rounded-xl px-3.5 py-3">
+                    <div className="text-[11px] text-neutral-300 truncate">
                       Range Hit Rate
                     </div>
                     <div className="mt-1 flex items-baseline justify-between gap-2">
@@ -2213,7 +2226,7 @@ export default function App() {
                             ? `${closestInfo.walkForwardHitRatePct.toFixed(0)}%`
                             : '—'}
                       </span>
-                      <span className="font-mono text-[11px] text-neutral-400 tabular-nums whitespace-nowrap shrink-0">
+                      <span className="font-mono text-[11px] text-neutral-300 tabular-nums whitespace-nowrap shrink-0">
                         {liveTotalVerif > 0
                           ? `${liveRangeHits}/${liveTotalVerif} live`
                           : closestInfo && closestInfo.walkForwardSteps > 0
@@ -2223,8 +2236,8 @@ export default function App() {
                     </div>
                   </div>
 
-                  <div className="bg-[#0D0D0D] border border-white/[0.08] rounded-xl px-3.5 py-3">
-                    <div className="text-[11px] text-neutral-400 truncate">
+                  <div className="bg-black/75 backdrop-blur-md border border-white/[0.15] rounded-xl px-3.5 py-3">
+                    <div className="text-[11px] text-neutral-300 truncate">
                       Last {recent20.length || 20} ≥ 2.00x
                     </div>
                     <div className="mt-1 flex items-baseline justify-between gap-2">
@@ -2233,14 +2246,14 @@ export default function App() {
                           ? `${recentAbove2xPct.toFixed(0)}%`
                           : '—'}
                       </span>
-                      <span className="font-mono text-[11px] text-neutral-400 tabular-nums whitespace-nowrap shrink-0">
+                      <span className="font-mono text-[11px] text-neutral-300 tabular-nums whitespace-nowrap shrink-0">
                         Ref 48.5%
                       </span>
                     </div>
                   </div>
 
-                  <div className="bg-[#0D0D0D] border border-white/[0.08] rounded-xl px-3.5 py-3">
-                    <div className="text-[11px] text-neutral-400 truncate">
+                  <div className="bg-black/75 backdrop-blur-md border border-white/[0.15] rounded-xl px-3.5 py-3">
+                    <div className="text-[11px] text-neutral-300 truncate">
                       Since Pink (10x+)
                     </div>
                     <div className="mt-1 flex items-baseline justify-between gap-2">
@@ -2253,7 +2266,7 @@ export default function App() {
                       >
                         {rhythmInfo ? `${rhythmInfo.roundsSincePink}` : '—'}
                       </span>
-                      <span className="font-mono text-[11px] text-neutral-400 tabular-nums whitespace-nowrap shrink-0">
+                      <span className="font-mono text-[11px] text-neutral-300 tabular-nums whitespace-nowrap shrink-0">
                         {rhythmInfo?.avgPinkGap != null
                           ? `Avg ${rhythmInfo.avgPinkGap.toFixed(1)}`
                           : 'Avg ~10'}
@@ -2265,12 +2278,12 @@ export default function App() {
                 {/* Primary Pro 12-Col Workspace (Single-Col Fast Stack on Mobile) */}
                 <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
                   {/* Left 7 Cols: Upload / Refresh / Add Odd + Immediate Prediction */}
-                  <section className="lg:col-span-7 bg-[#0D0D0D] border border-white/[0.09] rounded-xl overflow-hidden">
+                  <section className="lg:col-span-7 bg-black/75 backdrop-blur-md border border-white/[0.2] rounded-xl overflow-hidden">
                     {/* Clean Input Header + Primary Upload / Refresh Row */}
-                    <div className="px-4 sm:px-5 py-3.5 border-b border-white/[0.07] space-y-3">
+                    <div className="px-4 sm:px-5 py-3.5 border-b border-white/[0.15] space-y-3">
                       <div className="flex items-center justify-between gap-3">
                         <div className="flex items-center gap-2.5 min-w-0">
-                          <div className="w-9 h-9 rounded-lg bg-[#000000] border border-white/[0.08] flex items-center justify-center text-red-400 shrink-0">
+                          <div className="w-9 h-9 rounded-lg bg-black/85 border border-white/[0.15] flex items-center justify-center text-red-400 shrink-0">
                             {screenshotStatus?.state === 'extracting' ? (
                               <Loader2 className="w-4 h-4 animate-spin" />
                             ) : (
@@ -2281,7 +2294,7 @@ export default function App() {
                             <h1 className="text-sm sm:text-base font-semibold text-white leading-tight tracking-tight">
                               Quick Entry &amp; Forecast
                             </h1>
-                            <p className="text-xs text-neutral-400">
+                            <p className="text-xs text-neutral-300">
                               {screenshotStatus?.state === 'extracting'
                                 ? ocrProgressText
                                 : 'Upload screenshot or type odd'}
@@ -2322,7 +2335,7 @@ export default function App() {
                           onClick={handleRefreshSession}
                           title="Clear saved sequence and start fresh from new upload"
                           aria-label="Refresh and clear saved sequence"
-                          className="min-h-[44px] px-3.5 py-2 inline-flex items-center justify-center gap-1.5 text-xs font-medium text-neutral-200 bg-[#000000] hover:bg-white/[0.08] border border-white/[0.1] rounded-lg transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                          className="min-h-[44px] px-3.5 py-2 inline-flex items-center justify-center gap-1.5 text-xs font-medium text-neutral-200 bg-black/85 hover:bg-white/[0.08] border border-white/[0.2] rounded-lg transition-colors cursor-pointer whitespace-nowrap shrink-0"
                         >
                           <RefreshCw className="w-3.5 h-3.5 shrink-0" />
                           <span>Refresh</span>
@@ -2369,7 +2382,7 @@ export default function App() {
                                 }}
                                 placeholder="Type odd (e.g. 1.74)"
                                 aria-label="Type one or more Aviator odds"
-                                className="w-full h-11 bg-[#000000] border border-white/[0.12] focus:border-red-400/70 rounded-lg px-3.5 pr-16 font-mono text-sm text-white placeholder:text-neutral-400 tabular-nums focus:outline-none transition-colors"
+                                className="w-full h-11 bg-black/85 border border-white/[0.2] focus:border-red-400/70 rounded-lg px-3.5 pr-16 font-mono text-sm text-white placeholder:text-neutral-300 tabular-nums focus:outline-none transition-colors"
                               />
                               {singlePreviewColor ? (
                                 <span
@@ -2378,7 +2391,7 @@ export default function App() {
                                   {singlePreviewColor}
                                 </span>
                               ) : parsed.length > 1 ? (
-                                <span className="absolute right-3 top-1/2 -translate-y-1/2 font-mono text-[11px] text-neutral-400 tabular-nums">
+                                <span className="absolute right-3 top-1/2 -translate-y-1/2 font-mono text-[11px] text-neutral-300 tabular-nums">
                                   {parsed.length} odds
                                 </span>
                               ) : null}
@@ -2463,7 +2476,7 @@ export default function App() {
                       )}
 
                       {/* Clean Footer Actions */}
-                      <div className="pt-2 flex flex-wrap items-center justify-between gap-2 border-t border-white/[0.06]">
+                      <div className="pt-2 flex flex-wrap items-center justify-between gap-2 border-t border-white/[0.15]">
                         <button
                           type="button"
                           onClick={() => setShowFullDashboard((prev) => !prev)}
@@ -2487,7 +2500,7 @@ export default function App() {
                             <button
                               type="button"
                               onClick={handleUndoLastOdd}
-                              className="inline-flex items-center gap-1 text-neutral-400 hover:text-white transition-colors cursor-pointer whitespace-nowrap"
+                              className="inline-flex items-center gap-1 text-neutral-300 hover:text-white transition-colors cursor-pointer whitespace-nowrap"
                             >
                               <RotateCcw className="w-3 h-3" />
                               Undo Last
@@ -2496,7 +2509,7 @@ export default function App() {
                           <button
                             type="button"
                             onClick={() => selectSection('scanner')}
-                            className="text-neutral-400 hover:text-white transition-colors cursor-pointer whitespace-nowrap"
+                            className="text-neutral-300 hover:text-white transition-colors cursor-pointer whitespace-nowrap"
                           >
                             Edit Scanned
                           </button>

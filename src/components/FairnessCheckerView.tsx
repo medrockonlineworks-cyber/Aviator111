@@ -66,29 +66,29 @@ export const FairnessCheckerView: React.FC<FairnessCheckerViewProps> = ({
 
   return (
     <div className="space-y-6">
-      <section className="bg-[#0D0D0D] border border-white/[0.08] rounded-xl p-6 space-y-5">
+      <section className="bg-black/75 backdrop-blur-md border border-white/[0.15] rounded-xl p-6 space-y-5">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <h2 className="text-base font-semibold text-white">
               Offline Provably Fair Cryptographic Verifier
             </h2>
-            <p className="text-xs text-neutral-400 mt-0.5">
+            <p className="text-xs text-neutral-300 mt-0.5">
               Independently recompute crash multipliers from revealed Server &amp; Client seeds using built-in browser/Android Web Crypto (SHA-512, HMAC-SHA256, and SHA-256) — 100% offline.
             </p>
           </div>
           <button
             type="button"
             onClick={handleLoadSample}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-neutral-200 bg-[#000000] hover:bg-white/[0.08] border border-white/[0.08] rounded-lg transition-colors cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-neutral-200 bg-black/85 hover:bg-white/[0.08] border border-white/[0.15] rounded-lg transition-colors cursor-pointer"
           >
-            <FileCode2 className="w-3.5 h-3.5 text-neutral-400" />
+            <FileCode2 className="w-3.5 h-3.5 text-neutral-300" />
             Load Test Vector
           </button>
         </div>
 
         {/* Scheme Selector */}
         <div
-          className="inline-flex flex-wrap items-center gap-0.5 p-0.5 bg-[#000000] border border-white/[0.08] rounded-lg"
+          className="inline-flex flex-wrap items-center gap-0.5 p-0.5 bg-black/85 border border-white/[0.15] rounded-lg"
           role="group"
           aria-label="Fairness algorithm"
         >
@@ -115,7 +115,7 @@ export const FairnessCheckerView: React.FC<FairnessCheckerViewProps> = ({
               className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors cursor-pointer ${
                 form.scheme === opt.id
                   ? 'bg-white/[0.12] text-white'
-                  : 'text-neutral-400 hover:text-neutral-200'
+                  : 'text-neutral-300 hover:text-neutral-200'
               }`}
             >
               {opt.label}
@@ -135,7 +135,7 @@ export const FairnessCheckerView: React.FC<FairnessCheckerViewProps> = ({
                 onChange={(e) => updateField('serverSeed', e.target.value)}
                 placeholder="Paste revealed server seed hex/string"
                 spellCheck={false}
-                className="w-full h-10 bg-[#000000] border border-white/[0.1] rounded-lg px-3 font-mono text-xs text-white placeholder:text-neutral-600 focus:outline-none focus:border-neutral-400"
+                className="w-full h-10 bg-black/85 border border-white/[0.2] rounded-lg px-3 font-mono text-xs text-white placeholder:text-neutral-300 focus:outline-none focus:border-neutral-400"
               />
             </label>
 
@@ -151,7 +151,7 @@ export const FairnessCheckerView: React.FC<FairnessCheckerViewProps> = ({
                 }
                 placeholder="Paste pre-round SHA-256 hash to verify no tampering"
                 spellCheck={false}
-                className="w-full h-10 bg-[#000000] border border-white/[0.1] rounded-lg px-3 font-mono text-xs text-white placeholder:text-neutral-600 focus:outline-none focus:border-neutral-400"
+                className="w-full h-10 bg-black/85 border border-white/[0.2] rounded-lg px-3 font-mono text-xs text-white placeholder:text-neutral-300 focus:outline-none focus:border-neutral-400"
               />
             </label>
           </div>
@@ -167,7 +167,7 @@ export const FairnessCheckerView: React.FC<FairnessCheckerViewProps> = ({
                   value={form.clientSeed1}
                   onChange={(e) => updateField('clientSeed1', e.target.value)}
                   spellCheck={false}
-                  className="w-full h-10 bg-[#000000] border border-white/[0.1] rounded-lg px-3 font-mono text-xs text-white focus:outline-none focus:border-neutral-400"
+                  className="w-full h-10 bg-black/85 border border-white/[0.2] rounded-lg px-3 font-mono text-xs text-white focus:outline-none focus:border-neutral-400"
                 />
               </label>
               <label className="space-y-1.5 block">
@@ -179,7 +179,7 @@ export const FairnessCheckerView: React.FC<FairnessCheckerViewProps> = ({
                   value={form.clientSeed2}
                   onChange={(e) => updateField('clientSeed2', e.target.value)}
                   spellCheck={false}
-                  className="w-full h-10 bg-[#000000] border border-white/[0.1] rounded-lg px-3 font-mono text-xs text-white focus:outline-none focus:border-neutral-400"
+                  className="w-full h-10 bg-black/85 border border-white/[0.2] rounded-lg px-3 font-mono text-xs text-white focus:outline-none focus:border-neutral-400"
                 />
               </label>
               <label className="space-y-1.5 block">
@@ -191,7 +191,7 @@ export const FairnessCheckerView: React.FC<FairnessCheckerViewProps> = ({
                   value={form.clientSeed3}
                   onChange={(e) => updateField('clientSeed3', e.target.value)}
                   spellCheck={false}
-                  className="w-full h-10 bg-[#000000] border border-white/[0.1] rounded-lg px-3 font-mono text-xs text-white focus:outline-none focus:border-neutral-400"
+                  className="w-full h-10 bg-black/85 border border-white/[0.2] rounded-lg px-3 font-mono text-xs text-white focus:outline-none focus:border-neutral-400"
                 />
               </label>
             </div>
@@ -206,7 +206,7 @@ export const FairnessCheckerView: React.FC<FairnessCheckerViewProps> = ({
                   value={form.clientSeed1}
                   onChange={(e) => updateField('clientSeed1', e.target.value)}
                   spellCheck={false}
-                  className="w-full h-10 bg-[#000000] border border-white/[0.1] rounded-lg px-3 font-mono text-xs text-white focus:outline-none focus:border-neutral-400"
+                  className="w-full h-10 bg-black/85 border border-white/[0.2] rounded-lg px-3 font-mono text-xs text-white focus:outline-none focus:border-neutral-400"
                 />
               </label>
               <label className="space-y-1.5 block">
@@ -216,14 +216,14 @@ export const FairnessCheckerView: React.FC<FairnessCheckerViewProps> = ({
                   value={form.nonce}
                   onChange={(e) => updateField('nonce', e.target.value)}
                   spellCheck={false}
-                  className="w-full h-10 bg-[#000000] border border-white/[0.1] rounded-lg px-3 font-mono text-xs text-white focus:outline-none focus:border-neutral-400"
+                  className="w-full h-10 bg-black/85 border border-white/[0.2] rounded-lg px-3 font-mono text-xs text-white focus:outline-none focus:border-neutral-400"
                 />
               </label>
             </div>
           )}
 
           <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-            <label className="inline-flex items-center gap-2 text-xs text-neutral-400">
+            <label className="inline-flex items-center gap-2 text-xs text-neutral-300">
               <span>Configured RTP %</span>
               <input
                 type="number"
@@ -234,7 +234,7 @@ export const FairnessCheckerView: React.FC<FairnessCheckerViewProps> = ({
                 onChange={(e) =>
                   updateField('rtpPercent', Number(e.target.value) || 97)
                 }
-                className="w-20 h-9 bg-[#000000] border border-white/[0.1] rounded-lg px-2.5 font-mono text-xs text-white tabular-nums focus:outline-none"
+                className="w-20 h-9 bg-black/85 border border-white/[0.2] rounded-lg px-2.5 font-mono text-xs text-white tabular-nums focus:outline-none"
               />
             </label>
 
@@ -258,10 +258,10 @@ export const FairnessCheckerView: React.FC<FairnessCheckerViewProps> = ({
 
       {/* Cryptographic Result Card */}
       {result && resultColor && (
-        <section className="bg-[#0D0D0D] border border-white/[0.08] rounded-xl overflow-hidden">
-          <div className="px-6 py-5 border-b border-white/[0.08] flex flex-wrap items-center justify-between gap-4">
+        <section className="bg-black/75 backdrop-blur-md border border-white/[0.15] rounded-xl overflow-hidden">
+          <div className="px-6 py-5 border-b border-white/[0.15] flex flex-wrap items-center justify-between gap-4">
             <div>
-              <div className="text-xs text-neutral-400">
+              <div className="text-xs text-neutral-300">
                 Verified Crash Multiplier
               </div>
               <div
@@ -272,9 +272,9 @@ export const FairnessCheckerView: React.FC<FairnessCheckerViewProps> = ({
             </div>
 
             <div className="text-xs space-y-1">
-              <div className="text-neutral-400">Server Seed Commitment Check</div>
+              <div className="text-neutral-300">Server Seed Commitment Check</div>
               {result.commitmentMatches === null ? (
-                <div className="font-mono text-neutral-400">
+                <div className="font-mono text-neutral-300">
                   Not checked (no expected SHA-256 hash entered)
                 </div>
               ) : result.commitmentMatches ? (
@@ -298,20 +298,20 @@ export const FairnessCheckerView: React.FC<FairnessCheckerViewProps> = ({
             <h3 className="text-xs font-semibold text-neutral-300">
               Step-by-Step Cryptographic Derivation
             </h3>
-            <div className="divide-y divide-white/[0.06] rounded-lg bg-[#000000] border border-white/[0.08]">
+            <div className="divide-y divide-white/[0.06] rounded-lg bg-black/85 border border-white/[0.15]">
               {result.steps.map((step) => (
                 <div
                   key={step.label}
                   className="px-4 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-1 text-xs"
                 >
-                  <span className="text-neutral-400 shrink-0">{step.label}</span>
+                  <span className="text-neutral-300 shrink-0">{step.label}</span>
                   <span className="font-mono text-neutral-200 break-all sm:text-right">
                     {step.value}
                   </span>
                 </div>
               ))}
               <div className="px-4 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-1 text-xs">
-                <span className="text-neutral-400 shrink-0">
+                <span className="text-neutral-300 shrink-0">
                   Computed Server Seed SHA-256
                 </span>
                 <span className="font-mono text-neutral-300 break-all sm:text-right">
@@ -324,7 +324,7 @@ export const FairnessCheckerView: React.FC<FairnessCheckerViewProps> = ({
       )}
 
       {/* Documented Provably Fair Reference */}
-      <section className="bg-[#0D0D0D] border border-white/[0.08] rounded-xl p-6 space-y-2.5 text-xs text-neutral-400 leading-relaxed">
+      <section className="bg-black/75 backdrop-blur-md border border-white/[0.15] rounded-xl p-6 space-y-2.5 text-xs text-neutral-300 leading-relaxed">
         <h3 className="text-sm font-semibold text-neutral-200">
           How Provably Fair Verification Works
         </h3>

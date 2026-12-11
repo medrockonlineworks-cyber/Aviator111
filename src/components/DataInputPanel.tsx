@@ -144,8 +144,8 @@ export const DataInputPanel: React.FC<DataInputPanelProps> = ({
       onDragLeave={handleDragLeave}
       onDrop={handleDrop}
       onPaste={handlePaste}
-      className={`bg-[#0D0D0D] border rounded-xl overflow-hidden transition-colors ${
-        isDragging ? 'border-neutral-400' : 'border-white/[0.08]'
+      className={`bg-black/75 backdrop-blur-md border rounded-xl overflow-hidden transition-colors ${
+        isDragging ? 'border-neutral-400' : 'border-white/[0.15]'
       }`}
     >
       <div className="p-6 flex flex-col gap-4">
@@ -155,7 +155,7 @@ export const DataInputPanel: React.FC<DataInputPanelProps> = ({
             <h2 id="input-heading" className="text-base font-semibold text-white">
               Historical Sequence Input
             </h2>
-            <p className="text-xs text-neutral-400 mt-0.5">
+            <p className="text-xs text-neutral-300 mt-0.5">
               Paste numbers or upload a screenshot to extract values automatically
             </p>
           </div>
@@ -164,16 +164,16 @@ export const DataInputPanel: React.FC<DataInputPanelProps> = ({
               type="button"
               onClick={onLoadSample}
               disabled={isExtracting}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-neutral-200 bg-white/[0.05] hover:bg-white/[0.1] disabled:opacity-40 border border-white/[0.09] rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-400"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-neutral-200 bg-white/[0.05] hover:bg-white/[0.1] disabled:opacity-40 border border-white/[0.2] rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-400"
             >
-              <Database className="w-3.5 h-3.5 text-neutral-400" aria-hidden="true" />
+              <Database className="w-3.5 h-3.5 text-neutral-300" aria-hidden="true" />
               Load Sample Data
             </button>
             <button
               type="button"
               onClick={onClear}
               disabled={rawInput.length === 0 || isExtracting}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-neutral-400 hover:text-neutral-200 hover:bg-white/[0.05] disabled:opacity-40 disabled:pointer-events-none rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-400"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-neutral-300 hover:text-neutral-200 hover:bg-white/[0.05] disabled:opacity-40 disabled:pointer-events-none rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-400"
             >
               <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
               Clear
@@ -186,7 +186,7 @@ export const DataInputPanel: React.FC<DataInputPanelProps> = ({
           className={`flex flex-wrap items-center justify-between gap-3 px-3.5 py-2.5 rounded-lg border border-dashed transition-colors ${
             isDragging
               ? 'border-neutral-300 bg-white/[0.06]'
-              : 'border-white/[0.12] bg-[#000000]/60'
+              : 'border-white/[0.2] bg-black/60'
           }`}
         >
           <input
@@ -198,14 +198,14 @@ export const DataInputPanel: React.FC<DataInputPanelProps> = ({
             aria-label="Upload screenshot image"
           />
           <div className="flex items-center gap-2.5 min-w-0">
-            <ImageUp className="w-4 h-4 text-neutral-400 shrink-0" aria-hidden="true" />
+            <ImageUp className="w-4 h-4 text-neutral-300 shrink-0" aria-hidden="true" />
             <div className="min-w-0">
               <p className="text-xs font-medium text-neutral-200 truncate">
                 {isDragging
                   ? 'Drop screenshot to extract numbers'
                   : 'Upload, drop, or paste a screenshot'}
               </p>
-              <p className="text-[11px] text-neutral-400">
+              <p className="text-[11px] text-neutral-300">
                 PNG, JPG, WebP · Reads history rows automatically
               </p>
             </div>
@@ -213,7 +213,7 @@ export const DataInputPanel: React.FC<DataInputPanelProps> = ({
 
           <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto sm:shrink-0">
             <div
-              className="inline-flex items-center p-0.5 bg-[#000000] border border-white/[0.08] rounded-md"
+              className="inline-flex items-center p-0.5 bg-black/85 border border-white/[0.15] rounded-md"
               role="group"
               aria-label="Screenshot import mode"
             >
@@ -223,7 +223,7 @@ export const DataInputPanel: React.FC<DataInputPanelProps> = ({
                 className={`px-2 py-1 text-[11px] font-medium rounded transition-colors whitespace-nowrap cursor-pointer ${
                   importMode === 'merge'
                     ? 'bg-white/[0.12] text-white'
-                    : 'text-neutral-400 hover:text-neutral-200'
+                    : 'text-neutral-300 hover:text-neutral-200'
                 }`}
               >
                 Merge
@@ -234,7 +234,7 @@ export const DataInputPanel: React.FC<DataInputPanelProps> = ({
                 className={`px-2 py-1 text-[11px] font-medium rounded transition-colors whitespace-nowrap cursor-pointer ${
                   importMode === 'replace'
                     ? 'bg-white/[0.12] text-white'
-                    : 'text-neutral-400 hover:text-neutral-200'
+                    : 'text-neutral-300 hover:text-neutral-200'
                 }`}
               >
                 Replace
@@ -265,7 +265,7 @@ export const DataInputPanel: React.FC<DataInputPanelProps> = ({
             className={`flex items-center justify-between gap-3 px-3 py-2 rounded-lg border text-xs ${
               screenshotStatus.state === 'error'
                 ? 'bg-red-500/10 border-red-500/25 text-red-200'
-                : 'bg-[#000000] border-white/[0.09] text-neutral-300'
+                : 'bg-black/85 border-white/[0.2] text-neutral-300'
             }`}
           >
             <div className="flex items-center gap-3 min-w-0">
@@ -274,13 +274,13 @@ export const DataInputPanel: React.FC<DataInputPanelProps> = ({
                   src={screenshotStatus.previewUrl}
                   alt={`Uploaded screenshot ${screenshotStatus.fileName}`}
                   referrerPolicy="no-referrer"
-                  className="w-10 h-10 rounded object-cover border border-white/[0.1] shrink-0 bg-neutral-950"
+                  className="w-10 h-10 rounded object-cover border border-white/[0.2] shrink-0 bg-neutral-950"
                 />
               )}
               <div className="min-w-0">
                 {screenshotStatus.state === 'extracting' && (
                   <div className="flex items-center gap-2 text-neutral-200 font-medium">
-                    <Loader2 className="w-3.5 h-3.5 animate-spin text-neutral-400 shrink-0" aria-hidden="true" />
+                    <Loader2 className="w-3.5 h-3.5 animate-spin text-neutral-300 shrink-0" aria-hidden="true" />
                     <span className="truncate">
                       Extracting numbers from {screenshotStatus.fileName}…
                     </span>
@@ -292,7 +292,7 @@ export const DataInputPanel: React.FC<DataInputPanelProps> = ({
                       Extracted {screenshotStatus.extractedCount ?? 0} numbers
                     </div>
                     {screenshotStatus.orderNote && (
-                      <div className="text-[11px] text-neutral-400 truncate">
+                      <div className="text-[11px] text-neutral-300 truncate">
                         {screenshotStatus.orderNote}
                       </div>
                     )}
@@ -325,7 +325,7 @@ export const DataInputPanel: React.FC<DataInputPanelProps> = ({
                   title="Flip sequence order"
                   className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium text-neutral-200 bg-white/[0.06] hover:bg-white/[0.12] rounded-md transition-colors whitespace-nowrap cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-400"
                 >
-                  <ArrowLeftRight className="w-3 h-3 text-neutral-400" aria-hidden="true" />
+                  <ArrowLeftRight className="w-3 h-3 text-neutral-300" aria-hidden="true" />
                   Flip Order
                 </button>
               )}
@@ -334,7 +334,7 @@ export const DataInputPanel: React.FC<DataInputPanelProps> = ({
                   type="button"
                   onClick={onDismissScreenshot}
                   aria-label="Dismiss screenshot notice"
-                  className="p-1 text-neutral-400 hover:text-white rounded transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-400"
+                  className="p-1 text-neutral-300 hover:text-white rounded transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-400"
                 >
                   <X className="w-3.5 h-3.5" aria-hidden="true" />
                 </button>
@@ -357,7 +357,7 @@ export const DataInputPanel: React.FC<DataInputPanelProps> = ({
             rows={5}
             spellCheck={false}
             placeholder="Paste historical numbers here (e.g. 2.15, 1.34, 1.18, 4.65) or paste/drop a screenshot..."
-            className="w-full min-h-[126px] bg-[#000000] border border-white/[0.09] focus:border-neutral-400 rounded-lg p-3.5 font-mono text-sm leading-relaxed text-white placeholder:text-neutral-600 resize-y focus:outline-none focus-visible:ring-2 focus-visible:ring-neutral-400/40 tabular-nums transition-colors"
+            className="w-full min-h-[126px] bg-black/85 border border-white/[0.2] focus:border-neutral-400 rounded-lg p-3.5 font-mono text-sm leading-relaxed text-white placeholder:text-neutral-300 resize-y focus:outline-none focus-visible:ring-2 focus-visible:ring-neutral-400/40 tabular-nums transition-colors"
           />
           {dedupeNotice && (
             <p className="mt-1.5 text-xs text-red-300/90 font-mono tabular-nums">
@@ -368,12 +368,12 @@ export const DataInputPanel: React.FC<DataInputPanelProps> = ({
 
         {/* Footer Controls + Analyze Button */}
         <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-xs text-neutral-400">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-xs text-neutral-300">
             <div className="flex flex-wrap items-center gap-x-2 gap-y-1 font-mono tabular-nums">
               <span className="text-neutral-300">{preview.values.length} valid numbers</span>
               {preview.values.length > 0 && (
                 <>
-                  <span aria-hidden="true" className="text-neutral-600">·</span>
+                  <span aria-hidden="true" className="text-neutral-300">·</span>
                   <span className="text-neutral-300">
                     Latest ({orderMode === 'newest-first' ? 'top' : 'bottom'}):{' '}
                     <span className="text-white font-semibold">
@@ -388,7 +388,7 @@ export const DataInputPanel: React.FC<DataInputPanelProps> = ({
               )}
               {preview.invalidTokens.length > 0 && (
                 <>
-                  <span aria-hidden="true" className="text-neutral-600">·</span>
+                  <span aria-hidden="true" className="text-neutral-300">·</span>
                   <span className="text-red-400">
                     {preview.invalidTokens.length} ignored ({preview.invalidTokens.slice(0, 3).join(', ')}
                     {preview.invalidTokens.length > 3 ? '…' : ''})
@@ -399,7 +399,7 @@ export const DataInputPanel: React.FC<DataInputPanelProps> = ({
 
             <div className="flex items-center gap-2">
               <div
-                className="inline-flex items-center p-0.5 bg-[#000000] border border-white/[0.08] rounded-md"
+                className="inline-flex items-center p-0.5 bg-black/85 border border-white/[0.15] rounded-md"
                 role="group"
                 aria-label="Sequence input order"
               >
@@ -409,7 +409,7 @@ export const DataInputPanel: React.FC<DataInputPanelProps> = ({
                   className={`px-2 py-0.5 text-[11px] font-medium rounded transition-colors whitespace-nowrap cursor-pointer ${
                     orderMode === 'newest-first'
                       ? 'bg-white/[0.12] text-white'
-                      : 'text-neutral-400 hover:text-neutral-200'
+                      : 'text-neutral-300 hover:text-neutral-200'
                   }`}
                 >
                   Newest at Top
@@ -420,7 +420,7 @@ export const DataInputPanel: React.FC<DataInputPanelProps> = ({
                   className={`px-2 py-0.5 text-[11px] font-medium rounded transition-colors whitespace-nowrap cursor-pointer ${
                     orderMode === 'oldest-first'
                       ? 'bg-white/[0.12] text-white'
-                      : 'text-neutral-400 hover:text-neutral-200'
+                      : 'text-neutral-300 hover:text-neutral-200'
                   }`}
                 >
                   Oldest at Top
@@ -430,7 +430,7 @@ export const DataInputPanel: React.FC<DataInputPanelProps> = ({
                 <button
                   type="button"
                   onClick={onReverseSequence}
-                  className="inline-flex items-center gap-1 text-neutral-400 hover:text-neutral-200 transition-colors whitespace-nowrap cursor-pointer"
+                  className="inline-flex items-center gap-1 text-neutral-300 hover:text-neutral-200 transition-colors whitespace-nowrap cursor-pointer"
                 >
                   <ArrowLeftRight className="w-3 h-3" aria-hidden="true" />
                   Flip

@@ -53,7 +53,7 @@ export const NGramMatcher: React.FC<NGramMatcherProps> = ({
     <section
       id="ngram"
       aria-labelledby="ngram-heading"
-      className="bg-[#0D0D0D] border border-white/[0.08] rounded-xl p-6 flex flex-col justify-between gap-5"
+      className="bg-black/75 backdrop-blur-md border border-white/[0.15] rounded-xl p-6 flex flex-col justify-between gap-5"
     >
       {/* Header */}
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -61,7 +61,7 @@ export const NGramMatcher: React.FC<NGramMatcherProps> = ({
           <h2 id="ngram-heading" className="text-base font-semibold text-white">
             3-Gram Sequence Matcher
           </h2>
-          <p className="text-xs text-neutral-400 mt-0.5">
+          <p className="text-xs text-neutral-300 mt-0.5">
             Next-step outcomes immediately following any 3-step state pattern
           </p>
         </div>
@@ -70,9 +70,9 @@ export const NGramMatcher: React.FC<NGramMatcherProps> = ({
           <button
             type="button"
             onClick={handleUseLatest}
-            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-neutral-200 bg-white/[0.05] hover:bg-white/[0.1] border border-white/[0.09] rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-400"
+            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-neutral-200 bg-white/[0.05] hover:bg-white/[0.1] border border-white/[0.2] rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-400"
           >
-            <RotateCcw className="w-3 h-3 text-neutral-400" aria-hidden="true" />
+            <RotateCcw className="w-3 h-3 text-neutral-300" aria-hidden="true" />
             Use Latest 3
           </button>
         )}
@@ -80,7 +80,7 @@ export const NGramMatcher: React.FC<NGramMatcherProps> = ({
 
       {/* Latest 3 Context Line */}
       {lastThreeStates && lastThreeValues && (
-        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-neutral-400">
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-neutral-300">
           <span>
             {isUsingLatest ? 'Auto-matched latest 3 rounds' : 'Latest 3 rounds'}
             {' '}
@@ -99,11 +99,11 @@ export const NGramMatcher: React.FC<NGramMatcherProps> = ({
         {([0, 1, 2] as const).map((stepIdx) => (
           <React.Fragment key={stepIdx}>
             <div className="flex flex-col gap-1.5">
-              <span className="text-[11px] font-medium text-neutral-400">
+              <span className="text-[11px] font-medium text-neutral-300">
                 Step {stepIdx + 1}
               </span>
               <div
-                className="grid grid-cols-3 gap-1 p-1 bg-[#000000] border border-white/[0.08] rounded-lg"
+                className="grid grid-cols-3 gap-1 p-1 bg-black/85 border border-white/[0.15] rounded-lg"
                 role="group"
                 aria-label={`Select state for Step ${stepIdx + 1}`}
               >
@@ -118,7 +118,7 @@ export const NGramMatcher: React.FC<NGramMatcherProps> = ({
                       className={`px-2 py-1.5 text-xs font-medium rounded-md border transition-colors whitespace-nowrap cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-400 ${
                         isActive
                           ? theme.activeBtnClass
-                          : 'border-transparent text-neutral-400 hover:text-neutral-200 hover:bg-white/[0.04]'
+                          : 'border-transparent text-neutral-300 hover:text-neutral-200 hover:bg-white/[0.04]'
                       }`}
                     >
                       {state === 'Medium' ? 'Med' : state}
@@ -129,7 +129,7 @@ export const NGramMatcher: React.FC<NGramMatcherProps> = ({
             </div>
 
             {stepIdx < 2 && (
-              <div className="hidden sm:flex items-center justify-center pt-5 text-neutral-600">
+              <div className="hidden sm:flex items-center justify-center pt-5 text-neutral-300">
                 <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
               </div>
             )}
@@ -143,18 +143,18 @@ export const NGramMatcher: React.FC<NGramMatcherProps> = ({
           <span className="text-neutral-300 font-medium">
             Historical next-step breakdown
           </span>
-          <span className="font-mono text-neutral-400 tabular-nums">
+          <span className="font-mono text-neutral-300 tabular-nums">
             {matchResult.totalMatches}{' '}
             {matchResult.totalMatches === 1 ? 'historical match' : 'historical matches'}
           </span>
         </div>
 
         {total < 4 ? (
-          <div className="py-6 text-center text-xs text-neutral-400 border border-dashed border-white/[0.08] rounded-lg">
+          <div className="py-6 text-center text-xs text-neutral-300 border border-dashed border-white/[0.15] rounded-lg">
             At least 4 numbers are required to match a 3-step sequence and observe the next step.
           </div>
         ) : matchResult.totalMatches === 0 ? (
-          <div className="py-6 px-4 text-center text-xs text-neutral-400 border border-dashed border-white/[0.08] rounded-lg">
+          <div className="py-6 px-4 text-center text-xs text-neutral-300 border border-dashed border-white/[0.15] rounded-lg">
             No prior occurrences of{' '}
             <span className="text-neutral-200 font-medium">
               {selectedPattern.join(' → ')}
@@ -175,7 +175,7 @@ export const NGramMatcher: React.FC<NGramMatcherProps> = ({
                       Next: {state}
                     </span>
                     <div className="flex items-center gap-2 font-mono tabular-nums">
-                      <span className="text-neutral-400">
+                      <span className="text-neutral-300">
                         {count} / {matchResult.totalMatches}
                       </span>
                       <span className="text-white font-semibold w-12 text-right">
@@ -183,7 +183,7 @@ export const NGramMatcher: React.FC<NGramMatcherProps> = ({
                       </span>
                     </div>
                   </div>
-                  <div className="h-2 w-full rounded-full bg-[#000000] overflow-hidden">
+                  <div className="h-2 w-full rounded-full bg-black/85 overflow-hidden">
                     <div
                       style={{ width: `${pct}%` }}
                       className={`h-full rounded-full ${theme.barClass} transition-all duration-300`}
@@ -198,8 +198,8 @@ export const NGramMatcher: React.FC<NGramMatcherProps> = ({
 
       {/* Historical Match Evidence List */}
       {matchResult.occurrences.length > 0 && (
-        <div className="pt-3 border-t border-white/[0.07]">
-          <div className="text-xs font-medium text-neutral-400 mb-2">
+        <div className="pt-3 border-t border-white/[0.15]">
+          <div className="text-xs font-medium text-neutral-300 mb-2">
             Observed occurrences in history
           </div>
           <div className="max-h-36 overflow-y-auto divide-y divide-white/[0.05] pr-1">
@@ -220,7 +220,7 @@ export const NGramMatcher: React.FC<NGramMatcherProps> = ({
                   className="py-1.5 flex items-center justify-between gap-3 text-xs hover:bg-white/[0.03] px-1.5 rounded transition-colors"
                 >
                   <div className="flex items-center gap-2 font-mono tabular-nums min-w-0">
-                    <span className="text-neutral-400 shrink-0">
+                    <span className="text-neutral-300 shrink-0">
                       #{occ.startRound}–#{occ.endRound}
                     </span>
                     <span className="text-neutral-300 truncate">
@@ -228,7 +228,7 @@ export const NGramMatcher: React.FC<NGramMatcherProps> = ({
                     </span>
                   </div>
                   <div className="flex items-center gap-1.5 font-mono tabular-nums shrink-0">
-                    <span className="text-neutral-400">→ #{occ.nextRound}:</span>
+                    <span className="text-neutral-300">→ #{occ.nextRound}:</span>
                     <span className={`font-semibold ${nextTheme.textClass}`}>
                       {formatNumber(occ.nextValue)}
                     </span>

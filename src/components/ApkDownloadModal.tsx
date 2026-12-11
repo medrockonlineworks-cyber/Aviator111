@@ -160,13 +160,13 @@ export const ApkDownloadModal: React.FC<ApkDownloadModalProps> = ({
       onClick={onClose}
     >
       <div
-        className="w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-xl bg-[#0D0D0D] border border-white/[0.1] shadow-2xl"
+        className="w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-xl bg-black/85 backdrop-blur-md border border-white/[0.2] shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
-        <div className="flex items-start justify-between gap-4 px-5 py-4 border-b border-white/[0.08]">
+        <div className="flex items-start justify-between gap-4 px-5 py-4 border-b border-white/[0.15]">
           <div className="flex items-center gap-3">
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#181818] border border-white/[0.08] text-neutral-200">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-white/10 border border-white/[0.15] text-neutral-200">
               <Smartphone className="h-4 w-4" />
             </div>
             <div>
@@ -176,7 +176,7 @@ export const ApkDownloadModal: React.FC<ApkDownloadModalProps> = ({
               >
                 Aviator Predict APK &amp; Updates
               </h2>
-              <p className="text-xs text-neutral-400 mt-0.5 font-mono tabular-nums">
+              <p className="text-xs text-neutral-300 mt-0.5 font-mono tabular-nums">
                 Installed version v{CURRENT_APP_VERSION} · In-place updates keep your memory
               </p>
             </div>
@@ -185,7 +185,7 @@ export const ApkDownloadModal: React.FC<ApkDownloadModalProps> = ({
             type="button"
             onClick={onClose}
             aria-label="Close dialog"
-            className="rounded-lg p-1.5 text-neutral-400 hover:text-white hover:bg-white/[0.06] transition-colors cursor-pointer"
+            className="rounded-lg p-1.5 text-neutral-300 hover:text-white hover:bg-white/[0.06] transition-colors cursor-pointer"
           >
             <X className="h-4 w-4" />
           </button>
@@ -226,7 +226,7 @@ export const ApkDownloadModal: React.FC<ApkDownloadModalProps> = ({
               value={repoInput}
               onChange={(e) => onRepoInputChange(e.target.value)}
               placeholder="e.g. username/aviator-predict or https://github.com/username/aviator-predict"
-              className="w-full rounded-lg bg-[#000000] border border-white/[0.1] px-3.5 py-2.5 text-sm font-mono text-white placeholder:text-neutral-600 focus:outline-none focus:border-neutral-400 transition-colors"
+              className="w-full rounded-lg bg-black/75 border border-white/[0.2] px-3.5 py-2.5 text-sm font-mono text-white placeholder:text-neutral-300 focus:outline-none focus:border-neutral-400 transition-colors"
               autoComplete="off"
               spellCheck={false}
             />
@@ -243,7 +243,7 @@ export const ApkDownloadModal: React.FC<ApkDownloadModalProps> = ({
               className={`rounded-lg border px-3.5 py-3 text-xs ${
                 updateInfo.hasUpdate
                   ? 'bg-red-500/10 border-red-500/30 text-red-200'
-                  : 'bg-[#000000] border-white/[0.08] text-neutral-300'
+                  : 'bg-black/75 border-white/[0.15] text-neutral-300'
               }`}
             >
               <div className="flex items-start gap-2.5">
@@ -251,7 +251,7 @@ export const ApkDownloadModal: React.FC<ApkDownloadModalProps> = ({
                   className={`h-4 w-4 shrink-0 mt-0.5 ${
                     updateInfo.hasUpdate
                       ? 'text-red-400'
-                      : 'text-neutral-400'
+                      : 'text-neutral-300'
                   }`}
                 />
                 <div className="space-y-1">
@@ -314,7 +314,7 @@ export const ApkDownloadModal: React.FC<ApkDownloadModalProps> = ({
                 </button>
 
                 {inAppUpdateProgress && inAppUpdateProgress.stage !== 'idle' && (
-                  <div className="rounded-lg bg-[#000000] border border-white/[0.08] px-3.5 py-2.5 space-y-1.5">
+                  <div className="rounded-lg bg-black/75 border border-white/[0.15] px-3.5 py-2.5 space-y-1.5">
                     {(inAppUpdateProgress.stage === 'downloading' ||
                       inAppUpdateProgress.stage === 'installing') && (
                       <div className="h-1.5 rounded-full bg-white/[0.08] overflow-hidden">
@@ -350,38 +350,38 @@ export const ApkDownloadModal: React.FC<ApkDownloadModalProps> = ({
                     href={actionsUrl}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#181818] hover:bg-[#1C1C1C] border border-white/[0.08] text-neutral-200 font-medium text-xs px-3 py-2 transition-colors"
+                    className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-white/10 hover:bg-[#1C1C1C] border border-white/[0.15] text-neutral-200 font-medium text-xs px-3 py-2 transition-colors"
                   >
                     <span>GitHub Actions Builds</span>
-                    <ExternalLink className="h-3.5 w-3.5 text-neutral-400" />
+                    <ExternalLink className="h-3.5 w-3.5 text-neutral-300" />
                   </a>
                   <a
                     href={releasesUrl}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#181818] hover:bg-[#1C1C1C] border border-white/[0.08] text-neutral-200 font-medium text-xs px-3 py-2 transition-colors"
+                    className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-white/10 hover:bg-[#1C1C1C] border border-white/[0.15] text-neutral-200 font-medium text-xs px-3 py-2 transition-colors"
                   >
                     <span>All APK Releases</span>
-                    <ExternalLink className="h-3.5 w-3.5 text-neutral-400" />
+                    <ExternalLink className="h-3.5 w-3.5 text-neutral-300" />
                   </a>
                 </div>
               </>
             ) : (
-              <div className="rounded-lg bg-[#000000] border border-white/[0.06] px-4 py-3 text-xs text-neutral-400">
+              <div className="rounded-lg bg-black/75 border border-white/[0.15] px-4 py-3 text-xs text-neutral-300">
                 Paste your GitHub repository above after exporting this project to enable update checks and direct APK downloads. Once built by GitHub Actions, future APK builds automatically remember your repository.
               </div>
             )}
           </div>
 
           {/* Memory Preservation & Backup Safety Net */}
-          <div className="border-t border-white/[0.08] pt-4 space-y-3">
+          <div className="border-t border-white/[0.15] pt-4 space-y-3">
             <div className="flex items-start gap-2.5">
               <ShieldCheck className="h-4 w-4 text-red-400 shrink-0 mt-0.5" />
               <div className="space-y-1">
                 <h3 className="text-xs font-semibold text-neutral-200">
                   Memory-Safe Updates &amp; Backup
                 </h3>
-                <p className="text-xs text-neutral-400 leading-relaxed">
+                <p className="text-xs text-neutral-300 leading-relaxed">
                   Every GitHub build increments the Android version and reuses a consistent signing key so updates install right over your previous APK without erasing saved sequences or learned weights.
                 </p>
               </div>
@@ -391,17 +391,17 @@ export const ApkDownloadModal: React.FC<ApkDownloadModalProps> = ({
               <button
                 type="button"
                 onClick={handleExportBackup}
-                className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#181818] hover:bg-[#1C1C1C] border border-white/[0.08] text-neutral-200 font-medium text-xs px-3 py-2 transition-colors cursor-pointer"
+                className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-white/10 hover:bg-[#1C1C1C] border border-white/[0.15] text-neutral-200 font-medium text-xs px-3 py-2 transition-colors cursor-pointer"
               >
-                <HardDriveDownload className="h-3.5 w-3.5 text-neutral-400" />
+                <HardDriveDownload className="h-3.5 w-3.5 text-neutral-300" />
                 <span>Export Memory Backup</span>
               </button>
               <button
                 type="button"
                 onClick={() => fileInputRef.current?.click()}
-                className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#181818] hover:bg-[#1C1C1C] border border-white/[0.08] text-neutral-200 font-medium text-xs px-3 py-2 transition-colors cursor-pointer"
+                className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-white/10 hover:bg-[#1C1C1C] border border-white/[0.15] text-neutral-200 font-medium text-xs px-3 py-2 transition-colors cursor-pointer"
               >
-                <Upload className="h-3.5 w-3.5 text-neutral-400" />
+                <Upload className="h-3.5 w-3.5 text-neutral-300" />
                 <span>Restore Memory Backup</span>
               </button>
               <input
@@ -427,8 +427,8 @@ export const ApkDownloadModal: React.FC<ApkDownloadModalProps> = ({
           </div>
 
           {/* Permanent Signing Note */}
-          <div className="border-t border-white/[0.08] pt-4 space-y-1.5">
-            <h3 className="text-xs font-semibold uppercase tracking-wider text-neutral-400">
+          <div className="border-t border-white/[0.15] pt-4 space-y-1.5">
+            <h3 className="text-xs font-semibold uppercase tracking-wider text-neutral-300">
               How Updates Work
             </h3>
             <ol className="space-y-1.5 text-xs text-neutral-300 leading-relaxed list-decimal list-inside">
@@ -442,8 +442,8 @@ export const ApkDownloadModal: React.FC<ApkDownloadModalProps> = ({
                 Tap <span className="font-medium text-white">Download &amp; Install</span> and choose <span className="font-medium text-white">Update</span> on Android (never uninstall first) to keep all existing memory.
               </li>
             </ol>
-            <p className="text-[11px] text-neutral-400 pt-1 leading-relaxed">
-              Tip: For permanent key stability across months of inactivity, you can optionally add your own base64 keystore as a GitHub Secret named <span className="font-mono text-neutral-400">ANDROID_KEYSTORE_BASE64</span>.
+            <p className="text-[11px] text-neutral-300 pt-1 leading-relaxed">
+              Tip: For permanent key stability across months of inactivity, you can optionally add your own base64 keystore as a GitHub Secret named <span className="font-mono text-neutral-300">ANDROID_KEYSTORE_BASE64</span>.
             </p>
           </div>
         </div>
