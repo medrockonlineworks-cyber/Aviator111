@@ -18,8 +18,8 @@ export const LICENSE_PLANS: LicensePlanOption[] = [
 ];
 
 export const TRIAL_DURATION_MS = 3 * 60 * 60 * 1000; // 3 hours
-export const DEFAULT_ADMIN_TELEGRAM_URL = 'https://t.me/+251951560276';
-export const DEFAULT_ADMIN_TELEGRAM_LABEL = 't.me/+251951560276';
+export const DEFAULT_ADMIN_TELEGRAM_URL = 'https://t.me/AviatorProSupport24';
+export const DEFAULT_ADMIN_TELEGRAM_LABEL = '@AviatorProSupport24';
 
 // Salted SHA-256 digests of admin phone & credentials (no plaintext admin password stored)
 const ADMIN_CRED_SHA256 =
@@ -39,7 +39,7 @@ const SIGNING_SEED_PARTS = ['AVP', 'ET', 'LIC', '2026', 'PRED', 'MAC', 'V1'];
 const LS_SESSION_KEY = 'aviator_access_session_v1';
 const LS_TRIAL_KEY = 'aviator_access_trial_v1';
 const LS_CLOCK_HWM_KEY = 'aviator_access_hwm_v1';
-const LS_TELEGRAM_KEY = 'aviator_admin_telegram_v1';
+const LS_TELEGRAM_KEY = 'aviator_admin_telegram_v2';
 const LS_ISSUED_KEY = 'aviator_admin_issued_licenses_v1';
 
 const IDB_NAME = 'aviator_access_vault_db';
@@ -292,9 +292,13 @@ export function sanitizeTelegramUrl(raw: string): { url: string; label: string }
     if (host !== 't.me' && host !== 'telegram.me') return null;
     const pathClean = parsed.pathname.replace(/\/+$/, '');
     if (pathClean.length < 2) return null;
+    const rawSegment = pathClean.slice(1);
+    const displayLabel = /^[a-zA-Z][a-zA-Z0-9_]{2,}$/.test(rawSegment)
+      ? `@${rawSegment}`
+      : `${host}${pathClean}`;
     return {
       url: `https://${host}${pathClean}`,
-      label: `${host}${pathClean}`,
+      label: displayLabel,
     };
   } catch {
     return null;

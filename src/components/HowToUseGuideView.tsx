@@ -75,17 +75,17 @@ export const HowToUseGuideView: React.FC<HowToUseGuideViewProps> = ({
   return (
     <div className="space-y-6">
       {/* Intro & Quick Action Header */}
-      <section className="rounded-2xl bg-[#121722] border border-white/[0.08] p-5 sm:p-6">
+      <section className="rounded-2xl bg-[#0D0D0D] border border-white/[0.08] p-5 sm:p-6">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="space-y-1.5 max-w-2xl">
-            <div className="flex items-center gap-2 text-sky-400 text-xs font-semibold uppercase tracking-wider">
+            <div className="flex items-center gap-2 text-red-400 text-xs font-semibold uppercase tracking-wider">
               <BookOpen className="w-4 h-4 shrink-0" />
               <span>Best Way to Use the APK</span>
             </div>
-            <h2 className="text-lg sm:text-xl font-bold tracking-tight text-slate-50">
+            <h2 className="text-lg sm:text-xl font-bold tracking-tight text-white">
               4-Step Live Floating Setup
             </h2>
-            <p className="text-sm text-slate-400 leading-relaxed">
+            <p className="text-sm text-neutral-400 leading-relaxed">
               Follow these four steps to connect the floating screen to your Aviator game app or browser. Once active, place the floating window on your game — it tracks round history automatically and updates approximate next-round suggestions in real time.
             </p>
           </div>
@@ -95,7 +95,7 @@ export const HowToUseGuideView: React.FC<HowToUseGuideViewProps> = ({
               <button
                 type="button"
                 onClick={onLaunchFloat}
-                className="flex-1 sm:flex-none min-h-[44px] inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-400 hover:bg-emerald-300 text-slate-950 text-xs sm:text-sm font-semibold transition-colors cursor-pointer"
+                className="flex-1 sm:flex-none min-h-[44px] inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-red-600 hover:bg-red-500 text-white text-xs sm:text-sm font-semibold transition-colors cursor-pointer"
               >
                 <Layers className="w-4 h-4 shrink-0" />
                 <span>
@@ -110,7 +110,7 @@ export const HowToUseGuideView: React.FC<HowToUseGuideViewProps> = ({
             <button
               type="button"
               onClick={onGoToDashboard}
-              className="flex-1 sm:flex-none min-h-[44px] inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-[#0B0E14] hover:bg-white/[0.06] border border-white/[0.1] text-slate-200 text-xs sm:text-sm font-medium transition-colors cursor-pointer"
+              className="flex-1 sm:flex-none min-h-[44px] inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-[#000000] hover:bg-white/[0.06] border border-white/[0.1] text-neutral-200 text-xs sm:text-sm font-medium transition-colors cursor-pointer"
             >
               <span>Open Dashboard</span>
             </button>
@@ -123,19 +123,19 @@ export const HowToUseGuideView: React.FC<HowToUseGuideViewProps> = ({
         {GUIDE_STEPS.map((item, idx) => (
           <article
             key={item.step}
-            className="rounded-2xl bg-[#121722] border border-white/[0.08] overflow-hidden flex flex-col"
+            className="rounded-2xl bg-[#0D0D0D] border border-white/[0.08] overflow-hidden flex flex-col"
           >
             {/* Step Header */}
             <div className="px-4 sm:px-5 pt-4 pb-3 border-b border-white/[0.06] flex items-start justify-between gap-3">
               <div className="flex items-start gap-3 min-w-0">
-                <div className="w-7 h-7 rounded-lg bg-rose-500/15 border border-rose-500/35 text-rose-300 font-mono text-xs font-bold flex items-center justify-center shrink-0 tabular-nums mt-0.5">
+                <div className="w-7 h-7 rounded-lg bg-red-500/15 border border-red-500/35 text-red-300 font-mono text-xs font-bold flex items-center justify-center shrink-0 tabular-nums mt-0.5">
                   {item.step}
                 </div>
                 <div className="min-w-0">
-                  <h3 className="text-sm sm:text-base font-semibold text-slate-100 leading-snug">
+                  <h3 className="text-sm sm:text-base font-semibold text-white leading-snug">
                     {item.title}
                   </h3>
-                  <p className="text-xs text-slate-400 mt-1 leading-relaxed">
+                  <p className="text-xs text-neutral-400 mt-1 leading-relaxed">
                     {item.caption}
                   </p>
                 </div>
@@ -147,7 +147,7 @@ export const HowToUseGuideView: React.FC<HowToUseGuideViewProps> = ({
               type="button"
               onClick={() => setZoomIndex(idx)}
               aria-label={`Enlarge Step ${item.step}: ${item.title}`}
-              className="relative group bg-[#090C12] p-3 sm:p-4 flex items-center justify-center flex-1 cursor-pointer focus-visible:outline-none"
+              className="relative group bg-[#000000] p-3 sm:p-4 flex items-center justify-center flex-1 cursor-pointer focus-visible:outline-none"
             >
               <div className="relative w-full max-w-[300px] mx-auto rounded-xl overflow-hidden border border-white/[0.1] bg-black">
                 <img
@@ -156,7 +156,7 @@ export const HowToUseGuideView: React.FC<HowToUseGuideViewProps> = ({
                   loading="lazy"
                   className="w-full h-auto max-h-[380px] object-contain mx-auto block"
                 />
-                <div className="absolute bottom-2 right-2 px-2 py-1 rounded-md bg-black/75 border border-white/[0.15] text-[10px] font-medium text-slate-200 inline-flex items-center gap-1 opacity-90 group-hover:opacity-100 transition-opacity">
+                <div className="absolute bottom-2 right-2 px-2 py-1 rounded-md bg-black/75 border border-white/[0.15] text-[10px] font-medium text-neutral-200 inline-flex items-center gap-1 opacity-90 group-hover:opacity-100 transition-opacity">
                   <Maximize2 className="w-3 h-3" />
                   <span>Zoom</span>
                 </div>
@@ -168,23 +168,23 @@ export const HowToUseGuideView: React.FC<HowToUseGuideViewProps> = ({
 
       {/* Live Usage Tips: Pink Time & Approximate Analysis Reminder */}
       <section className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        <div className="rounded-2xl bg-[#161221] border border-pink-500/25 p-4 sm:p-5 space-y-2">
-          <div className="flex items-center gap-2 text-pink-300 text-xs font-semibold">
+        <div className="rounded-2xl bg-[#0D0D0D] border border-red-500/25 p-4 sm:p-5 space-y-2">
+          <div className="flex items-center gap-2 text-red-300 text-xs font-semibold">
             <Clock className="w-4 h-4 shrink-0" />
             <span>Follow &amp; Notice the Pink Time</span>
           </div>
-          <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
-            Keep an eye on the <span className="font-semibold text-pink-300">Pink Time</span> alert that appears below the Range inside the floating screen. It tracks Pink crash times silently in the background and works most of the time, though not always — treat it as a helpful timing cue rather than a guarantee.
+          <p className="text-xs sm:text-sm text-neutral-300 leading-relaxed">
+            Keep an eye on the <span className="font-semibold text-red-300">Pink Time</span> alert that appears below the Range inside the floating screen. It tracks Pink crash times silently in the background and works most of the time, though not always — treat it as a helpful timing cue rather than a guarantee.
           </p>
         </div>
 
-        <div className="rounded-2xl bg-[#141118] border border-amber-500/25 p-4 sm:p-5 space-y-2">
-          <div className="flex items-center gap-2 text-amber-300 text-xs font-semibold">
+        <div className="rounded-2xl bg-[#0D0D0D] border border-red-500/25 p-4 sm:p-5 space-y-2">
+          <div className="flex items-center gap-2 text-red-300 text-xs font-semibold">
             <AlertTriangle className="w-4 h-4 shrink-0" />
             <span>Approximate Analysis Only</span>
           </div>
-          <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
-            Place the floating screen directly over your Aviator game without blocking the top history bar. It automatically tracks every round and suggests the most probable upcoming color and range — it is an <span className="font-semibold text-slate-100">approximate statistical analysis</span>, not an exact prediction of each round.
+          <p className="text-xs sm:text-sm text-neutral-300 leading-relaxed">
+            Place the floating screen directly over your Aviator game without blocking the top history bar. It automatically tracks every round and suggests the most probable upcoming color and range — it is an <span className="font-semibold text-white">approximate statistical analysis</span>, not an exact prediction of each round.
           </p>
         </div>
       </section>
@@ -200,10 +200,10 @@ export const HowToUseGuideView: React.FC<HowToUseGuideViewProps> = ({
             onClick={(e) => e.stopPropagation()}
           >
             <div className="min-w-0">
-              <div className="text-xs font-mono text-rose-300 tabular-nums">
+              <div className="text-xs font-mono text-red-300 tabular-nums">
                 Step {activeZoomStep.step} of {GUIDE_STEPS.length}
               </div>
-              <div className="text-sm sm:text-base font-semibold text-slate-100 truncate">
+              <div className="text-sm sm:text-base font-semibold text-white truncate">
                 {activeZoomStep.title}
               </div>
             </div>
@@ -211,7 +211,7 @@ export const HowToUseGuideView: React.FC<HowToUseGuideViewProps> = ({
               type="button"
               onClick={() => setZoomIndex(null)}
               aria-label="Close fullscreen image"
-              className="min-w-[44px] min-h-[44px] rounded-xl bg-white/[0.08] hover:bg-white/[0.15] text-slate-100 flex items-center justify-center shrink-0 cursor-pointer"
+              className="min-w-[44px] min-h-[44px] rounded-xl bg-white/[0.08] hover:bg-white/[0.15] text-white flex items-center justify-center shrink-0 cursor-pointer"
             >
               <X className="w-5 h-5" />
             </button>
@@ -232,7 +232,7 @@ export const HowToUseGuideView: React.FC<HowToUseGuideViewProps> = ({
             className="max-w-2xl w-full mx-auto space-y-3"
             onClick={(e) => e.stopPropagation()}
           >
-            <p className="text-xs sm:text-sm text-slate-300 text-center leading-relaxed">
+            <p className="text-xs sm:text-sm text-neutral-300 text-center leading-relaxed">
               {activeZoomStep.caption}
             </p>
             <div className="flex items-center justify-between gap-3">
@@ -241,7 +241,7 @@ export const HowToUseGuideView: React.FC<HowToUseGuideViewProps> = ({
                 onClick={() =>
                   setZoomIndex((zoomIndex - 1 + GUIDE_STEPS.length) % GUIDE_STEPS.length)
                 }
-                className="min-h-[44px] px-4 rounded-xl bg-white/[0.08] hover:bg-white/[0.14] text-slate-100 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                className="min-h-[44px] px-4 rounded-xl bg-white/[0.08] hover:bg-white/[0.14] text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
               >
                 <ChevronLeft className="w-4 h-4" />
                 <span>Previous</span>
@@ -249,7 +249,7 @@ export const HowToUseGuideView: React.FC<HowToUseGuideViewProps> = ({
               <button
                 type="button"
                 onClick={() => setZoomIndex((zoomIndex + 1) % GUIDE_STEPS.length)}
-                className="min-h-[44px] px-4 rounded-xl bg-white/[0.08] hover:bg-white/[0.14] text-slate-100 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                className="min-h-[44px] px-4 rounded-xl bg-white/[0.08] hover:bg-white/[0.14] text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
               >
                 <span>Next</span>
                 <ChevronRight className="w-4 h-4" />

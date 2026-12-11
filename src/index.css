@@ -15,51 +15,53 @@
 html {
   scroll-behavior: smooth;
   color-scheme: dark;
-  background-color: #0b0e14;
+  background-color: #000000;
 }
 
 body {
   font-family: var(--font-sans);
-  background-color: #0b0e14;
-  color: #f1f5f9;
+  background-color: #000000;
+  color: #ffffff;
   letter-spacing: 0.005em;
   min-height: 100dvh;
   overflow-x: hidden;
   -webkit-tap-highlight-color: transparent;
 }
 
-.safe-top {
-  padding-top: var(--sat);
-}
+@layer base {
+  .safe-top {
+    padding-top: var(--sat);
+  }
 
-.safe-bottom {
-  padding-bottom: var(--sab);
-}
+  .safe-bottom {
+    padding-bottom: var(--sab);
+  }
 
-.safe-x {
-  padding-left: var(--sal);
-  padding-right: var(--sar);
+  .safe-x {
+    padding-left: var(--sal);
+    padding-right: var(--sar);
+  }
 }
 
 .tabular-nums {
   font-variant-numeric: tabular-nums;
 }
 
-/* Subtle dark scrollbars */
+/* Black, White & Red scrollbars */
 ::-webkit-scrollbar {
   width: 8px;
   height: 8px;
 }
 
 ::-webkit-scrollbar-track {
-  background: #0b0e14;
+  background: #000000;
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #232b3b;
+  background: #262626;
   border-radius: 4px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: #334057;
+  background: #dc2626;
 }

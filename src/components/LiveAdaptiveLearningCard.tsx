@@ -91,28 +91,28 @@ export const LiveAdaptiveLearningCard: React.FC<LiveAdaptiveLearningCardProps> =
         : `Steady (${learning.rangeScaleFactor.toFixed(2)}×)`;
 
   return (
-    <section className="bg-[#121722] border border-white/[0.08] rounded-xl overflow-hidden">
+    <section className="bg-[#0D0D0D] border border-white/[0.08] rounded-xl overflow-hidden">
       {/* Section Header */}
       <div className="px-4 sm:px-5 py-3.5 border-b border-white/[0.07] flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="text-sm sm:text-base font-semibold text-slate-50 tracking-tight">
+          <h2 className="text-sm sm:text-base font-semibold text-white tracking-tight">
             Live Round-by-Round Adaptation &amp; Real Results
           </h2>
-          <p className="text-xs text-slate-400 mt-0.5">
+          <p className="text-xs text-neutral-400 mt-0.5">
             {learning.roundsStudied > 0
               ? `Studied ${learning.roundsStudied} rounds causally · Lead strategy: ${learning.leadingExpertLabel} · Band ${rangeScaleText}`
               : 'Add rounds above to watch strategy weights adjust automatically after every outcome.'}
           </p>
         </div>
 
-        <div className="flex items-center gap-1 p-1 bg-[#0B0E14] border border-white/[0.07] rounded-lg shrink-0">
+        <div className="flex items-center gap-1 p-1 bg-[#000000] border border-white/[0.07] rounded-lg shrink-0">
           <button
             type="button"
             onClick={() => setSelectedLedger('live')}
             className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
               activeLedger === 'live'
-                ? 'bg-white/[0.12] text-slate-50'
-                : 'text-slate-400 hover:text-slate-200'
+                ? 'bg-white/[0.12] text-white'
+                : 'text-neutral-400 hover:text-neutral-200'
             }`}
           >
             Live Verified ({liveTotal})
@@ -122,8 +122,8 @@ export const LiveAdaptiveLearningCard: React.FC<LiveAdaptiveLearningCardProps> =
             onClick={() => setSelectedLedger('replay')}
             className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
               activeLedger === 'replay'
-                ? 'bg-white/[0.12] text-slate-50'
-                : 'text-slate-400 hover:text-slate-200'
+                ? 'bg-white/[0.12] text-white'
+                : 'text-neutral-400 hover:text-neutral-200'
             }`}
           >
             Out-of-Sample ({learning.roundsStudied})
@@ -136,10 +136,10 @@ export const LiveAdaptiveLearningCard: React.FC<LiveAdaptiveLearningCardProps> =
         {/* Left 5 Cols: Competing Experts & Instant Weight Shifts */}
         <div className="lg:col-span-5 p-4 sm:p-5 space-y-4">
           <div className="flex items-baseline justify-between gap-2">
-            <h3 className="text-xs font-semibold text-slate-200">
+            <h3 className="text-xs font-semibold text-neutral-200">
               Adaptive Strategy Weights
             </h3>
-            <span className="font-mono text-[11px] text-slate-400 tabular-nums">
+            <span className="font-mono text-[11px] text-neutral-400 tabular-nums">
               Weight · Last Δ · Vote
             </span>
           </div>
@@ -156,10 +156,10 @@ export const LiveAdaptiveLearningCard: React.FC<LiveAdaptiveLearningCardProps> =
                     : '0.0%';
               const deltaColor =
                 exp.deltaPct > 0.05
-                  ? 'text-emerald-400'
+                  ? 'text-red-400'
                   : exp.deltaPct < -0.05
-                    ? 'text-rose-400'
-                    : 'text-slate-500';
+                    ? 'text-red-400'
+                    : 'text-neutral-400';
 
               return (
                 <div key={exp.id} className="space-y-1.5">
@@ -168,21 +168,21 @@ export const LiveAdaptiveLearningCard: React.FC<LiveAdaptiveLearningCardProps> =
                       <span
                         className={`truncate ${
                           isLeader
-                            ? 'font-semibold text-slate-50'
-                            : 'text-slate-300'
+                            ? 'font-semibold text-white'
+                            : 'text-neutral-300'
                         }`}
                       >
                         {exp.label}
                       </span>
                       {exp.recentAccuracyPct !== null && (
-                        <span className="font-mono text-[11px] text-slate-500 tabular-nums shrink-0">
+                        <span className="font-mono text-[11px] text-neutral-400 tabular-nums shrink-0">
                           {exp.recentAccuracyPct}% acc
                         </span>
                       )}
                     </div>
 
                     <div className="flex items-center gap-2.5 font-mono text-[11px] tabular-nums shrink-0">
-                      <span className="text-slate-100 font-semibold w-10 text-right">
+                      <span className="text-white font-semibold w-10 text-right">
                         {exp.weightPct.toFixed(1)}%
                       </span>
                       <span className={`${deltaColor} w-11 text-right`}>
@@ -199,7 +199,7 @@ export const LiveAdaptiveLearningCard: React.FC<LiveAdaptiveLearningCardProps> =
                   <div className="h-1.5 rounded-full bg-white/[0.06] overflow-hidden">
                     <div
                       className={`h-full rounded-full transition-all duration-300 ${
-                        isLeader ? 'bg-sky-400' : 'bg-slate-400/50'
+                        isLeader ? 'bg-red-400' : 'bg-neutral-400/50'
                       }`}
                       style={{
                         width: `${Math.min(100, Math.max(4, exp.weightPct * 2.2))}%`,
@@ -211,7 +211,7 @@ export const LiveAdaptiveLearningCard: React.FC<LiveAdaptiveLearningCardProps> =
             })}
           </div>
 
-          <div className="pt-3 border-t border-white/[0.06] text-[11px] text-slate-400 leading-relaxed">
+          <div className="pt-3 border-t border-white/[0.06] text-[11px] text-neutral-400 leading-relaxed">
             {learning.lastRoundReaction}
           </div>
         </div>
@@ -219,7 +219,7 @@ export const LiveAdaptiveLearningCard: React.FC<LiveAdaptiveLearningCardProps> =
         {/* Right 7 Cols: Transparent Unfiltered Results Ledger */}
         <div className="lg:col-span-7 p-4 sm:p-5 space-y-3">
           <div className="flex flex-wrap items-baseline justify-between gap-2">
-            <h3 className="text-xs font-semibold text-slate-200">
+            <h3 className="text-xs font-semibold text-neutral-200">
               {activeLedger === 'live'
                 ? 'Live Verified Predictions (Unfiltered)'
                 : isSampleData
@@ -227,7 +227,7 @@ export const LiveAdaptiveLearningCard: React.FC<LiveAdaptiveLearningCardProps> =
                   : 'Out-of-Sample Replay (Zero Lookahead)'}
             </h3>
 
-            <div className="font-mono text-[11px] text-slate-400 tabular-nums">
+            <div className="font-mono text-[11px] text-neutral-400 tabular-nums">
               {activeLedger === 'live' ? (
                 liveTotal > 0 ? (
                   <>
@@ -253,7 +253,7 @@ export const LiveAdaptiveLearningCard: React.FC<LiveAdaptiveLearningCardProps> =
           </div>
 
           {displayedRows.length === 0 ? (
-            <div className="py-8 text-center text-xs text-slate-400">
+            <div className="py-8 text-center text-xs text-neutral-400">
               {activeLedger === 'live'
                 ? 'No live verified rounds yet. Type the next multiplier above to grade the current forecast automatically, or switch to Out-of-Sample to inspect your sequence replay.'
                 : 'Add at least 4 rounds to generate a strictly causal round-by-round audit trail.'}
@@ -262,7 +262,7 @@ export const LiveAdaptiveLearningCard: React.FC<LiveAdaptiveLearningCardProps> =
             <div className="overflow-x-auto">
               <table className="w-full text-left border-collapse">
                 <thead>
-                  <tr className="border-b border-white/[0.07] text-[11px] text-slate-500 font-medium">
+                  <tr className="border-b border-white/[0.07] text-[11px] text-neutral-400 font-medium">
                     <th className="py-2 pr-2 font-medium">Round</th>
                     <th className="py-2 px-2 font-medium">Predicted</th>
                     <th className="py-2 px-2 font-medium">Range</th>
@@ -280,28 +280,28 @@ export const LiveAdaptiveLearningCard: React.FC<LiveAdaptiveLearningCardProps> =
                         ? `COLOR · -${formatNumber(row.distanceFromRange)}x`
                         : `MISS · -${formatNumber(row.distanceFromRange)}x`;
                     const verdictClass = row.rangeHit
-                      ? 'text-emerald-400 font-semibold'
+                      ? 'text-red-400 font-semibold'
                       : row.colorHit
-                        ? 'text-amber-300'
-                        : 'text-rose-400';
+                        ? 'text-red-300'
+                        : 'text-red-400';
 
                     return (
                       <tr
                         key={row.key}
                         className="hover:bg-white/[0.02] transition-colors"
                       >
-                        <td className="py-2.5 pr-2 text-slate-400 whitespace-nowrap">
+                        <td className="py-2.5 pr-2 text-neutral-400 whitespace-nowrap">
                           {row.label}
                         </td>
                         <td className="py-2.5 px-2 whitespace-nowrap">
-                          <span className="text-slate-100">
+                          <span className="text-white">
                             {formatNumber(row.predPoint)}x
                           </span>{' '}
                           <span className={`${pTheme.textClass} text-[11px]`}>
                             {row.predColor}
                           </span>
                         </td>
-                        <td className="py-2.5 px-2 text-slate-300 whitespace-nowrap">
+                        <td className="py-2.5 px-2 text-neutral-300 whitespace-nowrap">
                           {formatNumber(row.rangeLow)}–
                           {formatNumber(row.rangeHigh)}x
                         </td>
@@ -323,7 +323,7 @@ export const LiveAdaptiveLearningCard: React.FC<LiveAdaptiveLearningCardProps> =
             </div>
           )}
 
-          <p className="pt-2 border-t border-white/[0.06] text-[11px] text-slate-500 leading-relaxed">
+          <p className="pt-2 border-t border-white/[0.06] text-[11px] text-neutral-400 leading-relaxed">
             Every round is graded honestly before updating strategy weights. No
             misses are hidden — crash games remain RNG-driven and no prediction
             is guaranteed.

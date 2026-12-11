@@ -26,7 +26,7 @@ export const SimplePredictionBox: React.FC<SimplePredictionBoxProps> = ({
 }) => {
   if (!prediction) {
     return (
-      <div className="rounded-xl bg-[#0B0E14] border border-white/[0.08] p-4 text-xs text-slate-400">
+      <div className="rounded-xl bg-[#000000] border border-white/[0.08] p-4 text-xs text-neutral-400">
         Upload a screenshot or add at least 2 odds above to see the next prediction.
       </div>
     );
@@ -78,16 +78,16 @@ export const SimplePredictionBox: React.FC<SimplePredictionBoxProps> = ({
   return (
     <div className="space-y-2.5">
       {/* 1. Immediate Prediction Card: After Odd -> Color Predict, Odd, Range */}
-      <div className="rounded-xl bg-[#0B0E14] border border-white/[0.1] overflow-hidden">
+      <div className="rounded-xl bg-[#000000] border border-white/[0.1] overflow-hidden">
         {/* After Odd Header */}
         <div className="px-4 py-2.5 bg-white/[0.02] border-b border-white/[0.06] flex items-center justify-between gap-2 text-xs">
-          <span className="font-mono tabular-nums text-slate-300">
+          <span className="font-mono tabular-nums text-neutral-300">
             After{' '}
             <strong className={lastTheme.textClass}>
               {formatNumber(prediction.lastValue)}x ({lastColor})
             </strong>
           </span>
-          <span className="font-mono text-[11px] text-slate-500 tabular-nums shrink-0">
+          <span className="font-mono text-[11px] text-neutral-400 tabular-nums shrink-0">
             {isSampleData
               ? 'Sample'
               : roundCount > 0
@@ -100,7 +100,7 @@ export const SimplePredictionBox: React.FC<SimplePredictionBoxProps> = ({
         <div className="p-4 space-y-3.5">
           <div className="grid grid-cols-2 gap-3 items-end">
             <div className="space-y-1 min-w-0">
-              <div className="text-[11px] text-slate-400">Color</div>
+              <div className="text-[11px] text-neutral-400">Color</div>
               <div
                 className={`text-2xl sm:text-3xl font-bold tracking-tight leading-none ${predTheme.textClass}`}
               >
@@ -109,22 +109,22 @@ export const SimplePredictionBox: React.FC<SimplePredictionBoxProps> = ({
             </div>
 
             <div className="space-y-1 min-w-0 text-right">
-              <div className="text-[11px] text-slate-400">Odd</div>
-              <div className="font-mono text-2xl sm:text-3xl font-bold text-slate-50 tabular-nums tracking-tight leading-none">
+              <div className="text-[11px] text-neutral-400">Odd</div>
+              <div className="font-mono text-2xl sm:text-3xl font-bold text-white tabular-nums tracking-tight leading-none">
                 {formatNumber(prediction.pointEstimate)}x
               </div>
             </div>
           </div>
 
           <div className="pt-3 border-t border-white/[0.07] flex flex-wrap items-baseline justify-between gap-2">
-            <span className="text-[11px] text-slate-400">Range</span>
+            <span className="text-[11px] text-neutral-400">Range</span>
             <span
               className={`font-mono text-xl sm:text-2xl font-bold tabular-nums tracking-tight leading-none ${
                 predColor === 'Pink'
-                  ? 'text-pink-300'
+                  ? 'text-red-300'
                   : predColor === 'Purple'
-                    ? 'text-purple-300'
-                    : 'text-emerald-300'
+                    ? 'text-red-300'
+                    : 'text-red-300'
               }`}
             >
               {hasRange
@@ -139,25 +139,25 @@ export const SimplePredictionBox: React.FC<SimplePredictionBoxProps> = ({
             <div className="space-y-1.5">
               <div className="h-1.5 rounded-full bg-white/[0.06] overflow-hidden flex">
                 <div
-                  className="bg-sky-400 transition-all duration-300"
+                  className="bg-red-400 transition-all duration-300"
                   style={{ width: `${rhythm.colorProbs.Blue}%` }}
                 />
                 <div
-                  className="bg-purple-400 transition-all duration-300"
+                  className="bg-red-400 transition-all duration-300"
                   style={{ width: `${rhythm.colorProbs.Purple}%` }}
                 />
                 <div
-                  className="bg-pink-400 transition-all duration-300"
+                  className="bg-red-400 transition-all duration-300"
                   style={{ width: `${rhythm.colorProbs.Pink}%` }}
                 />
               </div>
-              <div className="flex flex-wrap items-center justify-between gap-2 font-mono text-[11px] text-slate-400 tabular-nums">
+              <div className="flex flex-wrap items-center justify-between gap-2 font-mono text-[11px] text-neutral-400 tabular-nums">
                 <span>
                   B {rhythm.colorProbs.Blue.toFixed(0)}% · P{' '}
                   {rhythm.colorProbs.Purple.toFixed(0)}% · K{' '}
                   {rhythm.colorProbs.Pink.toFixed(0)}%
                 </span>
-                <span className="text-slate-400">
+                <span className="text-neutral-400">
                   {rhythm.activeTimeWindowMin
                     ? `${rhythm.activeTimeWindowMin}m ${rhythm.timeWindowColor ?? 'Pink'} cycle`
                     : rhythm.activeEchoTarget
@@ -177,19 +177,19 @@ export const SimplePredictionBox: React.FC<SimplePredictionBoxProps> = ({
           aria-live="polite"
           className={`rounded-xl px-3.5 py-2.5 border flex flex-wrap items-center justify-between gap-2 text-xs ${
             verdict.status === 'hit'
-              ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-200'
+              ? 'bg-red-500/10 border-red-500/30 text-red-200'
               : verdict.status === 'partial'
-                ? 'bg-amber-500/10 border-amber-500/30 text-amber-200'
-                : 'bg-rose-500/12 border-rose-500/35 text-rose-200'
+                ? 'bg-red-500/10 border-red-500/30 text-red-200'
+                : 'bg-red-500/12 border-red-500/35 text-red-200'
           }`}
         >
           <div className="flex items-start gap-2 min-w-0">
             {verdict.status === 'hit' ? (
-              <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
+              <CheckCircle2 className="w-4 h-4 text-red-400 shrink-0 mt-0.5" />
             ) : verdict.status === 'partial' ? (
-              <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+              <AlertTriangle className="w-4 h-4 text-red-400 shrink-0 mt-0.5" />
             ) : (
-              <XCircle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
+              <XCircle className="w-4 h-4 text-red-400 shrink-0 mt-0.5" />
             )}
             <span className="font-mono tabular-nums leading-snug">
               <strong>
@@ -209,7 +209,7 @@ export const SimplePredictionBox: React.FC<SimplePredictionBoxProps> = ({
               {' · '}Range {formatNumber(latestVerification.rangeLow)}–
               {formatNumber(latestVerification.rangeHigh)}x
               {!latestVerification.rangeHit && verdict.distFromRange > 0 && (
-                <span className="text-slate-300">
+                <span className="text-neutral-300">
                   {' '}
                   · off {formatNumber(verdict.distFromRange)}x
                 </span>
@@ -217,7 +217,7 @@ export const SimplePredictionBox: React.FC<SimplePredictionBoxProps> = ({
             </span>
           </div>
           {verdict.total > 0 && (
-            <span className="font-mono text-[11px] text-slate-300 tabular-nums shrink-0">
+            <span className="font-mono text-[11px] text-neutral-300 tabular-nums shrink-0">
               {verdict.rangeHits}/{verdict.total} (
               {((verdict.rangeHits / verdict.total) * 100).toFixed(0)}%)
             </span>

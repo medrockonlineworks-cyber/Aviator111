@@ -58,7 +58,7 @@ public class MainActivity extends BridgeActivity {
         super.onCreate(savedInstanceState);
 
         Window window = getWindow();
-        int bgColor = Color.parseColor("#0B0E14");
+        int bgColor = Color.parseColor("#000000");
         window.getDecorView().setBackgroundColor(bgColor);
 
         WindowInsetsControllerCompat controller =
@@ -1099,12 +1099,12 @@ public class FloatingOverlayService extends Service {
             if (autoBtn == null) return;
             if (active) {
                 autoBtn.setText("Auto ●");
-                autoBtn.setTextColor(Color.parseColor("#34D399"));
-                autoBtn.setBackground(roundedBg("#064E3B", "#10B981", 6));
+                autoBtn.setTextColor(Color.parseColor("#FFFFFF"));
+                autoBtn.setBackground(roundedBg("#DC2626", "#EF4444", 6));
             } else {
                 autoBtn.setText("Auto");
-                autoBtn.setTextColor(Color.parseColor("#CBD5E1"));
-                autoBtn.setBackground(roundedBg("#1E293B", "#334155", 6));
+                autoBtn.setTextColor(Color.parseColor("#FFFFFF"));
+                autoBtn.setBackground(roundedBg("#141414", "#404040", 6));
             }
         });
     }
@@ -3007,13 +3007,13 @@ public class FloatingOverlayService extends Service {
             if (lastOddTextView != null && afterText != null) {
                 lastOddTextView.setText(afterText);
                 if (afterText.contains("(Pink)")) {
-                    lastOddTextView.setTextColor(Color.parseColor("#F472B6"));
+                    lastOddTextView.setTextColor(Color.parseColor("#EF4444"));
                 } else if (afterText.contains("(Purple)")) {
-                    lastOddTextView.setTextColor(Color.parseColor("#C084FC"));
+                    lastOddTextView.setTextColor(Color.parseColor("#FFFFFF"));
                 } else if (afterText.contains("(Blue)")) {
-                    lastOddTextView.setTextColor(Color.parseColor("#38BDF8"));
+                    lastOddTextView.setTextColor(Color.parseColor("#A3A3A3"));
                 } else {
-                    lastOddTextView.setTextColor(Color.parseColor("#CBD5E1"));
+                    lastOddTextView.setTextColor(Color.parseColor("#D4D4D4"));
                 }
             }
             if (colorTextView != null && colorLabel != null) {
@@ -3126,9 +3126,9 @@ public class FloatingOverlayService extends Service {
                 return;
             }
             if (showPopupConfirm) {
-                pinkAlertContainer.setBackground(roundedBg("#132A24", "#10B981", 8));
-                pinkAlertTitleView.setTextColor(Color.parseColor("#34D399"));
-                pinkAlertDetailView.setTextColor(Color.parseColor("#D1FAE5"));
+                pinkAlertContainer.setBackground(roundedBg("#140404", "#DC2626", 8));
+                pinkAlertTitleView.setTextColor(Color.parseColor("#EF4444"));
+                pinkAlertDetailView.setTextColor(Color.parseColor("#FFFFFF"));
                 pinkAlertTitleView.setText(confirmTitle);
                 pinkAlertDetailView.setText(confirmDetail != null ? confirmDetail : "");
                 if (pinkAlertContainer.getVisibility() != View.VISIBLE) {
@@ -3170,9 +3170,9 @@ public class FloatingOverlayService extends Service {
                     pinkClock,
                     activePink.odd
                 );
-                pinkAlertContainer.setBackground(roundedBg("#311028", "#EC4899", 8));
-                pinkAlertTitleView.setTextColor(Color.parseColor("#F472B6"));
-                pinkAlertDetailView.setTextColor(Color.parseColor("#FBCFE8"));
+                pinkAlertContainer.setBackground(roundedBg("#2A0606", "#EF4444", 8));
+                pinkAlertTitleView.setTextColor(Color.parseColor("#EF4444"));
+                pinkAlertDetailView.setTextColor(Color.parseColor("#FFFFFF"));
             } else {
                 long waitSec = Math.max(1L, activeWaitSec);
                 long minsPart = waitSec / 60L;
@@ -3192,9 +3192,9 @@ public class FloatingOverlayService extends Service {
                     pinkClock,
                     activePink.odd
                 );
-                pinkAlertContainer.setBackground(roundedBg("#221226", "#C026D3", 8));
-                pinkAlertTitleView.setTextColor(Color.parseColor("#F9A8D4"));
-                pinkAlertDetailView.setTextColor(Color.parseColor("#E2E8F0"));
+                pinkAlertContainer.setBackground(roundedBg("#180404", "#DC2626", 8));
+                pinkAlertTitleView.setTextColor(Color.parseColor("#FCA5A5"));
+                pinkAlertDetailView.setTextColor(Color.parseColor("#FFFFFF"));
             }
 
             pinkAlertTitleView.setText(titleStr);
@@ -3263,7 +3263,7 @@ public class FloatingOverlayService extends Service {
 
         rootContainer = new LinearLayout(this);
         rootContainer.setOrientation(LinearLayout.VERTICAL);
-        rootContainer.setBackground(roundedBg("#F20E131D", "#334155", 14));
+        rootContainer.setBackground(roundedBg("#F2050505", "#404040", 14));
         rootContainer.setElevation(dp(10));
         rootContainer.addOnLayoutChangeListener((v, l, t, r, b, oldL, oldT, oldR, oldB) -> syncOverlayBounds());
 
@@ -3280,11 +3280,11 @@ public class FloatingOverlayService extends Service {
         headerBar.setOrientation(LinearLayout.HORIZONTAL);
         headerBar.setGravity(Gravity.CENTER_VERTICAL);
         headerBar.setPadding(dp(10), dp(7), dp(7), dp(7));
-        headerBar.setBackground(roundedBg("#141B29", "#263244", 12));
+        headerBar.setBackground(roundedBg("#121212", "#262626", 12));
 
         headerTitle = new TextView(this);
         headerTitle.setText("Aviator");
-        headerTitle.setTextColor(Color.parseColor("#F8FAFC"));
+        headerTitle.setTextColor(Color.parseColor("#FFFFFF"));
         headerTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
         headerTitle.setTypeface(Typeface.DEFAULT_BOLD);
         LinearLayout.LayoutParams titleLp = new LinearLayout.LayoutParams(
@@ -3295,13 +3295,13 @@ public class FloatingOverlayService extends Service {
         // Live Auto-Record toggle right on the floating overlay header
         autoBtn = new TextView(this);
         autoBtn.setText(autoRecordActive ? "Auto ●" : "Auto");
-        autoBtn.setTextColor(Color.parseColor(autoRecordActive ? "#34D399" : "#CBD5E1"));
+        autoBtn.setTextColor(Color.parseColor("#FFFFFF"));
         autoBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10);
         autoBtn.setTypeface(Typeface.DEFAULT_BOLD);
         autoBtn.setPadding(dp(7), dp(3), dp(7), dp(3));
         autoBtn.setBackground(roundedBg(
-            autoRecordActive ? "#064E3B" : "#1E293B",
-            autoRecordActive ? "#10B981" : "#334155",
+            autoRecordActive ? "#DC2626" : "#141414",
+            autoRecordActive ? "#EF4444" : "#404040",
             6
         ));
         LinearLayout.LayoutParams autoLp = new LinearLayout.LayoutParams(
@@ -3321,7 +3321,7 @@ public class FloatingOverlayService extends Service {
         });
         headerBar.addView(autoBtn, autoLp);
 
-        TextView openBtn = makeHeaderIconButton("App", "#38BDF8");
+        TextView openBtn = makeHeaderIconButton("App", "#FFFFFF");
         openBtn.setOnClickListener(v -> {
             hideKeyboardAndReleaseFocus();
             Intent openIntent = new Intent(this, MainActivity.class);
@@ -3330,7 +3330,7 @@ public class FloatingOverlayService extends Service {
         });
         headerBar.addView(openBtn);
 
-        toggleBtn = makeHeaderIconButton("–", "#CBD5E1");
+        toggleBtn = makeHeaderIconButton("–", "#D4D4D4");
         toggleBtn.setOnClickListener(v -> {
             isCollapsed = !isCollapsed;
             bodyContainer.setVisibility(isCollapsed ? View.GONE : View.VISIBLE);
@@ -3349,7 +3349,7 @@ public class FloatingOverlayService extends Service {
         });
         headerBar.addView(toggleBtn);
 
-        TextView closeBtn = makeHeaderIconButton("✕", "#FB7185");
+        TextView closeBtn = makeHeaderIconButton("✕", "#EF4444");
         closeBtn.setOnClickListener(v -> stopSelf());
         headerBar.addView(closeBtn);
 
@@ -3397,14 +3397,14 @@ public class FloatingOverlayService extends Service {
 
         oddInput = new EditText(this);
         oddInput.setHint("Type odd (1.74)");
-        oddInput.setHintTextColor(Color.parseColor("#64748B"));
-        oddInput.setTextColor(Color.parseColor("#F8FAFC"));
+        oddInput.setHintTextColor(Color.parseColor("#737373"));
+        oddInput.setTextColor(Color.parseColor("#FFFFFF"));
         oddInput.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
         oddInput.setTypeface(Typeface.MONOSPACE);
         oddInput.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL);
         oddInput.setSingleLine(true);
         oddInput.setPadding(dp(9), dp(6), dp(9), dp(6));
-        oddInput.setBackground(roundedBg("#0B0E14", "#334155", 8));
+        oddInput.setBackground(roundedBg("#000000", "#333333", 8));
         oddInput.setOnTouchListener((v, event) -> {
             if (event.getAction() == MotionEvent.ACTION_UP) {
                 setOverlayFocusable(true);
@@ -3428,13 +3428,13 @@ public class FloatingOverlayService extends Service {
         Button addBtn = new Button(this);
         addBtn.setText("Add");
         addBtn.setAllCaps(false);
-        addBtn.setTextColor(Color.parseColor("#020617"));
+        addBtn.setTextColor(Color.parseColor("#FFFFFF"));
         addBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
         addBtn.setTypeface(Typeface.DEFAULT_BOLD);
         addBtn.setPadding(dp(10), 0, dp(10), 0);
         addBtn.setMinWidth(0);
         addBtn.setMinimumWidth(0);
-        addBtn.setBackground(roundedBg("#34D399", "#34D399", 8));
+        addBtn.setBackground(roundedBg("#DC2626", "#EF4444", 8));
         addBtn.setOnClickListener(v -> {
             String raw = oddInput.getText().toString().trim().replace("x", "").replace("X", "");
             try {
@@ -3457,7 +3457,7 @@ public class FloatingOverlayService extends Service {
         // 2. Prediction Card (After Odd -> Color & Odd -> Range)
         LinearLayout predCard = new LinearLayout(this);
         predCard.setOrientation(LinearLayout.VERTICAL);
-        predCard.setBackground(roundedBg("#0B0E14", "#1E293B", 10));
+        predCard.setBackground(roundedBg("#000000", "#262626", 10));
         predCard.setPadding(dp(10), dp(8), dp(10), dp(9));
         LinearLayout.LayoutParams predCardLp = new LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT,
@@ -3468,14 +3468,14 @@ public class FloatingOverlayService extends Service {
         // After this odd
         lastOddTextView = new TextView(this);
         lastOddTextView.setText("After --");
-        lastOddTextView.setTextColor(Color.parseColor("#CBD5E1"));
+        lastOddTextView.setTextColor(Color.parseColor("#D4D4D4"));
         lastOddTextView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
         lastOddTextView.setTypeface(Typeface.MONOSPACE);
         lastOddTextView.setPadding(0, 0, 0, dp(6));
         predCard.addView(lastOddTextView);
 
         View topDivider = new View(this);
-        topDivider.setBackgroundColor(Color.parseColor("#1E293B"));
+        topDivider.setBackgroundColor(Color.parseColor("#262626"));
         predCard.addView(topDivider, new LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, dp(1)
         ));
@@ -3490,13 +3490,13 @@ public class FloatingOverlayService extends Service {
         colorCol.setOrientation(LinearLayout.VERTICAL);
         TextView colorLbl = new TextView(this);
         colorLbl.setText("Color");
-        colorLbl.setTextColor(Color.parseColor("#94A3B8"));
+        colorLbl.setTextColor(Color.parseColor("#A3A3A3"));
         colorLbl.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10);
         colorCol.addView(colorLbl);
 
         colorTextView = new TextView(this);
         colorTextView.setText("Blue");
-        colorTextView.setTextColor(Color.parseColor("#38BDF8"));
+        colorTextView.setTextColor(Color.parseColor("#D4D4D4"));
         colorTextView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18);
         colorTextView.setTypeface(Typeface.DEFAULT_BOLD);
         colorCol.addView(colorTextView);
@@ -3509,14 +3509,14 @@ public class FloatingOverlayService extends Service {
         oddCol.setGravity(Gravity.END);
         TextView oddLbl = new TextView(this);
         oddLbl.setText("Odd");
-        oddLbl.setTextColor(Color.parseColor("#94A3B8"));
+        oddLbl.setTextColor(Color.parseColor("#A3A3A3"));
         oddLbl.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10);
         oddLbl.setGravity(Gravity.END);
         oddCol.addView(oddLbl);
 
         pointTextView = new TextView(this);
         pointTextView.setText("--");
-        pointTextView.setTextColor(Color.parseColor("#F8FAFC"));
+        pointTextView.setTextColor(Color.parseColor("#FFFFFF"));
         pointTextView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18);
         pointTextView.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
         pointTextView.setGravity(Gravity.END);
@@ -3528,7 +3528,7 @@ public class FloatingOverlayService extends Service {
         predCard.addView(colorOddRow);
 
         View midDivider = new View(this);
-        midDivider.setBackgroundColor(Color.parseColor("#1E293B"));
+        midDivider.setBackgroundColor(Color.parseColor("#262626"));
         predCard.addView(midDivider, new LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, dp(1)
         ));
@@ -3541,7 +3541,7 @@ public class FloatingOverlayService extends Service {
 
         TextView rangeLabel = new TextView(this);
         rangeLabel.setText("Range");
-        rangeLabel.setTextColor(Color.parseColor("#94A3B8"));
+        rangeLabel.setTextColor(Color.parseColor("#A3A3A3"));
         rangeLabel.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10);
         rangeRow.addView(rangeLabel, new LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.WRAP_CONTENT,
@@ -3550,7 +3550,7 @@ public class FloatingOverlayService extends Service {
 
         rangeTextView = new TextView(this);
         rangeTextView.setText("--");
-        rangeTextView.setTextColor(Color.parseColor("#6EE7B7"));
+        rangeTextView.setTextColor(Color.parseColor("#FFFFFF"));
         rangeTextView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
         rangeTextView.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
         rangeTextView.setGravity(Gravity.END);
@@ -3562,7 +3562,7 @@ public class FloatingOverlayService extends Service {
 
         // Pink Time Alert Banner (shown below Range only when a tracked Pink's 5–60m cycle is near or reached)
         pinkAlertDivider = new View(this);
-        pinkAlertDivider.setBackgroundColor(Color.parseColor("#3B1D36"));
+        pinkAlertDivider.setBackgroundColor(Color.parseColor("#450A0A"));
         LinearLayout.LayoutParams pinkDivLp = new LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, dp(1)
         );
@@ -3573,7 +3573,7 @@ public class FloatingOverlayService extends Service {
         pinkAlertContainer = new LinearLayout(this);
         pinkAlertContainer.setOrientation(LinearLayout.VERTICAL);
         pinkAlertContainer.setPadding(dp(8), dp(6), dp(8), dp(6));
-        pinkAlertContainer.setBackground(roundedBg("#311028", "#EC4899", 8));
+        pinkAlertContainer.setBackground(roundedBg("#1A0404", "#DC2626", 8));
         LinearLayout.LayoutParams pinkBoxLp = new LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT,
             LinearLayout.LayoutParams.WRAP_CONTENT
@@ -3583,14 +3583,14 @@ public class FloatingOverlayService extends Service {
 
         pinkAlertTitleView = new TextView(this);
         pinkAlertTitleView.setText("");
-        pinkAlertTitleView.setTextColor(Color.parseColor("#F472B6"));
+        pinkAlertTitleView.setTextColor(Color.parseColor("#EF4444"));
         pinkAlertTitleView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
         pinkAlertTitleView.setTypeface(Typeface.DEFAULT_BOLD);
         pinkAlertContainer.addView(pinkAlertTitleView);
 
         pinkAlertDetailView = new TextView(this);
         pinkAlertDetailView.setText("");
-        pinkAlertDetailView.setTextColor(Color.parseColor("#FBCFE8"));
+        pinkAlertDetailView.setTextColor(Color.parseColor("#FFFFFF"));
         pinkAlertDetailView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10);
         pinkAlertDetailView.setTypeface(Typeface.MONOSPACE);
         pinkAlertDetailView.setPadding(0, dp(2), 0, 0);
@@ -3629,12 +3629,12 @@ public class FloatingOverlayService extends Service {
 
     private int getColorHexForLabel(String label, boolean isRange) {
         if ("Pink".equalsIgnoreCase(label)) {
-            return Color.parseColor(isRange ? "#F9A8D4" : "#F472B6");
+            return Color.parseColor(isRange ? "#FCA5A5" : "#EF4444");
         }
         if ("Purple".equalsIgnoreCase(label)) {
-            return Color.parseColor(isRange ? "#D8B4FE" : "#C084FC");
+            return Color.parseColor(isRange ? "#F5F5F5" : "#FFFFFF");
         }
-        return Color.parseColor(isRange ? "#6EE7B7" : "#38BDF8");
+        return Color.parseColor(isRange ? "#D4D4D4" : "#A3A3A3");
     }
 
     private void updateOverlayUi(Intent intent) {
@@ -4014,10 +4014,10 @@ const stylesV35Xml = `<?xml version="1.0" encoding="utf-8"?>
     <style name="AppTheme.NoActionBar" parent="Theme.AppCompat.DayNight.NoActionBar">
         <item name="windowActionBar">false</item>
         <item name="windowNoTitle">true</item>
-        <item name="android:background">#0B0E14</item>
-        <item name="android:windowBackground">#0B0E14</item>
-        <item name="android:statusBarColor">#0B0E14</item>
-        <item name="android:navigationBarColor">#0B0E14</item>
+        <item name="android:background">#000000</item>
+        <item name="android:windowBackground">#000000</item>
+        <item name="android:statusBarColor">#000000</item>
+        <item name="android:navigationBarColor">#000000</item>
         <item name="android:windowOptOutEdgeToEdgeEnforcement">true</item>
     </style>
 </resources>

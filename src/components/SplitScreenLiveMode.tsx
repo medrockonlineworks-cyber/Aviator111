@@ -109,7 +109,7 @@ export const SplitScreenLiveMode: React.FC<SplitScreenLiveModeProps> = ({
       className="max-w-2xl mx-auto space-y-3"
     >
       {/* Main Compact Live Card */}
-      <div className="bg-[#121722] border border-white/[0.08] rounded-xl overflow-hidden divide-y divide-white/[0.08]">
+      <div className="bg-[#0D0D0D] border border-white/[0.08] rounded-xl overflow-hidden divide-y divide-white/[0.08]">
         {/* Zone 1: Rapid 1-Tap Entry Bar */}
         <div className="p-4 space-y-3">
           <form onSubmit={handleSubmit} className="flex items-center gap-2">
@@ -125,12 +125,12 @@ export const SplitScreenLiveMode: React.FC<SplitScreenLiveModeProps> = ({
               value={oddInput}
               onChange={(e) => setOddInput(e.target.value)}
               placeholder="Type new odd (e.g. 1.42)"
-              className="flex-1 min-w-0 h-11 bg-[#0B0E14] border border-white/[0.12] focus:border-slate-400 rounded-lg px-3.5 font-mono text-base text-slate-50 placeholder:text-slate-600 tabular-nums focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-400/40"
+              className="flex-1 min-w-0 h-11 bg-[#000000] border border-white/[0.12] focus:border-neutral-400 rounded-lg px-3.5 font-mono text-base text-white placeholder:text-neutral-600 tabular-nums focus:outline-none focus-visible:ring-2 focus-visible:ring-neutral-400/40"
             />
             <button
               type="submit"
               disabled={!isValidOdd || isExtracting}
-              className="h-11 px-4 inline-flex items-center justify-center gap-1.5 text-sm font-semibold text-slate-950 bg-slate-100 hover:bg-white active:scale-[0.98] disabled:opacity-40 disabled:pointer-events-none rounded-lg transition-all whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-300"
+              className="h-11 px-4 inline-flex items-center justify-center gap-1.5 text-sm font-semibold text-black bg-white hover:bg-neutral-200 active:scale-[0.98] disabled:opacity-40 disabled:pointer-events-none rounded-lg transition-all whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-300"
             >
               <Plus className="w-4 h-4" aria-hidden="true" />
               Add
@@ -150,7 +150,7 @@ export const SplitScreenLiveMode: React.FC<SplitScreenLiveModeProps> = ({
               disabled={isExtracting}
               title="Upload screenshot (or Ctrl+V to paste)"
               aria-label="Upload screenshot"
-              className="h-11 w-11 inline-flex items-center justify-center text-slate-200 bg-white/[0.06] hover:bg-white/[0.12] disabled:opacity-40 border border-white/[0.09] rounded-lg transition-colors shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400"
+              className="h-11 w-11 inline-flex items-center justify-center text-neutral-200 bg-white/[0.06] hover:bg-white/[0.12] disabled:opacity-40 border border-white/[0.09] rounded-lg transition-colors shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-400"
             >
               {isExtracting ? (
                 <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
@@ -165,7 +165,7 @@ export const SplitScreenLiveMode: React.FC<SplitScreenLiveModeProps> = ({
               disabled={!canUndo || isExtracting}
               title="Undo latest added odd"
               aria-label="Undo latest added odd"
-              className="h-11 w-11 inline-flex items-center justify-center text-slate-400 hover:text-slate-100 hover:bg-white/[0.06] disabled:opacity-35 disabled:pointer-events-none border border-white/[0.08] rounded-lg transition-colors shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400"
+              className="h-11 w-11 inline-flex items-center justify-center text-neutral-400 hover:text-white hover:bg-white/[0.06] disabled:opacity-35 disabled:pointer-events-none border border-white/[0.08] rounded-lg transition-colors shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-400"
             >
               <Undo2 className="w-4 h-4" aria-hidden="true" />
             </button>
@@ -176,14 +176,14 @@ export const SplitScreenLiveMode: React.FC<SplitScreenLiveModeProps> = ({
             <div
               className={`flex items-center justify-between gap-2 px-3 py-2 rounded-lg text-xs border ${
                 screenshotStatus.state === 'error'
-                  ? 'bg-rose-500/10 border-rose-500/25 text-rose-200'
-                  : 'bg-[#0B0E14] border-white/[0.08] text-slate-300'
+                  ? 'bg-red-500/10 border-red-500/25 text-red-200'
+                  : 'bg-[#000000] border-white/[0.08] text-neutral-300'
               }`}
             >
               <div className="flex items-center gap-2 min-w-0">
                 {screenshotStatus.state === 'extracting' && (
                   <>
-                    <Loader2 className="w-3.5 h-3.5 animate-spin text-slate-400 shrink-0" aria-hidden="true" />
+                    <Loader2 className="w-3.5 h-3.5 animate-spin text-neutral-400 shrink-0" aria-hidden="true" />
                     <span className="truncate">Reading screenshot…</span>
                   </>
                 )}
@@ -194,7 +194,7 @@ export const SplitScreenLiveMode: React.FC<SplitScreenLiveModeProps> = ({
                 )}
                 {screenshotStatus.state === 'error' && (
                   <>
-                    <AlertCircle className="w-3.5 h-3.5 text-rose-400 shrink-0" aria-hidden="true" />
+                    <AlertCircle className="w-3.5 h-3.5 text-red-400 shrink-0" aria-hidden="true" />
                     <span>{screenshotStatus.errorMessage}</span>
                   </>
                 )}
@@ -204,7 +204,7 @@ export const SplitScreenLiveMode: React.FC<SplitScreenLiveModeProps> = ({
                   type="button"
                   onClick={onDismissScreenshot}
                   aria-label="Dismiss status"
-                  className="p-0.5 text-slate-400 hover:text-slate-100 cursor-pointer shrink-0"
+                  className="p-0.5 text-neutral-400 hover:text-white cursor-pointer shrink-0"
                 >
                   <X className="w-3.5 h-3.5" aria-hidden="true" />
                 </button>
@@ -228,18 +228,18 @@ export const SplitScreenLiveMode: React.FC<SplitScreenLiveModeProps> = ({
               return (
                 <>
                   <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                    <p className="text-sm text-slate-200 leading-snug">
+                    <p className="text-sm text-neutral-200 leading-snug">
                       After{' '}
                       <span
                         className={`font-mono font-semibold tabular-nums ${lastColTheme.textClass}`}
                       >
                         {formatNumber(prediction.lastValue)}x
                       </span>{' '}
-                      <span className="text-xs text-slate-400">({lastColor})</span>,
+                      <span className="text-xs text-neutral-400">({lastColor})</span>,
                       best scenario:
                     </p>
                     {threeMethods && (
-                      <span className="text-[11px] font-mono text-emerald-300">
+                      <span className="text-[11px] font-mono text-red-300">
                         {threeMethods.selectionReason}
                       </span>
                     )}
@@ -247,7 +247,7 @@ export const SplitScreenLiveMode: React.FC<SplitScreenLiveModeProps> = ({
 
                   <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-2">
                     <div className="flex items-baseline gap-2.5">
-                      <span className="font-mono text-3xl font-semibold text-slate-50 tabular-nums tracking-tight">
+                      <span className="font-mono text-3xl font-semibold text-white tabular-nums tracking-tight">
                         ~{formatNumber(prediction.pointEstimate)}x
                       </span>
                       <span
@@ -255,19 +255,19 @@ export const SplitScreenLiveMode: React.FC<SplitScreenLiveModeProps> = ({
                       >
                         {predColor}
                       </span>
-                      <span className="font-mono text-xs text-slate-400 tabular-nums">
+                      <span className="font-mono text-xs text-neutral-400 tabular-nums">
                         {formatPercent(prediction.confidence)}
                       </span>
                     </div>
 
-                    <div className="font-mono text-lg font-semibold text-slate-200 tabular-nums">
+                    <div className="font-mono text-lg font-semibold text-neutral-200 tabular-nums">
                       {hasRangeSpread ? (
                         <>
-                          <span className="text-xs font-sans font-normal text-slate-400 mr-1.5">
+                          <span className="text-xs font-sans font-normal text-neutral-400 mr-1.5">
                             from
                           </span>
                           {formatNumber(prediction.rangeLow)}x
-                          <span className="text-xs font-sans font-normal text-slate-400 mx-1.5">
+                          <span className="text-xs font-sans font-normal text-neutral-400 mx-1.5">
                             to
                           </span>
                           {formatNumber(prediction.rangeHigh)}x
@@ -287,12 +287,12 @@ export const SplitScreenLiveMode: React.FC<SplitScreenLiveModeProps> = ({
                         return (
                           <div
                             key={m.id}
-                            className={`rounded-lg px-2.5 py-2 bg-[#0B0E14] ${
+                            className={`rounded-lg px-2.5 py-2 bg-[#000000] ${
                               isBest ? 'ring-1 ring-white/25' : 'opacity-80'
                             }`}
                           >
                             <div className="flex items-center justify-between gap-1 text-[11px]">
-                              <span className="font-medium text-slate-300 truncate">
+                              <span className="font-medium text-neutral-300 truncate">
                                 {m.shortLabel}
                               </span>
                               <span
@@ -301,10 +301,10 @@ export const SplitScreenLiveMode: React.FC<SplitScreenLiveModeProps> = ({
                                 {m.predictedColor}
                               </span>
                             </div>
-                            <div className="mt-0.5 font-mono text-xs text-slate-100 tabular-nums truncate">
+                            <div className="mt-0.5 font-mono text-xs text-white tabular-nums truncate">
                               ~{formatNumber(m.pointEstimate)}x
                             </div>
-                            <div className="font-mono text-[10px] text-slate-400 tabular-nums truncate">
+                            <div className="font-mono text-[10px] text-neutral-400 tabular-nums truncate">
                               {formatNumber(m.rangeLow)}–{formatNumber(m.rangeHigh)}
                             </div>
                           </div>
@@ -319,25 +319,25 @@ export const SplitScreenLiveMode: React.FC<SplitScreenLiveModeProps> = ({
                   <span
                     className={
                       prediction.expertInsights.regime === 'low-cluster'
-                        ? 'text-rose-300'
+                        ? 'text-red-300'
                         : prediction.expertInsights.regime === 'high-variance'
-                          ? 'text-amber-300'
-                          : 'text-emerald-300'
+                          ? 'text-red-300'
+                          : 'text-red-300'
                     }
                   >
                     {prediction.expertInsights.regimeLabel}
                   </span>
-                  <div className="flex items-center gap-3 text-slate-400">
+                  <div className="flex items-center gap-3 text-neutral-400">
                     <span>
                       Safe{' '}
-                      <strong className="text-emerald-300">
+                      <strong className="text-red-300">
                         {formatNumber(prediction.expertInsights.safeExitTarget)}x
                       </strong>{' '}
                       ({formatPercent(prediction.expertInsights.safeExitSurvivalPct, 0)})
                     </span>
                     <span>
                       Med{' '}
-                      <strong className="text-violet-300">
+                      <strong className="text-red-300">
                         {formatNumber(prediction.expertInsights.balancedExitTarget)}x
                       </strong>{' '}
                       ({formatPercent(prediction.expertInsights.balancedExitSurvivalPct, 0)})
@@ -373,10 +373,10 @@ export const SplitScreenLiveMode: React.FC<SplitScreenLiveModeProps> = ({
                         <div
                           className={`rounded-lg px-3 py-2 border text-[11px] font-mono tabular-nums ${
                             isHit
-                              ? 'bg-emerald-500/10 border-emerald-500/25 text-emerald-200'
+                              ? 'bg-red-500/10 border-red-500/25 text-red-200'
                               : isPartial
-                                ? 'bg-amber-500/10 border-amber-500/30 text-amber-200'
-                                : 'bg-rose-500/12 border-rose-500/35 text-rose-200'
+                                ? 'bg-red-500/10 border-red-500/30 text-red-200'
+                                : 'bg-red-500/12 border-red-500/35 text-red-200'
                           }`}
                         >
                           <strong className="uppercase">
@@ -403,15 +403,15 @@ export const SplitScreenLiveMode: React.FC<SplitScreenLiveModeProps> = ({
               );
             })()
           ) : (
-            <p className="text-xs text-slate-400 py-2">
+            <p className="text-xs text-neutral-400 py-2">
               Enter at least 2 odds above (or upload a screenshot) to start live next-odd suggestions.
             </p>
           )}
         </div>
 
         {/* Zone 3: Recent Odds Tape (Newest Left) + Streak/Gap Metadata */}
-        <div className="p-4 space-y-2.5 bg-[#0E131D]">
-          <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-400 font-mono tabular-nums">
+        <div className="p-4 space-y-2.5 bg-[#070707]">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-neutral-400 font-mono tabular-nums">
             <span>Recent odds (newest left)</span>
             <div className="flex items-center gap-2">
               {analysis.currentStreak.state && (
@@ -424,7 +424,7 @@ export const SplitScreenLiveMode: React.FC<SplitScreenLiveModeProps> = ({
               )}
               {analysis.highGapStats.roundsSinceLastHigh !== null && (
                 <>
-                  <span aria-hidden="true" className="text-slate-600">·</span>
+                  <span aria-hidden="true" className="text-neutral-600">·</span>
                   <span>{analysis.highGapStats.roundsSinceLastHigh} since High</span>
                 </>
               )}
@@ -442,7 +442,7 @@ export const SplitScreenLiveMode: React.FC<SplitScreenLiveModeProps> = ({
                     className={`shrink-0 px-2.5 py-1.5 rounded-md border text-xs ${
                       idx === 0
                         ? `${colTheme.softBgClass} ${colTheme.borderClass}`
-                        : 'bg-[#121722] border-white/[0.06]'
+                        : 'bg-[#0D0D0D] border-white/[0.06]'
                     }`}
                   >
                     <span className={`font-semibold ${colTheme.textClass}`}>
@@ -453,10 +453,10 @@ export const SplitScreenLiveMode: React.FC<SplitScreenLiveModeProps> = ({
               })}
             </div>
           ) : (
-            <p className="text-xs text-slate-500">No odds logged yet.</p>
+            <p className="text-xs text-neutral-400">No odds logged yet.</p>
           )}
 
-          <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-[11px] text-slate-500">
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-[11px] text-neutral-400">
             <span className="font-mono tabular-nums">
               {analysis.total} active · {backgroundRoundCount.toLocaleString()} background ·{' '}
               {learningEnabled ? 'Learning On' : 'Paused'}
@@ -464,7 +464,7 @@ export const SplitScreenLiveMode: React.FC<SplitScreenLiveModeProps> = ({
             <button
               type="button"
               onClick={onSwitchToFull}
-              className="text-slate-300 hover:text-white underline underline-offset-2 transition-colors cursor-pointer"
+              className="text-neutral-300 hover:text-white underline underline-offset-2 transition-colors cursor-pointer"
             >
               Open Full Analysis
             </button>

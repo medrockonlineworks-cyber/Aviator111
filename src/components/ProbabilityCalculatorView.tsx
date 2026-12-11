@@ -47,12 +47,12 @@ export const ProbabilityCalculatorView: React.FC<
 
   return (
     <div className="space-y-6">
-      <section className="bg-[#121722] border border-white/[0.08] rounded-xl p-6 space-y-5">
+      <section className="bg-[#0D0D0D] border border-white/[0.08] rounded-xl p-6 space-y-5">
         <div>
-          <h2 className="text-base font-semibold text-slate-100">
+          <h2 className="text-base font-semibold text-white">
             Exact Crash Probability Calculator (97% RTP Pareto vs. Empirical History)
           </h2>
-          <p className="text-xs text-slate-400 mt-0.5">
+          <p className="text-xs text-neutral-400 mt-0.5">
             Calculates exact survival probability P(Crash ≥ m) = 0.97 / m alongside your stored SQLite history and Empirical-Bayes blended odds. Statistical odds never predict an individual round.
           </p>
         </div>
@@ -62,7 +62,7 @@ export const ProbabilityCalculatorView: React.FC<
           <div className="space-y-2">
             <label
               htmlFor="prob-target-input"
-              className="block text-xs font-medium text-slate-300"
+              className="block text-xs font-medium text-neutral-300"
             >
               Target Multiplier (m)
             </label>
@@ -72,7 +72,7 @@ export const ProbabilityCalculatorView: React.FC<
               inputMode="decimal"
               value={targetInput}
               onChange={(e) => setTargetInput(e.target.value)}
-              className="w-full h-11 bg-[#0B0E14] border border-white/[0.1] focus:border-slate-400 rounded-lg px-3.5 font-mono text-sm text-slate-100 tabular-nums focus:outline-none"
+              className="w-full h-11 bg-[#000000] border border-white/[0.1] focus:border-neutral-400 rounded-lg px-3.5 font-mono text-sm text-white tabular-nums focus:outline-none"
             />
             <div className="flex flex-wrap gap-1.5">
               {PRESET_MULTIPLIERS.map((m) => (
@@ -82,8 +82,8 @@ export const ProbabilityCalculatorView: React.FC<
                   onClick={() => setTargetInput(m.toFixed(2))}
                   className={`px-2.5 py-1 rounded-md text-xs font-mono tabular-nums border transition-colors cursor-pointer ${
                     Math.abs(parsedTarget - m) < 0.005
-                      ? 'bg-white/[0.12] border-white/25 text-slate-100'
-                      : 'bg-[#0B0E14] border-white/[0.08] text-slate-400 hover:text-slate-200'
+                      ? 'bg-white/[0.12] border-white/25 text-white'
+                      : 'bg-[#000000] border-white/[0.08] text-neutral-400 hover:text-neutral-200'
                   }`}
                 >
                   {m}x
@@ -95,7 +95,7 @@ export const ProbabilityCalculatorView: React.FC<
           <div className="space-y-2">
             <label
               htmlFor="prob-streak-input"
-              className="block text-xs font-medium text-slate-300"
+              className="block text-xs font-medium text-neutral-300"
             >
               Consecutive Rounds Window (k)
             </label>
@@ -106,9 +106,9 @@ export const ProbabilityCalculatorView: React.FC<
               max={200}
               value={streakInput}
               onChange={(e) => setStreakInput(e.target.value)}
-              className="w-full h-11 bg-[#0B0E14] border border-white/[0.1] focus:border-slate-400 rounded-lg px-3.5 font-mono text-sm text-slate-100 tabular-nums focus:outline-none"
+              className="w-full h-11 bg-[#000000] border border-white/[0.1] focus:border-neutral-400 rounded-lg px-3.5 font-mono text-sm text-white tabular-nums focus:outline-none"
             />
-            <p className="text-[11px] text-slate-500">
+            <p className="text-[11px] text-neutral-400">
               Computes exact probability of losing {parsedStreak} rounds in a row or seeing ≥ 1 hit within {parsedStreak} rounds.
             </p>
           </div>
@@ -116,53 +116,53 @@ export const ProbabilityCalculatorView: React.FC<
 
         {/* KPI Results */}
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 pt-2">
-          <div className="rounded-lg bg-[#0B0E14] border border-white/[0.07] p-4 space-y-1">
-            <div className="text-xs text-slate-400">
+          <div className="rounded-lg bg-[#000000] border border-white/[0.07] p-4 space-y-1">
+            <div className="text-xs text-neutral-400">
               Exact 97% RTP Survival
             </div>
             <div className={`font-mono text-2xl font-semibold tabular-nums ${colorTheme.textClass}`}>
               {formatPercent(metrics.theoreticalSurvivalPct)}
             </div>
-            <div className="font-mono text-[11px] text-slate-500 tabular-nums">
+            <div className="font-mono text-[11px] text-neutral-400 tabular-nums">
               Bust risk: {formatPercent(metrics.theoreticalBustPct)}
             </div>
           </div>
 
-          <div className="rounded-lg bg-[#0B0E14] border border-white/[0.07] p-4 space-y-1">
-            <div className="text-xs text-slate-400">
+          <div className="rounded-lg bg-[#000000] border border-white/[0.07] p-4 space-y-1">
+            <div className="text-xs text-neutral-400">
               Your SQLite Empirical Rate
             </div>
-            <div className="font-mono text-2xl font-semibold text-slate-100 tabular-nums">
+            <div className="font-mono text-2xl font-semibold text-white tabular-nums">
               {metrics.empiricalSurvivalPct !== null
                 ? formatPercent(metrics.empiricalSurvivalPct)
                 : '—'}
             </div>
-            <div className="font-mono text-[11px] text-slate-500 tabular-nums">
+            <div className="font-mono text-[11px] text-neutral-400 tabular-nums">
               {metrics.empiricalHits} / {metrics.empiricalTotal} stored rounds · Blended{' '}
               {formatPercent(metrics.blendedSurvivalPct)}
             </div>
           </div>
 
-          <div className="rounded-lg bg-[#0B0E14] border border-white/[0.07] p-4 space-y-1">
-            <div className="text-xs text-slate-400">
+          <div className="rounded-lg bg-[#000000] border border-white/[0.07] p-4 space-y-1">
+            <div className="text-xs text-neutral-400">
               {parsedStreak} Consecutive Misses
             </div>
-            <div className="font-mono text-2xl font-semibold text-amber-300 tabular-nums">
+            <div className="font-mono text-2xl font-semibold text-red-300 tabular-nums">
               {formatPercent(metrics.probAllMissesPct)}
             </div>
-            <div className="font-mono text-[11px] text-slate-500 tabular-nums">
+            <div className="font-mono text-[11px] text-neutral-400 tabular-nums">
               ≥ 1 hit in {parsedStreak} rounds: {formatPercent(metrics.probAtLeastOneHitPct)}
             </div>
           </div>
 
-          <div className="rounded-lg bg-[#0B0E14] border border-white/[0.07] p-4 space-y-1">
-            <div className="text-xs text-slate-400">
+          <div className="rounded-lg bg-[#000000] border border-white/[0.07] p-4 space-y-1">
+            <div className="text-xs text-neutral-400">
               Expected Value / Avg Wait
             </div>
-            <div className="font-mono text-2xl font-semibold text-rose-300 tabular-nums">
+            <div className="font-mono text-2xl font-semibold text-red-300 tabular-nums">
               -{metrics.houseEdgePct.toFixed(1)}%
             </div>
-            <div className="font-mono text-[11px] text-slate-500 tabular-nums">
+            <div className="font-mono text-[11px] text-neutral-400 tabular-nums">
               ~{metrics.expectedRoundsPerHit.toFixed(1)} rounds per hit
             </div>
           </div>
@@ -170,16 +170,16 @@ export const ProbabilityCalculatorView: React.FC<
       </section>
 
       {/* Reference Probability Matrix */}
-      <section className="bg-[#121722] border border-white/[0.08] rounded-xl overflow-hidden">
+      <section className="bg-[#0D0D0D] border border-white/[0.08] rounded-xl overflow-hidden">
         <div className="px-6 py-4 border-b border-white/[0.08]">
-          <h3 className="text-sm font-semibold text-slate-100">
+          <h3 className="text-sm font-semibold text-white">
             Multiplier Reference Table (Theoretical vs. Observed SQLite History)
           </h3>
         </div>
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse">
             <thead>
-              <tr className="border-b border-white/[0.08] bg-[#0F1420] text-[11px] text-slate-400">
+              <tr className="border-b border-white/[0.08] bg-[#070707] text-[11px] text-neutral-400">
                 <th className="py-2.5 px-4">Target</th>
                 <th className="py-2.5 px-4">97% RTP Theory</th>
                 <th className="py-2.5 px-4">Observed History</th>
@@ -201,21 +201,21 @@ export const ProbabilityCalculatorView: React.FC<
                     <td className={`py-2.5 px-4 font-semibold ${cTheme.textClass}`}>
                       ≥ {formatNumber(row.targetMultiplier)}x
                     </td>
-                    <td className="py-2.5 px-4 text-slate-200">
+                    <td className="py-2.5 px-4 text-neutral-200">
                       {formatPercent(row.theoreticalSurvivalPct)}
                     </td>
-                    <td className="py-2.5 px-4 text-slate-300">
+                    <td className="py-2.5 px-4 text-neutral-300">
                       {row.empiricalSurvivalPct !== null
                         ? `${formatPercent(row.empiricalSurvivalPct)} (${row.empiricalHits}/${row.empiricalTotal})`
                         : '—'}
                     </td>
-                    <td className="py-2.5 px-4 text-slate-100 font-semibold">
+                    <td className="py-2.5 px-4 text-white font-semibold">
                       {formatPercent(row.blendedSurvivalPct)}
                     </td>
-                    <td className="py-2.5 px-4 text-slate-400">
+                    <td className="py-2.5 px-4 text-neutral-400">
                       {row.expectedRoundsPerHit.toFixed(1)}
                     </td>
-                    <td className="py-2.5 px-4 text-right text-amber-300">
+                    <td className="py-2.5 px-4 text-right text-red-300">
                       {formatPercent(row.probAllMissesPct)}
                     </td>
                   </tr>

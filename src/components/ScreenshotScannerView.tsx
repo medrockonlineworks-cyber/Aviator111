@@ -205,13 +205,13 @@ export const ScreenshotScannerView: React.FC<ScreenshotScannerViewProps> = ({
 
   return (
     <div className="space-y-6" onPaste={handlePaste}>
-      <section className="bg-[#121722] border border-white/[0.08] rounded-xl p-6 space-y-5">
+      <section className="bg-[#0D0D0D] border border-white/[0.08] rounded-xl p-6 space-y-5">
         <div className="flex flex-wrap items-baseline justify-between gap-3">
           <div>
-            <h2 className="text-base font-semibold text-slate-100">
+            <h2 className="text-base font-semibold text-white">
               Screenshot Upload &amp; Instant All-Method Prediction
             </h2>
-            <p className="text-xs text-slate-400 mt-0.5">
+            <p className="text-xs text-neutral-400 mt-0.5">
               Upload, drop, or paste (Ctrl+V) an Aviator history screenshot. Runs online Vision OCR or on-device APK OCR, deduplicates, saves to SQLite, and computes the prediction &amp; range across all methods.
             </p>
           </div>
@@ -219,7 +219,7 @@ export const ScreenshotScannerView: React.FC<ScreenshotScannerViewProps> = ({
           <div className="flex flex-wrap items-center gap-2">
             {/* Auto-Predict vs Review First toggle */}
             <div
-              className="inline-flex items-center p-0.5 bg-[#0B0E14] border border-white/[0.08] rounded-lg"
+              className="inline-flex items-center p-0.5 bg-[#000000] border border-white/[0.08] rounded-lg"
               role="group"
               aria-label="Scan behavior"
             >
@@ -228,8 +228,8 @@ export const ScreenshotScannerView: React.FC<ScreenshotScannerViewProps> = ({
                 onClick={() => setAutoPredict(true)}
                 className={`px-2.5 py-1.5 text-xs font-medium rounded-md transition-colors cursor-pointer ${
                   autoPredict
-                    ? 'bg-white/[0.12] text-slate-100'
-                    : 'text-slate-400 hover:text-slate-200'
+                    ? 'bg-white/[0.12] text-white'
+                    : 'text-neutral-400 hover:text-neutral-200'
                 }`}
               >
                 Auto-Predict
@@ -239,8 +239,8 @@ export const ScreenshotScannerView: React.FC<ScreenshotScannerViewProps> = ({
                 onClick={() => setAutoPredict(false)}
                 className={`px-2.5 py-1.5 text-xs font-medium rounded-md transition-colors cursor-pointer ${
                   !autoPredict
-                    ? 'bg-white/[0.12] text-slate-100'
-                    : 'text-slate-400 hover:text-slate-200'
+                    ? 'bg-white/[0.12] text-white'
+                    : 'text-neutral-400 hover:text-neutral-200'
                 }`}
               >
                 Review First
@@ -248,7 +248,7 @@ export const ScreenshotScannerView: React.FC<ScreenshotScannerViewProps> = ({
             </div>
 
             <div
-              className="inline-flex items-center p-0.5 bg-[#0B0E14] border border-white/[0.08] rounded-lg"
+              className="inline-flex items-center p-0.5 bg-[#000000] border border-white/[0.08] rounded-lg"
               role="group"
               aria-label="Commit mode"
             >
@@ -257,8 +257,8 @@ export const ScreenshotScannerView: React.FC<ScreenshotScannerViewProps> = ({
                 onClick={() => setImportMode('merge')}
                 className={`px-2.5 py-1.5 text-xs font-medium rounded-md transition-colors cursor-pointer ${
                   importMode === 'merge'
-                    ? 'bg-white/[0.12] text-slate-100'
-                    : 'text-slate-400 hover:text-slate-200'
+                    ? 'bg-white/[0.12] text-white'
+                    : 'text-neutral-400 hover:text-neutral-200'
                 }`}
               >
                 Merge (Dedupe)
@@ -268,8 +268,8 @@ export const ScreenshotScannerView: React.FC<ScreenshotScannerViewProps> = ({
                 onClick={() => setImportMode('replace')}
                 className={`px-2.5 py-1.5 text-xs font-medium rounded-md transition-colors cursor-pointer ${
                   importMode === 'replace'
-                    ? 'bg-white/[0.12] text-slate-100'
-                    : 'text-slate-400 hover:text-slate-200'
+                    ? 'bg-white/[0.12] text-white'
+                    : 'text-neutral-400 hover:text-neutral-200'
                 }`}
               >
                 Replace All
@@ -288,25 +288,25 @@ export const ScreenshotScannerView: React.FC<ScreenshotScannerViewProps> = ({
           onDrop={handleDrop}
           className={`rounded-xl border border-dashed p-6 transition-colors flex flex-col sm:flex-row items-center justify-between gap-4 ${
             isDragging
-              ? 'border-sky-400/60 bg-sky-500/10'
-              : 'border-white/[0.12] bg-[#0B0E14]'
+              ? 'border-red-400/60 bg-red-500/10'
+              : 'border-white/[0.12] bg-[#000000]'
           }`}
         >
           <div className="flex items-center gap-3.5">
-            <div className="w-10 h-10 rounded-lg bg-[#121722] border border-white/[0.08] flex items-center justify-center text-slate-300 shrink-0">
+            <div className="w-10 h-10 rounded-lg bg-[#0D0D0D] border border-white/[0.08] flex items-center justify-center text-neutral-300 shrink-0">
               {scanning ? (
-                <Loader2 className="w-5 h-5 animate-spin text-sky-400" />
+                <Loader2 className="w-5 h-5 animate-spin text-red-400" />
               ) : (
                 <ImageUp className="w-5 h-5" />
               )}
             </div>
             <div>
-              <p className="text-sm font-medium text-slate-100">
+              <p className="text-sm font-medium text-white">
                 {scanning
                   ? scanProgress
                   : 'Upload your Aviator Round History screenshot'}
               </p>
-              <p className="text-xs text-slate-400 mt-0.5">
+              <p className="text-xs text-neutral-400 mt-0.5">
                 {autoPredict
                   ? 'Instantly runs Color Pattern, Number Sequence, Pareto 97% RTP & Adaptive Ensemble'
                   : 'Review and edit every extracted multiplier before saving to SQLite'}
@@ -330,7 +330,7 @@ export const ScreenshotScannerView: React.FC<ScreenshotScannerViewProps> = ({
               type="button"
               disabled={scanning}
               onClick={() => fileInputRef.current?.click()}
-              className="min-h-[44px] px-5 py-2 text-xs font-semibold text-slate-950 bg-slate-100 hover:bg-white disabled:opacity-50 rounded-lg transition-colors cursor-pointer whitespace-nowrap"
+              className="min-h-[44px] px-5 py-2 text-xs font-semibold text-black bg-white hover:bg-neutral-200 disabled:opacity-50 rounded-lg transition-colors cursor-pointer whitespace-nowrap"
             >
               {scanning ? 'Scanning...' : 'Upload Screenshot'}
             </button>
@@ -338,9 +338,9 @@ export const ScreenshotScannerView: React.FC<ScreenshotScannerViewProps> = ({
         </div>
 
         {errorMsg && (
-          <div className="rounded-lg bg-rose-500/10 border border-rose-500/25 px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs text-rose-200">
+          <div className="rounded-lg bg-red-500/10 border border-red-500/25 px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs text-red-200">
             <div className="flex items-center gap-2">
-              <AlertCircle className="w-4 h-4 text-rose-400 shrink-0" />
+              <AlertCircle className="w-4 h-4 text-red-400 shrink-0" />
               <span>{errorMsg}</span>
             </div>
             {lastFileRef.current && (
@@ -349,7 +349,7 @@ export const ScreenshotScannerView: React.FC<ScreenshotScannerViewProps> = ({
                 onClick={() => {
                   if (lastFileRef.current) void scanFile(lastFileRef.current);
                 }}
-                className="inline-flex items-center gap-1.5 px-3 py-1 rounded-md bg-white/[0.08] hover:bg-white/[0.15] text-slate-100 font-medium cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-3 py-1 rounded-md bg-white/[0.08] hover:bg-white/[0.15] text-white font-medium cursor-pointer"
               >
                 <RotateCcw className="w-3.5 h-3.5" />
                 Retry
@@ -359,12 +359,12 @@ export const ScreenshotScannerView: React.FC<ScreenshotScannerViewProps> = ({
         )}
 
         {savedNotice && (
-          <div className="rounded-lg bg-emerald-500/10 border border-emerald-500/30 px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs text-emerald-200">
+          <div className="rounded-lg bg-red-500/10 border border-red-500/30 px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs text-red-200">
             <span>{savedNotice}</span>
             <button
               type="button"
               onClick={onGoToDashboard}
-              className="inline-flex items-center gap-1 text-emerald-100 font-semibold hover:underline cursor-pointer shrink-0"
+              className="inline-flex items-center gap-1 text-red-100 font-semibold hover:underline cursor-pointer shrink-0"
             >
               Full Dashboard
               <ArrowRight className="w-3.5 h-3.5" />
@@ -384,15 +384,15 @@ export const ScreenshotScannerView: React.FC<ScreenshotScannerViewProps> = ({
 
       {/* Editable Confirmation / Correction Workbench */}
       {pending && (
-        <section className="bg-[#121722] border border-white/[0.12] rounded-xl overflow-hidden">
+        <section className="bg-[#0D0D0D] border border-white/[0.12] rounded-xl overflow-hidden">
           <div className="px-6 py-4 border-b border-white/[0.08] flex flex-wrap items-center justify-between gap-3">
             <div>
-              <h3 className="text-sm font-semibold text-slate-100">
+              <h3 className="text-sm font-semibold text-white">
                 {autoPredict
                   ? `Extracted Multipliers (${parsedConfirmedNumbers.length} detected · edit & re-apply if needed)`
                   : `Confirm Extracted Multipliers (${parsedConfirmedNumbers.length} valid)`}
               </h3>
-              <p className="text-xs text-slate-400 mt-0.5">
+              <p className="text-xs text-neutral-400 mt-0.5">
                 {pending.fileName} · {pending.engineLabel} · {pending.orderNote} ·{' '}
                 {orderMode === 'newest-first'
                   ? 'Newest first (#1 = latest)'
@@ -403,7 +403,7 @@ export const ScreenshotScannerView: React.FC<ScreenshotScannerViewProps> = ({
               <button
                 type="button"
                 onClick={handleReversePending}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-300 bg-[#0B0E14] hover:bg-white/[0.08] border border-white/[0.08] rounded-lg transition-colors cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-neutral-300 bg-[#000000] hover:bg-white/[0.08] border border-white/[0.08] rounded-lg transition-colors cursor-pointer"
               >
                 <ArrowLeftRight className="w-3.5 h-3.5" />
                 Flip Order
@@ -411,7 +411,7 @@ export const ScreenshotScannerView: React.FC<ScreenshotScannerViewProps> = ({
               <button
                 type="button"
                 onClick={handleDiscard}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-400 hover:text-slate-100 rounded-lg transition-colors cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-neutral-400 hover:text-white rounded-lg transition-colors cursor-pointer"
               >
                 <X className="w-3.5 h-3.5" />
                 Close
@@ -421,14 +421,14 @@ export const ScreenshotScannerView: React.FC<ScreenshotScannerViewProps> = ({
 
           <div className="grid grid-cols-1 lg:grid-cols-12 divide-y lg:divide-y-0 lg:divide-x divide-white/[0.08]">
             {/* Left: Source Screenshot Preview */}
-            <div className="lg:col-span-4 p-5 bg-[#0B0E14] flex flex-col items-center justify-center gap-2">
+            <div className="lg:col-span-4 p-5 bg-[#000000] flex flex-col items-center justify-center gap-2">
               <img
                 src={pending.previewUrl}
                 alt="Uploaded round history screenshot preview"
                 referrerPolicy="no-referrer"
                 className="max-h-80 w-auto rounded-lg border border-white/[0.08] object-contain"
               />
-              <span className="text-[11px] text-slate-500">
+              <span className="text-[11px] text-neutral-400">
                 Verify extracted values against your screenshot
               </span>
             </div>
@@ -439,7 +439,7 @@ export const ScreenshotScannerView: React.FC<ScreenshotScannerViewProps> = ({
                 onSubmit={handleAppendManualChip}
                 className="flex flex-wrap items-center justify-between gap-2"
               >
-                <span className="text-xs text-slate-400">
+                <span className="text-xs text-neutral-400">
                   Tap any number to correct a misread digit, or remove extra items:
                 </span>
                 <div className="flex items-center gap-2">
@@ -449,11 +449,11 @@ export const ScreenshotScannerView: React.FC<ScreenshotScannerViewProps> = ({
                     value={newChipInput}
                     onChange={(e) => setNewChipInput(e.target.value)}
                     placeholder="Add missed odd"
-                    className="w-32 bg-[#0B0E14] border border-white/[0.1] rounded-lg px-2.5 py-1.5 font-mono text-xs text-slate-100 placeholder:text-slate-600 focus:outline-none focus:border-slate-400"
+                    className="w-32 bg-[#000000] border border-white/[0.1] rounded-lg px-2.5 py-1.5 font-mono text-xs text-white placeholder:text-neutral-600 focus:outline-none focus:border-neutral-400"
                   />
                   <button
                     type="submit"
-                    className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-slate-200 bg-white/[0.08] hover:bg-white/[0.14] rounded-lg cursor-pointer"
+                    className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-neutral-200 bg-white/[0.08] hover:bg-white/[0.14] rounded-lg cursor-pointer"
                   >
                     <Plus className="w-3.5 h-3.5" />
                     Insert Top
@@ -472,13 +472,13 @@ export const ScreenshotScannerView: React.FC<ScreenshotScannerViewProps> = ({
                   return (
                     <div
                       key={idx}
-                      className={`flex items-center gap-1.5 rounded-lg border px-2 py-1.5 bg-[#0B0E14] ${
+                      className={`flex items-center gap-1.5 rounded-lg border px-2 py-1.5 bg-[#000000] ${
                         valid && colTheme
                           ? colTheme.borderClass
-                          : 'border-rose-500/40'
+                          : 'border-red-500/40'
                       }`}
                     >
-                      <span className="font-mono text-[10px] text-slate-500 w-5 shrink-0 tabular-nums">
+                      <span className="font-mono text-[10px] text-neutral-400 w-5 shrink-0 tabular-nums">
                         #{idx + 1}
                       </span>
                       <input
@@ -490,14 +490,14 @@ export const ScreenshotScannerView: React.FC<ScreenshotScannerViewProps> = ({
                         className={`w-full min-w-0 bg-transparent font-mono text-xs font-semibold tabular-nums focus:outline-none ${
                           valid && colTheme
                             ? colTheme.textClass
-                            : 'text-rose-400'
+                            : 'text-red-400'
                         }`}
                       />
                       <button
                         type="button"
                         onClick={() => handleRemoveIndex(idx)}
                         aria-label={`Remove item ${idx + 1}`}
-                        className="text-slate-500 hover:text-rose-300 p-0.5 shrink-0 cursor-pointer"
+                        className="text-neutral-400 hover:text-red-300 p-0.5 shrink-0 cursor-pointer"
                       >
                         <Trash2 className="w-3 h-3" />
                       </button>
@@ -507,7 +507,7 @@ export const ScreenshotScannerView: React.FC<ScreenshotScannerViewProps> = ({
               </div>
 
               <div className="pt-4 border-t border-white/[0.08] flex flex-wrap items-center justify-between gap-3">
-                <div className="text-xs font-mono text-slate-400 tabular-nums">
+                <div className="text-xs font-mono text-neutral-400 tabular-nums">
                   {parsedConfirmedNumbers.length > 0
                     ? `First (#1): ${formatNumber(
                         parsedConfirmedNumbers[0]
@@ -520,7 +520,7 @@ export const ScreenshotScannerView: React.FC<ScreenshotScannerViewProps> = ({
                   type="button"
                   onClick={handleConfirmSave}
                   disabled={parsedConfirmedNumbers.length === 0}
-                  className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-slate-950 bg-emerald-400 hover:bg-emerald-300 disabled:opacity-40 rounded-lg transition-colors cursor-pointer"
+                  className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-white bg-red-600 hover:bg-red-500 disabled:opacity-40 rounded-lg transition-colors cursor-pointer"
                 >
                   <Check className="w-4 h-4" />
                   {autoPredict

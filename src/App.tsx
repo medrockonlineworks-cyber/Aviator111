@@ -1753,7 +1753,7 @@ export default function App() {
   };
 
   const renderSidebarNav = () => (
-    <div className="flex flex-col h-full bg-[#0E131D] border-r border-white/[0.08] safe-top safe-bottom">
+    <div className="flex flex-col h-full bg-[#070707] border-r border-white/[0.08] safe-top safe-bottom">
       {/* Brand Header */}
       <div className="h-14 px-5 border-b border-white/[0.08] flex items-center justify-between shrink-0">
         <button
@@ -1770,10 +1770,10 @@ export default function App() {
             />
           </div>
           <div>
-            <div className="text-sm font-bold tracking-tight text-slate-50 leading-none">
+            <div className="text-sm font-bold tracking-tight text-white leading-none">
               Aviator Predict
             </div>
-            <div className="text-[10px] font-mono text-slate-500 mt-0.5 tabular-nums">
+            <div className="text-[10px] font-mono text-neutral-400 mt-0.5 tabular-nums">
               SQLite · v{CURRENT_APP_VERSION}
             </div>
           </div>
@@ -1783,7 +1783,7 @@ export default function App() {
           type="button"
           onClick={() => setMobileMenuOpen(false)}
           aria-label="Close navigation menu"
-          className="lg:hidden p-2 text-slate-400 hover:text-slate-100 rounded-lg cursor-pointer"
+          className="lg:hidden p-2 text-neutral-400 hover:text-white rounded-lg cursor-pointer"
         >
           <X className="w-4 h-4" />
         </button>
@@ -1803,7 +1803,7 @@ export default function App() {
           if (groupItems.length === 0) return null;
           return (
             <div key={group} className="space-y-1">
-              <div className="px-2.5 text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+              <div className="px-2.5 text-[10px] font-semibold uppercase tracking-wider text-neutral-400">
                 {group}
               </div>
               {groupItems.map((item) => {
@@ -1816,8 +1816,8 @@ export default function App() {
                     onClick={() => selectSection(item.id)}
                     className={`w-full min-h-[40px] px-2.5 py-2 rounded-lg flex items-center justify-between gap-2 text-xs font-medium transition-colors cursor-pointer ${
                       isActive
-                        ? 'bg-white/[0.1] text-slate-50'
-                        : 'text-slate-400 hover:text-slate-200 hover:bg-white/[0.04]'
+                        ? 'bg-white/[0.1] text-white'
+                        : 'text-neutral-400 hover:text-neutral-200 hover:bg-white/[0.04]'
                     }`}
                   >
                     <span className="flex items-center gap-2.5 truncate">
@@ -1825,15 +1825,15 @@ export default function App() {
                         className={`w-4 h-4 shrink-0 ${
                           isActive
                             ? item.id === 'admin'
-                              ? 'text-rose-400'
-                              : 'text-sky-400'
-                            : 'text-slate-500'
+                              ? 'text-red-400'
+                              : 'text-red-400'
+                            : 'text-neutral-400'
                         }`}
                       />
                       <span className="truncate">{item.label}</span>
                     </span>
                     {item.id === 'history' && dbStats.roundCount > 0 && (
-                      <span className="font-mono text-[10px] text-slate-400 tabular-nums shrink-0">
+                      <span className="font-mono text-[10px] text-neutral-400 tabular-nums shrink-0">
                         {dbStats.roundCount}
                       </span>
                     )}
@@ -1849,7 +1849,7 @@ export default function App() {
       <div className="p-3 border-t border-white/[0.08] space-y-2.5 shrink-0">
         <div className="px-2.5 py-2 rounded-lg bg-white/[0.03] border border-white/[0.06] space-y-1">
           <div className="flex items-center justify-between gap-2 text-[11px]">
-            <span className="font-semibold text-slate-200 truncate">
+            <span className="font-semibold text-neutral-200 truncate">
               {isAdminSession
                 ? 'Admin Access'
                 : accessSession.role === 'trial'
@@ -1859,16 +1859,16 @@ export default function App() {
             <span
               className={`font-mono text-[10px] tabular-nums shrink-0 ${
                 isAdminSession
-                  ? 'text-rose-400'
+                  ? 'text-red-400'
                   : accessSession.role === 'trial'
-                    ? 'text-amber-300'
-                    : 'text-emerald-400'
+                    ? 'text-red-300'
+                    : 'text-red-400'
               }`}
             >
               {remainingAccessText}
             </span>
           </div>
-          <div className="flex items-center justify-between text-[10px] font-mono text-slate-500 tabular-nums">
+          <div className="flex items-center justify-between text-[10px] font-mono text-neutral-400 tabular-nums">
             <span>{dbStats.ready ? 'SQLite Offline' : 'Local Store'}</span>
             <span>{analysis.values.length} active</span>
           </div>
@@ -1880,18 +1880,18 @@ export default function App() {
             onClick={() => setShowApkModal(true)}
             className={`min-h-[38px] inline-flex items-center justify-center gap-1.5 rounded-lg border px-2.5 py-2 text-[11px] font-medium transition-colors cursor-pointer ${
               updateInfo?.hasUpdate
-                ? 'bg-emerald-500/15 hover:bg-emerald-500/25 border-emerald-500/40 text-emerald-200'
-                : 'bg-[#121722] hover:bg-[#1A202E] border-white/[0.08] text-slate-200'
+                ? 'bg-red-500/15 hover:bg-red-500/25 border-red-500/40 text-red-200'
+                : 'bg-[#0D0D0D] hover:bg-[#181818] border-white/[0.08] text-neutral-200'
             }`}
           >
             {updateInfo?.hasUpdate ? (
               <>
-                <ArrowUpCircle className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                <ArrowUpCircle className="w-3.5 h-3.5 text-red-400 shrink-0" />
                 <span className="truncate">v{updateInfo.latestVersion}</span>
               </>
             ) : (
               <>
-                <Download className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                <Download className="w-3.5 h-3.5 text-neutral-400 shrink-0" />
                 <span className="truncate">Updates</span>
               </>
             )}
@@ -1900,7 +1900,7 @@ export default function App() {
           <button
             type="button"
             onClick={handleSignOut}
-            className="min-h-[38px] inline-flex items-center justify-center gap-1.5 rounded-lg border border-white/[0.08] bg-[#121722] hover:bg-rose-500/15 hover:border-rose-500/35 hover:text-rose-200 px-2.5 py-2 text-[11px] font-medium text-slate-300 transition-colors cursor-pointer"
+            className="min-h-[38px] inline-flex items-center justify-center gap-1.5 rounded-lg border border-white/[0.08] bg-[#0D0D0D] hover:bg-red-500/15 hover:border-red-500/35 hover:text-red-200 px-2.5 py-2 text-[11px] font-medium text-neutral-300 transition-colors cursor-pointer"
           >
             <LogOut className="w-3.5 h-3.5 shrink-0" />
             <span>Sign Out</span>
@@ -1911,7 +1911,7 @@ export default function App() {
   );
 
   return (
-    <div className="min-h-[100dvh] bg-[#0B0E14] text-slate-100 flex safe-x">
+    <div className="min-h-[100dvh] bg-[#000000] text-white flex safe-x">
       {/* Desktop 240px Sticky Left Sidebar */}
       <aside className="hidden lg:block w-60 shrink-0 sticky top-0 h-[100dvh]">
         {renderSidebarNav()}
@@ -1935,14 +1935,14 @@ export default function App() {
       {/* Main Workspace Column */}
       <div className="flex-1 min-w-0 flex flex-col">
         {/* Top Bar (safe-area aware so status bar never overlaps header) */}
-        <header className="sticky top-0 z-30 bg-[#0B0E14]/95 backdrop-blur-md border-b border-white/[0.08] safe-top">
+        <header className="sticky top-0 z-30 bg-[#000000]/95 backdrop-blur-md border-b border-white/[0.08] safe-top">
           <div className="h-14 px-4 sm:px-6 flex items-center justify-between gap-4">
             <div className="flex items-center gap-3 min-w-0">
               <button
                 type="button"
                 onClick={() => setMobileMenuOpen(true)}
                 aria-label="Open navigation menu"
-                className="lg:hidden min-w-[40px] min-h-[40px] -ml-1.5 flex items-center justify-center rounded-lg text-slate-300 hover:bg-white/[0.06] cursor-pointer"
+                className="lg:hidden min-w-[40px] min-h-[40px] -ml-1.5 flex items-center justify-center rounded-lg text-neutral-300 hover:bg-white/[0.06] cursor-pointer"
               >
                 <Menu className="w-5 h-5" />
               </button>
@@ -1954,11 +1954,11 @@ export default function App() {
                   referrerPolicy="no-referrer"
                   className="lg:hidden w-7 h-7 rounded-md bg-black border border-white/[0.12] object-cover shrink-0"
                 />
-                <span className="text-slate-500 hidden sm:inline">
+                <span className="text-neutral-400 hidden sm:inline">
                   Aviator Predict
                 </span>
-                <span className="text-slate-600 hidden sm:inline">/</span>
-                <span className="font-semibold text-slate-100 truncate">
+                <span className="text-neutral-600 hidden sm:inline">/</span>
+                <span className="font-semibold text-white truncate">
                   {currentNav.label}
                 </span>
               </div>
@@ -1966,7 +1966,7 @@ export default function App() {
 
             <div className="flex items-center gap-2 shrink-0">
               {accessSession.role === 'trial' && (
-                <div className="hidden sm:inline-flex items-center gap-1.5 text-xs font-mono text-amber-300 tabular-nums pr-1">
+                <div className="hidden sm:inline-flex items-center gap-1.5 text-xs font-mono text-red-300 tabular-nums pr-1">
                   <Clock className="w-3.5 h-3.5 shrink-0" />
                   <span>Trial · {remainingAccessText}</span>
                 </div>
@@ -1975,7 +1975,7 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => selectSection('admin')}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-rose-200 bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/35 rounded-lg transition-colors whitespace-nowrap cursor-pointer"
+                  className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-red-200 bg-red-500/15 hover:bg-red-500/25 border border-red-500/35 rounded-lg transition-colors whitespace-nowrap cursor-pointer"
                 >
                   <KeyRound className="w-3.5 h-3.5" />
                   <span>Admin Panel</span>
@@ -1985,50 +1985,53 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => selectSection('guide')}
-                  className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 text-xs font-medium text-sky-200 bg-[#121722] hover:bg-[#1A202E] border border-sky-400/25 rounded-lg transition-colors whitespace-nowrap cursor-pointer"
+                  className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-red-200 bg-[#0D0D0D] hover:bg-[#181818] border border-red-400/25 rounded-lg transition-colors whitespace-nowrap cursor-pointer"
                 >
-                  <BookOpen className="w-3.5 h-3.5 text-sky-400" />
-                  <span className="hidden sm:inline">How to Use</span>
-                  <span className="sm:hidden">Guide</span>
+                  <BookOpen className="w-3.5 h-3.5 text-red-400" />
+                  <span>How to Use</span>
                 </button>
               )}
-              {overlaySupported && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (!overlayPermissionGranted) {
-                      void handleRequestOverlayPermission();
-                    } else if (overlayRunning) {
-                      void handleStopFloatingOverlay();
-                    } else {
-                      void handleStartFloatingOverlay();
-                    }
-                  }}
-                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg border transition-colors whitespace-nowrap cursor-pointer ${
-                    overlayRunning
-                      ? 'bg-emerald-500/20 border-emerald-400/40 text-emerald-200'
-                      : !overlayPermissionGranted
-                        ? 'bg-amber-400/15 border-amber-400/35 text-amber-200'
-                        : 'bg-[#121722] hover:bg-[#1A202E] border-white/[0.1] text-sky-300'
-                  }`}
-                >
-                  <Layers className="w-3.5 h-3.5" />
-                  <span>
-                    {overlayRunning
+              <button
+                type="button"
+                onClick={() => {
+                  if (!overlaySupported) {
+                    setShowApkModal(true);
+                    return;
+                  }
+                  if (!overlayPermissionGranted) {
+                    void handleRequestOverlayPermission();
+                  } else if (overlayRunning) {
+                    void handleStopFloatingOverlay();
+                  } else {
+                    void handleStartFloatingOverlay();
+                  }
+                }}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg border transition-colors whitespace-nowrap cursor-pointer ${
+                  overlaySupported && overlayRunning
+                    ? 'bg-red-500/20 border-red-400/40 text-red-200'
+                    : overlaySupported && !overlayPermissionGranted
+                      ? 'bg-red-400/15 border-red-400/35 text-red-200'
+                      : 'bg-[#0D0D0D] hover:bg-[#181818] border-white/[0.1] text-red-300'
+                }`}
+              >
+                <Layers className="w-3.5 h-3.5" />
+                <span>
+                  {overlaySupported
+                    ? overlayRunning
                       ? 'Overlay On'
                       : !overlayPermissionGranted
                         ? 'Allow Overlay'
-                        : 'Float'}
-                  </span>
-                </button>
-              )}
+                        : 'Float'
+                    : 'Float'}
+                </span>
+              </button>
               {activeSection !== 'scientific' && (
                 <button
                   type="button"
                   onClick={() => selectSection('scientific')}
-                  className="hidden md:inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-200 bg-[#121722] hover:bg-[#1A202E] border border-white/[0.08] rounded-lg transition-colors whitespace-nowrap cursor-pointer"
+                  className="hidden md:inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-neutral-200 bg-[#0D0D0D] hover:bg-[#181818] border border-white/[0.08] rounded-lg transition-colors whitespace-nowrap cursor-pointer"
                 >
-                  <FlaskConical className="w-3.5 h-3.5 text-sky-400" />
+                  <FlaskConical className="w-3.5 h-3.5 text-red-400" />
                   Scientific Lab
                 </button>
               )}
@@ -2036,7 +2039,7 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => selectSection('add')}
-                  className="px-3 py-1.5 text-xs font-medium text-slate-200 bg-[#121722] hover:bg-[#1A202E] border border-white/[0.08] rounded-lg transition-colors whitespace-nowrap cursor-pointer"
+                  className="px-3 py-1.5 text-xs font-medium text-neutral-200 bg-[#0D0D0D] hover:bg-[#181818] border border-white/[0.08] rounded-lg transition-colors whitespace-nowrap cursor-pointer"
                 >
                   + Add Results
                 </button>
@@ -2045,7 +2048,7 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => selectSection('scanner')}
-                  className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-950 bg-slate-100 hover:bg-white rounded-lg transition-colors whitespace-nowrap cursor-pointer"
+                  className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-black bg-white hover:bg-neutral-200 rounded-lg transition-colors whitespace-nowrap cursor-pointer"
                 >
                   <Camera className="w-3.5 h-3.5" />
                   Scan Screenshot
@@ -2059,10 +2062,10 @@ export default function App() {
         <main className="flex-1 w-full max-w-[1200px] mx-auto px-4 sm:px-6 pt-5 pb-[calc(2rem+env(safe-area-inset-bottom,0px))] space-y-5">
           {/* In-App APK Update Banner (Downloads & Installs Directly Inside APK) */}
           {updateInfo?.hasUpdate && !dismissedUpdateBanner && (
-            <div className="rounded-xl bg-emerald-500/10 border border-emerald-500/30 px-4 py-3 space-y-2.5">
+            <div className="rounded-xl bg-red-500/10 border border-red-500/30 px-4 py-3 space-y-2.5">
               <div className="flex flex-wrap items-center justify-between gap-3">
-                <div className="flex items-center gap-2.5 text-xs sm:text-sm text-emerald-100">
-                  <ArrowUpCircle className="h-4 w-4 text-emerald-400 shrink-0" />
+                <div className="flex items-center gap-2.5 text-xs sm:text-sm text-red-100">
+                  <ArrowUpCircle className="h-4 w-4 text-red-400 shrink-0" />
                   <span>
                     <span className="font-semibold">
                       Aviator Predict v{updateInfo.latestVersion}
@@ -2080,7 +2083,7 @@ export default function App() {
                         updateInfo.latestVersion
                       );
                     }}
-                    className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-400 hover:bg-emerald-300 disabled:opacity-60 text-slate-950 font-semibold text-xs px-3 py-1.5 transition-colors cursor-pointer whitespace-nowrap"
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-red-600 hover:bg-red-500 disabled:opacity-60 text-white font-semibold text-xs px-3 py-1.5 transition-colors cursor-pointer whitespace-nowrap"
                   >
                     {inAppUpdateProgress?.stage === 'downloading' ? (
                       <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -2097,7 +2100,7 @@ export default function App() {
                     type="button"
                     onClick={() => setDismissedUpdateBanner(true)}
                     aria-label="Dismiss update notification"
-                    className="rounded-lg p-1 text-emerald-200/70 hover:text-emerald-100 hover:bg-white/[0.06] cursor-pointer"
+                    className="rounded-lg p-1 text-red-200/70 hover:text-red-100 hover:bg-white/[0.06] cursor-pointer"
                   >
                     <X className="h-4 w-4" />
                   </button>
@@ -2110,7 +2113,7 @@ export default function App() {
                     inAppUpdateProgress.stage === 'installing') && (
                     <div className="h-1.5 rounded-full bg-white/[0.08] overflow-hidden">
                       <div
-                        className="h-full bg-emerald-400 transition-all duration-150"
+                        className="h-full bg-red-400 transition-all duration-150"
                         style={{ width: `${inAppUpdateProgress.percent}%` }}
                       />
                     </div>
@@ -2118,10 +2121,10 @@ export default function App() {
                   <div
                     className={`font-mono text-[11px] tabular-nums ${
                       inAppUpdateProgress.stage === 'error'
-                        ? 'text-rose-300'
+                        ? 'text-red-300'
                         : inAppUpdateProgress.stage === 'permission'
-                          ? 'text-amber-200'
-                          : 'text-emerald-200/90'
+                          ? 'text-red-200'
+                          : 'text-red-200/90'
                     }`}
                   >
                     {inAppUpdateProgress.message}
@@ -2143,7 +2146,7 @@ export default function App() {
             <div className="flex flex-wrap items-end justify-between gap-3">
               <div className="space-y-1">
                 <h1
-                  className={`font-semibold tracking-tight text-slate-50 [text-wrap:balance] ${
+                  className={`font-semibold tracking-tight text-white [text-wrap:balance] ${
                     activeSection === 'live'
                       ? 'text-lg sm:text-xl'
                       : 'text-xl sm:text-2xl'
@@ -2152,7 +2155,7 @@ export default function App() {
                   {currentNav.label}
                 </h1>
                 {activeSection !== 'live' && (
-                  <p className="text-xs sm:text-sm text-slate-400 max-w-3xl">
+                  <p className="text-xs sm:text-sm text-neutral-400 max-w-3xl">
                     {currentNav.description}
                   </p>
                 )}
@@ -2179,15 +2182,15 @@ export default function App() {
               <div className="space-y-4 sm:space-y-5">
                 {/* Executive Overview KPI Strip (Zero Wrapping / Zero Truncated Buttons) */}
                 <section className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-3">
-                  <div className="bg-[#121722] border border-white/[0.08] rounded-xl px-3.5 py-3">
-                    <div className="text-[11px] text-slate-400 truncate">
+                  <div className="bg-[#0D0D0D] border border-white/[0.08] rounded-xl px-3.5 py-3">
+                    <div className="text-[11px] text-neutral-400 truncate">
                       Saved Rounds
                     </div>
                     <div className="mt-1 flex items-baseline justify-between gap-2">
-                      <span className="font-mono text-lg font-bold text-slate-50 tabular-nums">
+                      <span className="font-mono text-lg font-bold text-white tabular-nums">
                         {analysis.values.length.toLocaleString()}
                       </span>
-                      <span className="font-mono text-[11px] text-slate-400 whitespace-nowrap shrink-0">
+                      <span className="font-mono text-[11px] text-neutral-400 whitespace-nowrap shrink-0">
                         {analysis.values.length === 0
                           ? 'Empty'
                           : isSampleData
@@ -2197,12 +2200,12 @@ export default function App() {
                     </div>
                   </div>
 
-                  <div className="bg-[#121722] border border-white/[0.08] rounded-xl px-3.5 py-3">
-                    <div className="text-[11px] text-slate-400 truncate">
+                  <div className="bg-[#0D0D0D] border border-white/[0.08] rounded-xl px-3.5 py-3">
+                    <div className="text-[11px] text-neutral-400 truncate">
                       Range Hit Rate
                     </div>
                     <div className="mt-1 flex items-baseline justify-between gap-2">
-                      <span className="font-mono text-lg font-bold text-emerald-300 tabular-nums">
+                      <span className="font-mono text-lg font-bold text-red-300 tabular-nums">
                         {liveTotalVerif > 0
                           ? `${((liveRangeHits / liveTotalVerif) * 100).toFixed(0)}%`
                           : closestInfo?.walkForwardHitRatePct !== null &&
@@ -2210,7 +2213,7 @@ export default function App() {
                             ? `${closestInfo.walkForwardHitRatePct.toFixed(0)}%`
                             : '—'}
                       </span>
-                      <span className="font-mono text-[11px] text-slate-400 tabular-nums whitespace-nowrap shrink-0">
+                      <span className="font-mono text-[11px] text-neutral-400 tabular-nums whitespace-nowrap shrink-0">
                         {liveTotalVerif > 0
                           ? `${liveRangeHits}/${liveTotalVerif} live`
                           : closestInfo && closestInfo.walkForwardSteps > 0
@@ -2220,37 +2223,37 @@ export default function App() {
                     </div>
                   </div>
 
-                  <div className="bg-[#121722] border border-white/[0.08] rounded-xl px-3.5 py-3">
-                    <div className="text-[11px] text-slate-400 truncate">
+                  <div className="bg-[#0D0D0D] border border-white/[0.08] rounded-xl px-3.5 py-3">
+                    <div className="text-[11px] text-neutral-400 truncate">
                       Last {recent20.length || 20} ≥ 2.00x
                     </div>
                     <div className="mt-1 flex items-baseline justify-between gap-2">
-                      <span className="font-mono text-lg font-bold text-slate-50 tabular-nums">
+                      <span className="font-mono text-lg font-bold text-white tabular-nums">
                         {recentAbove2xPct !== null
                           ? `${recentAbove2xPct.toFixed(0)}%`
                           : '—'}
                       </span>
-                      <span className="font-mono text-[11px] text-slate-400 tabular-nums whitespace-nowrap shrink-0">
+                      <span className="font-mono text-[11px] text-neutral-400 tabular-nums whitespace-nowrap shrink-0">
                         Ref 48.5%
                       </span>
                     </div>
                   </div>
 
-                  <div className="bg-[#121722] border border-white/[0.08] rounded-xl px-3.5 py-3">
-                    <div className="text-[11px] text-slate-400 truncate">
+                  <div className="bg-[#0D0D0D] border border-white/[0.08] rounded-xl px-3.5 py-3">
+                    <div className="text-[11px] text-neutral-400 truncate">
                       Since Pink (10x+)
                     </div>
                     <div className="mt-1 flex items-baseline justify-between gap-2">
                       <span
                         className={`font-mono text-lg font-bold tabular-nums ${
                           rhythmInfo?.pinkWatchLevel === 'high'
-                            ? 'text-pink-300'
-                            : 'text-slate-50'
+                            ? 'text-red-300'
+                            : 'text-white'
                         }`}
                       >
                         {rhythmInfo ? `${rhythmInfo.roundsSincePink}` : '—'}
                       </span>
-                      <span className="font-mono text-[11px] text-slate-400 tabular-nums whitespace-nowrap shrink-0">
+                      <span className="font-mono text-[11px] text-neutral-400 tabular-nums whitespace-nowrap shrink-0">
                         {rhythmInfo?.avgPinkGap != null
                           ? `Avg ${rhythmInfo.avgPinkGap.toFixed(1)}`
                           : 'Avg ~10'}
@@ -2262,12 +2265,12 @@ export default function App() {
                 {/* Primary Pro 12-Col Workspace (Single-Col Fast Stack on Mobile) */}
                 <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
                   {/* Left 7 Cols: Upload / Refresh / Add Odd + Immediate Prediction */}
-                  <section className="lg:col-span-7 bg-[#121722] border border-white/[0.09] rounded-xl overflow-hidden">
+                  <section className="lg:col-span-7 bg-[#0D0D0D] border border-white/[0.09] rounded-xl overflow-hidden">
                     {/* Clean Input Header + Primary Upload / Refresh Row */}
                     <div className="px-4 sm:px-5 py-3.5 border-b border-white/[0.07] space-y-3">
                       <div className="flex items-center justify-between gap-3">
                         <div className="flex items-center gap-2.5 min-w-0">
-                          <div className="w-9 h-9 rounded-lg bg-[#0B0E14] border border-white/[0.08] flex items-center justify-center text-sky-400 shrink-0">
+                          <div className="w-9 h-9 rounded-lg bg-[#000000] border border-white/[0.08] flex items-center justify-center text-red-400 shrink-0">
                             {screenshotStatus?.state === 'extracting' ? (
                               <Loader2 className="w-4 h-4 animate-spin" />
                             ) : (
@@ -2275,10 +2278,10 @@ export default function App() {
                             )}
                           </div>
                           <div className="min-w-0">
-                            <h1 className="text-sm sm:text-base font-semibold text-slate-50 leading-tight tracking-tight">
+                            <h1 className="text-sm sm:text-base font-semibold text-white leading-tight tracking-tight">
                               Quick Entry &amp; Forecast
                             </h1>
-                            <p className="text-xs text-slate-400">
+                            <p className="text-xs text-neutral-400">
                               {screenshotStatus?.state === 'extracting'
                                 ? ocrProgressText
                                 : 'Upload screenshot or type odd'}
@@ -2305,7 +2308,7 @@ export default function App() {
                           type="button"
                           disabled={screenshotStatus?.state === 'extracting'}
                           onClick={() => dashboardFileRef.current?.click()}
-                          className="flex-1 min-h-[44px] inline-flex items-center justify-center gap-2 px-4 py-2 text-xs font-semibold text-slate-950 bg-slate-100 hover:bg-white disabled:opacity-50 rounded-lg transition-colors cursor-pointer whitespace-nowrap"
+                          className="flex-1 min-h-[44px] inline-flex items-center justify-center gap-2 px-4 py-2 text-xs font-semibold text-black bg-white hover:bg-neutral-200 disabled:opacity-50 rounded-lg transition-colors cursor-pointer whitespace-nowrap"
                         >
                           <Camera className="w-4 h-4 shrink-0" />
                           <span>
@@ -2319,7 +2322,7 @@ export default function App() {
                           onClick={handleRefreshSession}
                           title="Clear saved sequence and start fresh from new upload"
                           aria-label="Refresh and clear saved sequence"
-                          className="min-h-[44px] px-3.5 py-2 inline-flex items-center justify-center gap-1.5 text-xs font-medium text-slate-200 bg-[#0B0E14] hover:bg-white/[0.08] border border-white/[0.1] rounded-lg transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                          className="min-h-[44px] px-3.5 py-2 inline-flex items-center justify-center gap-1.5 text-xs font-medium text-neutral-200 bg-[#000000] hover:bg-white/[0.08] border border-white/[0.1] rounded-lg transition-colors cursor-pointer whitespace-nowrap shrink-0"
                         >
                           <RefreshCw className="w-3.5 h-3.5 shrink-0" />
                           <span>Refresh</span>
@@ -2366,7 +2369,7 @@ export default function App() {
                                 }}
                                 placeholder="Type odd (e.g. 1.74)"
                                 aria-label="Type one or more Aviator odds"
-                                className="w-full h-11 bg-[#0B0E14] border border-white/[0.12] focus:border-sky-400/70 rounded-lg px-3.5 pr-16 font-mono text-sm text-slate-100 placeholder:text-slate-500 tabular-nums focus:outline-none transition-colors"
+                                className="w-full h-11 bg-[#000000] border border-white/[0.12] focus:border-red-400/70 rounded-lg px-3.5 pr-16 font-mono text-sm text-white placeholder:text-neutral-400 tabular-nums focus:outline-none transition-colors"
                               />
                               {singlePreviewColor ? (
                                 <span
@@ -2375,7 +2378,7 @@ export default function App() {
                                   {singlePreviewColor}
                                 </span>
                               ) : parsed.length > 1 ? (
-                                <span className="absolute right-3 top-1/2 -translate-y-1/2 font-mono text-[11px] text-slate-400 tabular-nums">
+                                <span className="absolute right-3 top-1/2 -translate-y-1/2 font-mono text-[11px] text-neutral-400 tabular-nums">
                                   {parsed.length} odds
                                 </span>
                               ) : null}
@@ -2383,7 +2386,7 @@ export default function App() {
                             <button
                               type="submit"
                               disabled={parsed.length === 0}
-                              className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-semibold text-slate-950 bg-emerald-400 hover:bg-emerald-300 disabled:opacity-40 disabled:bg-white/[0.1] disabled:text-slate-300 rounded-lg transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                              className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-red-600 hover:bg-red-500 disabled:opacity-40 disabled:bg-white/[0.1] disabled:text-neutral-300 rounded-lg transition-colors cursor-pointer whitespace-nowrap shrink-0"
                             >
                               <PlusCircle className="w-4 h-4 shrink-0" />
                               <span>
@@ -2398,13 +2401,13 @@ export default function App() {
 
                       {/* Refresh Confirmation Banner (with 1-Tap Undo Restore) */}
                       {refreshNotice && (
-                        <div className="rounded-lg bg-sky-500/10 border border-sky-500/25 px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs text-sky-200">
+                        <div className="rounded-lg bg-red-500/10 border border-red-500/25 px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs text-red-200">
                           <span className="leading-snug">{refreshNotice}</span>
                           {refreshBackupRef.current && (
                             <button
                               type="button"
                               onClick={handleUndoRefreshSession}
-                              className="px-2.5 py-1 rounded bg-white/[0.1] hover:bg-white/[0.16] text-slate-100 font-medium whitespace-nowrap shrink-0 cursor-pointer"
+                              className="px-2.5 py-1 rounded bg-white/[0.1] hover:bg-white/[0.16] text-white font-medium whitespace-nowrap shrink-0 cursor-pointer"
                             >
                               Undo
                             </button>
@@ -2414,16 +2417,16 @@ export default function App() {
 
                       {/* Compact Upload Error Notice */}
                       {screenshotStatus?.state === 'error' && (
-                        <div className="rounded-lg bg-rose-500/10 border border-rose-500/25 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-rose-200">
+                        <div className="rounded-lg bg-red-500/10 border border-red-500/25 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-red-200">
                           <div className="flex items-center gap-2">
-                            <AlertCircle className="w-4 h-4 text-rose-400 shrink-0" />
+                            <AlertCircle className="w-4 h-4 text-red-400 shrink-0" />
                             <span>{screenshotStatus.errorMessage}</span>
                           </div>
                           {lastUploadRef.current && (
                             <button
                               type="button"
                               onClick={handleRetryScreenshot}
-                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-white/[0.08] hover:bg-white/[0.14] text-slate-100 cursor-pointer"
+                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-white/[0.08] hover:bg-white/[0.14] text-white cursor-pointer"
                             >
                               <RotateCcw className="w-3 h-3" />
                               Retry
@@ -2443,7 +2446,7 @@ export default function App() {
                       />
 
                       {screenshotStatus?.state === 'success' && (
-                        <div className="flex items-center justify-between gap-2 text-[11px] font-mono text-emerald-300 px-1">
+                        <div className="flex items-center justify-between gap-2 text-[11px] font-mono text-red-300 px-1">
                           <span className="truncate">
                             Read {screenshotStatus.extractedCount} odds ·{' '}
                             {screenshotStatus.orderNote}
@@ -2452,7 +2455,7 @@ export default function App() {
                             type="button"
                             onClick={handleDismissScreenshot}
                             aria-label="Dismiss scan summary"
-                            className="text-emerald-300/70 hover:text-emerald-200 cursor-pointer shrink-0"
+                            className="text-red-300/70 hover:text-red-200 cursor-pointer shrink-0"
                           >
                             <X className="w-3.5 h-3.5" />
                           </button>
@@ -2464,16 +2467,16 @@ export default function App() {
                         <button
                           type="button"
                           onClick={() => setShowFullDashboard((prev) => !prev)}
-                          className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-300 hover:text-slate-50 transition-colors cursor-pointer whitespace-nowrap"
+                          className="inline-flex items-center gap-1.5 text-xs font-medium text-neutral-300 hover:text-white transition-colors cursor-pointer whitespace-nowrap"
                         >
                           {showFullDashboard ? (
                             <>
-                              <ChevronUp className="w-4 h-4 text-sky-400" />
+                              <ChevronUp className="w-4 h-4 text-red-400" />
                               Hide Full Charts
                             </>
                           ) : (
                             <>
-                              <ChevronDown className="w-4 h-4 text-sky-400" />
+                              <ChevronDown className="w-4 h-4 text-red-400" />
                               Full Analysis &amp; Charts
                             </>
                           )}
@@ -2484,7 +2487,7 @@ export default function App() {
                             <button
                               type="button"
                               onClick={handleUndoLastOdd}
-                              className="inline-flex items-center gap-1 text-slate-400 hover:text-slate-100 transition-colors cursor-pointer whitespace-nowrap"
+                              className="inline-flex items-center gap-1 text-neutral-400 hover:text-white transition-colors cursor-pointer whitespace-nowrap"
                             >
                               <RotateCcw className="w-3 h-3" />
                               Undo Last
@@ -2493,7 +2496,7 @@ export default function App() {
                           <button
                             type="button"
                             onClick={() => selectSection('scanner')}
-                            className="text-slate-400 hover:text-slate-100 transition-colors cursor-pointer whitespace-nowrap"
+                            className="text-neutral-400 hover:text-white transition-colors cursor-pointer whitespace-nowrap"
                           >
                             Edit Scanned
                           </button>
