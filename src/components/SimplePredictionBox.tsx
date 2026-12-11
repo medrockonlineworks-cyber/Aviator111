@@ -27,7 +27,9 @@ export const SimplePredictionBox: React.FC<SimplePredictionBoxProps> = ({
   if (!prediction) {
     return (
       <div className="rounded-xl bg-black/85 border border-white/[0.15] p-4 text-xs text-neutral-300">
-        Upload a screenshot or add at least 2 odds above to see the next prediction.
+        {roundCount === 0 && !isSampleData
+          ? 'Refreshing mode active — upload an odd image or add/track at least 2 odds to see the next prediction.'
+          : 'Upload a screenshot or add at least 2 odds above to see the next prediction.'}
       </div>
     );
   }

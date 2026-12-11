@@ -86,10 +86,10 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
       <div className="px-6 py-4 border-b border-white/[0.15] flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="text-base font-semibold text-white">
-            SQLite Round History Ledger
+            Round History Ledger
           </h2>
           <p className="text-xs text-neutral-300 mt-0.5 font-mono tabular-nums">
-            {totalMatched.toLocaleString()} matching rounds · newest at top · offline SQLite
+            {totalMatched.toLocaleString()} matching rounds · newest at top · offline storage
           </p>
         </div>
         <button

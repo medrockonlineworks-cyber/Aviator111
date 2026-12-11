@@ -98,7 +98,7 @@ export const ScreenshotScannerView: React.FC<ScreenshotScannerViewProps> = ({
       if (autoPredict) {
         onConfirmNumbers(ocr.numbers, importMode);
         setSavedNotice(
-          `Extracted ${ocr.numbers.length} multipliers in ${speedLabel} (${engineLabel}), saved to SQLite, and ran all analysis methods below.`
+          `Extracted ${ocr.numbers.length} multipliers in ${speedLabel} (${engineLabel}), saved to history, and ran all analysis methods below.`
         );
       }
 
@@ -190,7 +190,7 @@ export const ScreenshotScannerView: React.FC<ScreenshotScannerViewProps> = ({
         importMode === 'merge'
           ? 'merged with duplicate removal'
           : 'replaced active sequence'
-      }) into SQLite — all methods updated below.`
+      }) into history — all methods updated below.`
     );
     setPending(null);
   };
@@ -212,7 +212,7 @@ export const ScreenshotScannerView: React.FC<ScreenshotScannerViewProps> = ({
               Screenshot Upload &amp; Instant All-Method Prediction
             </h2>
             <p className="text-xs text-neutral-300 mt-0.5">
-              Upload, drop, or paste (Ctrl+V) an Aviator history screenshot. Runs online Vision OCR or on-device APK OCR, deduplicates, saves to SQLite, and computes the prediction &amp; range across all methods.
+              Upload, drop, or paste (Ctrl+V) an Aviator history screenshot. Runs online Vision OCR or on-device APK OCR, deduplicates, saves to history, and computes the prediction &amp; range across all methods.
             </p>
           </div>
 
@@ -309,7 +309,7 @@ export const ScreenshotScannerView: React.FC<ScreenshotScannerViewProps> = ({
               <p className="text-xs text-neutral-300 mt-0.5">
                 {autoPredict
                   ? 'Instantly runs Color Pattern, Number Sequence, Pareto 97% RTP & Adaptive Ensemble'
-                  : 'Review and edit every extracted multiplier before saving to SQLite'}
+                  : 'Review and edit every extracted multiplier before saving to history'}
               </p>
             </div>
           </div>

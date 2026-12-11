@@ -21,35 +21,67 @@ interface GuideStep {
 const GUIDE_STEPS: GuideStep[] = [
   {
     step: 1,
-    title: 'Tap "Float" in the Top Bar',
+    title: 'First, Log In Using the Free Trial',
     caption:
-      'Open Aviator Predict and tap the Float button at the top of the screen to launch the floating overlay window.',
-    imageSrc: '/assets/aistudio/IMG_20261211_131604_996_8022c94c.jpg',
-    imageAlt: 'Step 1: Tap the Float button in the top bar',
+      'Open Aviator Predict and tap "Start 3-Hour Free Trial" on the login screen (or unlock with your Admin password) to enter the app.',
+    imageSrc: '/assets/aistudio/IMG_20261211_152646_031_6fba2299.jpg',
+    imageAlt: 'Step 1: Tap Start 3-Hour Free Trial on the login screen',
   },
   {
     step: 2,
-    title: 'Tap "Auto" on the Floating Screen',
+    title: 'Tap "Allow Overlay" in the Top Bar',
     caption:
-      'Once the floating Aviator screen appears, tap Auto so it can automatically scan the game history bar as each round crashes.',
-    imageSrc: '/assets/aistudio/IMG_20261211_131606_545_468d3f14.jpg',
-    imageAlt: 'Step 2: Tap Auto inside the floating overlay window',
+      'Once inside the dashboard, tap the amber "Allow Overlay" button at the top to open Android overlay permission settings.',
+    imageSrc: '/assets/aistudio/IMG_20261211_152646_419_1139dfdc.jpg',
+    imageAlt: 'Step 2: Tap Allow Overlay in the top bar',
   },
   {
     step: 3,
-    title: 'Choose "A single app" & Tap "Start"',
+    title: 'Turn On "Allow display over other apps"',
     caption:
-      'When Android asks to start recording or casting, select "A single app" and tap Start to continue.',
-    imageSrc: '/assets/aistudio/IMG_20261211_131609_121_9a316480.jpg',
-    imageAlt: 'Step 3: Choose A single app and tap Start',
+      'Switch on the toggle for Aviator Predict so the floating window can stay visible on top of your Aviator game.',
+    imageSrc: '/assets/aistudio/IMG_20261211_152646_012_5cffede3.jpg',
+    imageAlt: 'Step 3: Toggle Allow display over other apps ON',
   },
   {
     step: 4,
-    title: 'Choose Your Game App or Browser',
+    title: 'Click "Float" in the Top Bar',
     caption:
-      'Pick the browser (such as Chrome) or app where you play Aviator. Place the floating screen over the game — it will automatically track history and suggest the next approximate odd.',
-    imageSrc: '/assets/aistudio/IMG_20261211_131610_819_5d2894fa.jpg',
-    imageAlt: 'Step 4: Select Chrome or your Aviator game app',
+      'Return to the app and tap the "Float" button in the top header to launch the floating Aviator overlay screen.',
+    imageSrc: '/assets/aistudio/IMG_20261211_152646_558_ec0c4ec2.jpg',
+    imageAlt: 'Step 4: Click the Float button in the top bar',
+  },
+  {
+    step: 5,
+    title: 'Click "Auto" on the Floating Screen',
+    caption:
+      'Tap the "Auto" button inside the floating window so the app can automatically scan new crash results as they appear.',
+    imageSrc: '/assets/aistudio/IMG_20261211_152646_281_c85cb65b.jpg',
+    imageAlt: 'Step 5: Click Auto on the floating screen',
+  },
+  {
+    step: 6,
+    title: 'Choose "A single app" & Tap "Start"',
+    caption:
+      'When Android prompts you to start recording or casting, make sure "A single app" is selected and tap "Start".',
+    imageSrc: '/assets/aistudio/IMG_20261211_152646_516_a039dcbb.jpg',
+    imageAlt: 'Step 6: Choose A single app and tap Start',
+  },
+  {
+    step: 7,
+    title: 'Choose the App or Browser Where You Play',
+    caption:
+      'Pick the browser (such as Chrome) or betting app where you play Aviator so Auto-Record only watches your game screen.',
+    imageSrc: '/assets/aistudio/IMG_20261211_152646_646_387f00e4.jpg',
+    imageAlt: 'Step 7: Select Chrome or your Aviator game app',
+  },
+  {
+    step: 8,
+    title: 'Place the Floating Screen on Your Aviator Game',
+    caption:
+      'Keep the floating screen positioned on the game without covering the top history strip. It automatically tracks history and suggests approximate upcoming odds.',
+    imageSrc: '/assets/aistudio/IMG_20261211_152646_121_11ae60b4.jpg',
+    imageAlt: 'Step 8: Floating screen running Auto mode over the Aviator game',
   },
 ];
 
@@ -80,13 +112,13 @@ export const HowToUseGuideView: React.FC<HowToUseGuideViewProps> = ({
           <div className="space-y-1.5 max-w-2xl">
             <div className="flex items-center gap-2 text-red-400 text-xs font-semibold uppercase tracking-wider">
               <BookOpen className="w-4 h-4 shrink-0" />
-              <span>Best Way to Use the APK</span>
+              <span>How to Use This APK Best</span>
             </div>
             <h2 className="text-lg sm:text-xl font-bold tracking-tight text-white">
-              4-Step Live Floating Setup
+              Complete 8-Step Setup &amp; Live Floating Guide
             </h2>
             <p className="text-sm text-neutral-300 leading-relaxed">
-              Follow these four steps to connect the floating screen to your Aviator game app or browser. Once active, place the floating window on your game — it tracks round history automatically and updates approximate next-round suggestions in real time.
+              Log in with the free trial, allow overlay permissions, tap Float then Auto, choose a single app (your game app or browser), and place the floating screen over Aviator. It automatically tracks round history and suggests approximate future results in real time.
             </p>
           </div>
 
@@ -118,7 +150,7 @@ export const HowToUseGuideView: React.FC<HowToUseGuideViewProps> = ({
         </div>
       </section>
 
-      {/* 4 Visual Step Cards */}
+      {/* 8 Visual Step Cards */}
       <section className="grid grid-cols-1 md:grid-cols-2 gap-5">
         {GUIDE_STEPS.map((item, idx) => (
           <article
@@ -174,17 +206,17 @@ export const HowToUseGuideView: React.FC<HowToUseGuideViewProps> = ({
             <span>Follow &amp; Notice the Pink Time</span>
           </div>
           <p className="text-xs sm:text-sm text-neutral-300 leading-relaxed">
-            Keep an eye on the <span className="font-semibold text-pink-300">Pink Time</span> alert that appears below the Range inside the floating screen. It tracks Pink crash times silently in the background and works most of the time, though not always — treat it as a helpful timing cue rather than a guarantee.
+            Make sure to follow and notice the <span className="font-semibold text-pink-300">Pink Time</span> cue that appears inside the floating screen. It does not hit every single time, but it works well as a real-time timing guide when Pink cycles line up.
           </p>
         </div>
 
         <div className="rounded-2xl bg-black/75 backdrop-blur-md border border-amber-500/30 p-4 sm:p-5 space-y-2">
           <div className="flex items-center gap-2 text-amber-300 text-xs font-semibold">
             <AlertTriangle className="w-4 h-4 shrink-0" />
-            <span>Approximate Analysis Only</span>
+            <span>Approximate Analysis — Not Exact Prediction</span>
           </div>
           <p className="text-xs sm:text-sm text-neutral-300 leading-relaxed">
-            Place the floating screen directly over your Aviator game without blocking the top history bar. It automatically tracks every round and suggests the most probable upcoming color and range — it is an <span className="font-semibold text-white">approximate statistical analysis</span>, not an exact prediction of each round.
+            Place the floating screen on your Aviator game without blocking the top multiplier row. It automatically reads round history and suggests upcoming odds as an <span className="font-semibold text-white">approximate statistical analysis</span>, not an exact prediction.
           </p>
         </div>
       </section>

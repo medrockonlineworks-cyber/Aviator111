@@ -175,7 +175,7 @@ const NAV_SECTIONS: NavSectionItem[] = [
     group: 'Overview',
     icon: Radio,
     description:
-      'Compact split-screen round logger synchronized to SQLite with instant next-round statistical updates.',
+      'Compact split-screen round logger synchronized to local history with instant next-round statistical updates.',
   },
   {
     id: 'guide',
@@ -183,7 +183,7 @@ const NAV_SECTIONS: NavSectionItem[] = [
     group: 'Overview',
     icon: BookOpen,
     description:
-      '4-step visual guide for Float, Auto, selecting a single app/browser, and following Pink Time alerts.',
+      '8-step visual guide for free trial login, Allow Overlay, Float, Auto, selecting a single app/browser, and Pink Time cues.',
   },
   {
     id: 'add',
@@ -199,7 +199,7 @@ const NAV_SECTIONS: NavSectionItem[] = [
     group: 'Data Capture',
     icon: Camera,
     description:
-      'Extract round history multipliers from screenshots with editable user confirmation before saving to SQLite.',
+      'Extract round history multipliers from screenshots with editable user confirmation before saving to history.',
   },
   {
     id: 'history',
@@ -207,7 +207,7 @@ const NAV_SECTIONS: NavSectionItem[] = [
     group: 'Data Capture',
     icon: Database,
     description:
-      'Searchable, filterable offline SQLite ledger of all recorded multipliers with inline editing and CSV export.',
+      'Searchable, filterable offline ledger of all recorded multipliers with inline editing and CSV export.',
   },
   {
     id: 'scientific',
@@ -263,7 +263,7 @@ const NAV_SECTIONS: NavSectionItem[] = [
     group: 'System',
     icon: SettingsIcon,
     description:
-      'Offline SQLite diagnostics, binary/JSON/CSV backup & restore, GitHub APK updates, and Android build instructions.',
+      'Local storage diagnostics, binary/JSON/CSV backup & restore, GitHub APK updates, and Android build instructions.',
   },
 ];
 
@@ -301,6 +301,9 @@ function fromChronological(
 
 const DEFAULT_ORDER_MODE: SequenceOrderMode = 'newest-first';
 const SAVED_INPUT_KEY = 'sequencelab_saved_input_v1';
+const REFRESHED_MODE_KEY = 'aviator_predict_refreshed_mode_v1';
+const REFRESHED_NOTICE_TEXT =
+  'Refreshing mode active — upload an odd image or add/track odds to start predicting.';
 const API_BASE = (import.meta.env.VITE_API_BASE_URL ?? '').replace(/\/$/, '');
 
 interface SavedInputDraft {
@@ -341,6 +344,26 @@ function clearSavedInput(): void {
   }
 }
 
+function isRefreshedModeActive(): boolean {
+  try {
+    return window.localStorage.getItem(REFRESHED_MODE_KEY) === 'true';
+  } catch {
+    return false;
+  }
+}
+
+function setRefreshedModeActive(active: boolean): void {
+  try {
+    if (active) {
+      window.localStorage.setItem(REFRESHED_MODE_KEY, 'true');
+    } else {
+      window.localStorage.removeItem(REFRESHED_MODE_KEY);
+    }
+  } catch {
+    // Ignore storage errors gracefully
+  }
+}
+
 function getInitialState() {
   const store = loadMemoryStore();
   const savedDraft = loadSavedInput();
@@ -356,6 +379,7 @@ function getInitialState() {
       initialText: savedDraft.text,
       initialOrderMode: savedDraft.orderMode,
       isSample: false,
+      isRefreshedMode: false,
       initialAnalysis,
       initialPattern,
     };
@@ -363,6 +387,22 @@ function getInitialState() {
 
   const latestSaved = store.segments[store.segments.length - 1];
   const hasSavedSegment = Boolean(latestSaved && latestSaved.values.length > 0);
+  if (!hasSavedSegment && isRefreshedModeActive()) {
+    return {
+      store,
+      initialText: '',
+      initialOrderMode: DEFAULT_ORDER_MODE,
+      isSample: false,
+      isRefreshedMode: true,
+      initialAnalysis: analyzeSequence([], DEFAULT_THRESHOLDS),
+      initialPattern: [
+        'Low',
+        'Low',
+        'Medium',
+      ] as [StateCategory, StateCategory, StateCategory],
+    };
+  }
+
   const chronologicalValues = hasSavedSegment
     ? latestSaved.values
     : [...SAMPLE_NUMBERS];
@@ -383,6 +423,7 @@ function getInitialState() {
     initialText,
     initialOrderMode: DEFAULT_ORDER_MODE,
     isSample: !hasSavedSegment,
+    isRefreshedMode: false,
     initialAnalysis,
     initialPattern,
   };
@@ -402,7 +443,9 @@ export default function App() {
   const [activeSection, setActiveSection] = useState<SectionId>('dashboard');
   const [mobileMenuOpen, setMobileMenuOpen] = useState<boolean>(false);
   const [showFullDashboard, setShowFullDashboard] = useState<boolean>(false);
-  const [refreshNotice, setRefreshNotice] = useState<string | null>(null);
+  const [refreshNotice, setRefreshNotice] = useState<string | null>(() =>
+    initial.isRefreshedMode ? REFRESHED_NOTICE_TEXT : null
+  );
   const refreshBackupRef = useRef<{
     rawInput: string;
     orderMode: SequenceOrderMode;
@@ -506,7 +549,11 @@ export default function App() {
     void sqliteDb.init(initial.store).then((ready) => {
       if (!active || !ready) return;
       const storedRows = sqliteDb.getAllRoundsChronological();
-      if (storedRows.length === 0 && !initial.isSample) {
+      if (isRefreshedModeActive() && initial.isRefreshedMode) {
+        if (storedRows.length > 0) {
+          sqliteDb.clearAllRounds();
+        }
+      } else if (storedRows.length === 0 && !initial.isSample) {
         const draftVals = parseNumberInput(initial.initialText).values;
         const chrono = toChronological(draftVals, initial.initialOrderMode);
         if (chrono.length > 0) {
@@ -773,9 +820,17 @@ export default function App() {
     nextText: string,
     nextOrder: SequenceOrderMode = orderMode
   ) => {
+    const hasOdds = parseNumberInput(nextText).values.length > 0;
     setRawInput(nextText);
     setIsSampleData(false);
     saveInputDraft(nextText, nextOrder);
+    if (hasOdds) {
+      setRefreshedModeActive(false);
+      setRefreshNotice(null);
+    } else {
+      setRefreshedModeActive(true);
+      setRefreshNotice(REFRESHED_NOTICE_TEXT);
+    }
   };
 
   const handleRawInputChange = (nextText: string) => {
@@ -871,6 +926,8 @@ export default function App() {
     lastUploadRef.current = null;
     setScreenshotStatus(null);
     setDedupeNotice(null);
+    setRefreshedModeActive(false);
+    setRefreshNotice(null);
     setRawInput(sampleDisplay);
     setIsSampleData(true);
     clearSavedInput();
@@ -889,6 +946,8 @@ export default function App() {
     setRawInput('');
     setIsSampleData(false);
     clearSavedInput();
+    setRefreshedModeActive(true);
+    setRefreshNotice(REFRESHED_NOTICE_TEXT);
     runAnalysis('', DEFAULT_THRESHOLDS, {
       syncSqlite: true,
       recordInBackground: false,
@@ -1057,7 +1116,7 @@ export default function App() {
     const bytes = sqliteDb.exportBinary();
     if (!bytes) return;
     const dateStr = new Date().toISOString().slice(0, 10);
-    triggerBinaryDownload(bytes, `aviator-predict-${dateStr}.sqlite`);
+    triggerBinaryDownload(bytes, `aviator-predict-${dateStr}.db`);
   };
 
   const handleImportSqlite = async (bytes: Uint8Array): Promise<boolean> => {
@@ -1095,6 +1154,7 @@ export default function App() {
     setMemoryStore(cleared);
     setLatestVerification(null);
     clearSavedInput();
+    setRefreshedModeActive(true);
     setRawInput('');
     setIsSampleData(false);
     runAnalysis('', DEFAULT_THRESHOLDS, {
@@ -1112,7 +1172,7 @@ export default function App() {
         memoryStore,
         latestVerification,
       };
-    } else {
+    } else if (!isRefreshedModeActive()) {
       refreshBackupRef.current = null;
     }
     revokePreviewUrl();
@@ -1121,9 +1181,11 @@ export default function App() {
     setDedupeNotice(null);
     setDashboardQuickOdd('');
     handleClearAllData();
-    setRefreshNotice(
-      'Previous data cleared — upload a screenshot or add odds to start fresh.'
-    );
+    if (overlaySupported) {
+      void drainPendingOverlayOdds();
+      void updateFloatingOverlay(buildOverlayPayload(null, null, 0, [], [], []));
+    }
+    setRefreshNotice(REFRESHED_NOTICE_TEXT);
   };
 
   const handleUndoRefreshSession = () => {
@@ -1193,7 +1255,6 @@ export default function App() {
   };
 
   const handleUploadScreenshot = async (file: File, mode: ImportMode) => {
-    setRefreshNotice(null);
     lastUploadRef.current = { file, mode };
     if (!file.type.startsWith('image/')) {
       revokePreviewUrl();
@@ -1774,7 +1835,7 @@ export default function App() {
               Aviator Predict
             </div>
             <div className="text-[10px] font-mono text-neutral-300 mt-0.5 tabular-nums">
-              SQLite · v{CURRENT_APP_VERSION}
+              v{CURRENT_APP_VERSION}
             </div>
           </div>
         </button>
@@ -1869,7 +1930,7 @@ export default function App() {
             </span>
           </div>
           <div className="flex items-center justify-between text-[10px] font-mono text-neutral-300 tabular-nums">
-            <span>{dbStats.ready ? 'SQLite Offline' : 'Local Store'}</span>
+            <span>{dbStats.ready ? 'Offline Ready' : 'Local Store'}</span>
             <span>{analysis.values.length} active</span>
           </div>
         </div>
@@ -2083,7 +2144,7 @@ export default function App() {
                     <span className="font-semibold">
                       Aviator Predict v{updateInfo.latestVersion}
                     </span>{' '}
-                    is available — updates directly inside this app without erasing SQLite &amp; memory.
+                    is available — updates directly inside this app without erasing saved history &amp; memory.
                   </span>
                 </div>
                 <div className="flex items-center gap-2 shrink-0">
@@ -2208,7 +2269,7 @@ export default function App() {
                           ? 'Empty'
                           : isSampleData
                             ? 'Sample'
-                            : 'SQLite'}
+                            : 'Saved'}
                       </span>
                     </div>
                   </div>

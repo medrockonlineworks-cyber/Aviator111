@@ -115,7 +115,7 @@ export const AddResultsView: React.FC<AddResultsViewProps> = ({
               Quick Manual Round Entry
             </h2>
             <p className="text-xs text-neutral-300 mt-0.5">
-              Log one completed crash multiplier immediately into SQLite and re-run all 3 analysis methods.
+              Log one completed crash multiplier immediately into history and re-run all 3 analysis methods.
             </p>
           </div>
 
@@ -168,7 +168,7 @@ export const AddResultsView: React.FC<AddResultsViewProps> = ({
                 <span className="font-mono text-neutral-200 tabular-nums">
                   {totalSqliteRounds.toLocaleString()}
                 </span>{' '}
-                SQLite rounds as CSV.
+                saved rounds as CSV.
               </p>
             </div>
             <FileSpreadsheet className="w-4 h-4 text-neutral-300 shrink-0 mt-1" />

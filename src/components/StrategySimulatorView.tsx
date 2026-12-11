@@ -157,7 +157,7 @@ export const StrategySimulatorView: React.FC<StrategySimulatorViewProps> = ({
               Bankroll Strategy Backtester &amp; Monte Carlo Risk Simulator
             </h2>
             <p className="text-xs text-neutral-300 mt-0.5">
-              Stress-test cashout rules, stop-loss limits, and stake sizing on your recorded SQLite history and across hundreds of independent 97% RTP Monte Carlo paths.
+              Stress-test cashout rules, stop-loss limits, and stake sizing on your recorded history and across hundreds of independent 97% RTP Monte Carlo paths.
             </p>
           </div>
           <button
@@ -442,7 +442,7 @@ export const StrategySimulatorView: React.FC<StrategySimulatorViewProps> = ({
             </div>
           ) : (
             <div className="rounded-lg bg-black/85 border border-white/[0.15] p-6 text-center text-xs text-neutral-300">
-              Add at least 2 rounds in SQLite to plot the historical equity curve.
+              Add at least 2 rounds to plot the historical equity curve.
             </div>
           )}
         </section>

@@ -104,17 +104,17 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         ok
           ? {
               type: 'success',
-              message: `Imported SQLite database "${file.name}" and synced all views.`,
+              message: `Imported backup database "${file.name}" and synced all views.`,
             }
           : {
               type: 'error',
-              message: 'File is not a valid Aviator Predict SQLite database.',
+              message: 'File is not a valid Aviator Predict backup database.',
             }
       );
     } catch {
       setFeedback({
         type: 'error',
-        message: 'Could not read SQLite file.',
+        message: 'Could not read backup database file.',
       });
     }
   };
@@ -154,7 +154,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       onRestoreBackup(restored);
       setFeedback({
         type: 'success',
-        message: 'Restored JSON backup and synchronized SQLite storage.',
+        message: 'Restored JSON backup and synchronized local storage.',
       });
     } catch (err: unknown) {
       setFeedback({
@@ -167,7 +167,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
   return (
     <div className="space-y-6">
-      {/* SQLite Storage Overview & Backups */}
+      {/* Offline Storage Overview & Backups */}
       <section className="bg-black/75 backdrop-blur-md border border-white/[0.15] rounded-xl p-6 space-y-5">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="flex items-start gap-3">
@@ -176,10 +176,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             </div>
             <div>
               <h2 className="text-base font-semibold text-white">
-                Offline SQLite Storage &amp; Data Management
+                Offline Storage &amp; Data Management
               </h2>
               <p className="text-xs text-neutral-300 mt-0.5 font-mono tabular-nums">
-                Engine: {dbStats.engine} · {(dbStats.dbSizeBytes / 1024).toFixed(1)} KB on device
+                On-device storage · {(dbStats.dbSizeBytes / 1024).toFixed(1)} KB saved
               </p>
             </div>
           </div>
@@ -217,7 +217,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         <div className="grid grid-cols-3 gap-3 font-mono tabular-nums">
           <div className="rounded-lg bg-black/85 border border-white/[0.15] p-3.5">
             <div className="font-sans text-[11px] text-neutral-300">
-              SQLite Rounds
+              Saved Rounds
             </div>
             <div className="text-lg font-semibold text-white mt-0.5">
               {dbStats.roundCount.toLocaleString()}
@@ -250,7 +250,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-white bg-white/[0.08] hover:bg-white/[0.14] disabled:opacity-40 rounded-lg cursor-pointer"
           >
             <HardDriveDownload className="w-3.5 h-3.5" />
-            Export .sqlite DB
+            Export Backup DB
           </button>
           <button
             type="button"
@@ -258,7 +258,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-neutral-200 bg-black/85 hover:bg-white/[0.08] border border-white/[0.15] rounded-lg cursor-pointer"
           >
             <Upload className="w-3.5 h-3.5" />
-            Import .sqlite DB
+            Import Backup DB
           </button>
           <input
             ref={sqliteFileRef}
@@ -316,7 +316,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         {/* Inline Two-Step Clear Data */}
         <div className="pt-4 border-t border-white/[0.15] flex flex-wrap items-center justify-between gap-3">
           <div className="text-xs text-neutral-300">
-            Clear all stored SQLite rounds, adaptive memory segments, and verification logs.
+            Clear all stored rounds, adaptive memory segments, and verification logs.
           </div>
           {!confirmClear ? (
             <button
@@ -339,7 +339,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   setConfirmClear(false);
                   setFeedback({
                     type: 'success',
-                    message: 'Cleared local SQLite database and adaptive memory.',
+                    message: 'Cleared local database and adaptive memory.',
                   });
                 }}
                 className="px-3 py-1.5 text-xs font-semibold text-white bg-red-600 hover:bg-red-500 rounded-lg cursor-pointer"
@@ -422,7 +422,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             />
             <div>
               {updateInfo.hasUpdate
-                ? `Update available: Aviator Predict v${updateInfo.latestVersion}. Install directly over your existing APK (do not uninstall) to preserve SQLite history and learned weights.`
+                ? `Update available: Aviator Predict v${updateInfo.latestVersion}. Install directly over your existing APK (do not uninstall) to preserve saved history and learned weights.`
                 : `You are on the latest release (v${updateInfo.latestVersion}).`}
             </div>
           </div>
@@ -530,7 +530,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         <div className="pt-4 border-t border-white/[0.15] space-y-3">
           <div className="flex items-center gap-2 text-xs font-semibold text-neutral-200">
             <ShieldCheck className="w-4 h-4 text-emerald-400" />
-            Android APK Build Instructions (Offline SQLite Bundled)
+            Android APK Build Instructions (Offline Storage Bundled)
           </div>
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 text-xs">
             <div className="rounded-lg bg-black/85 border border-white/[0.15] p-4 space-y-2">
@@ -547,11 +547,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   <span className="font-mono text-neutral-200">
                     .github/workflows/build-android-apk.yml
                   </span>{' '}
-                  bundles <span className="font-mono text-neutral-200">dist/sql-wasm.wasm</span>, compiles the signed APK with incremented versionCode, and publishes{' '}
+                  bundles offline assets, compiles the signed APK with incremented versionCode, and publishes{' '}
                   <span className="font-mono text-neutral-200">Aviator-Predict.apk</span> under Releases.
                 </li>
                 <li>
-                  Install over your previous APK without uninstalling to retain SQLite &amp; memory.
+                  Install over your previous APK without uninstalling to retain saved history &amp; memory.
                 </li>
               </ol>
             </div>

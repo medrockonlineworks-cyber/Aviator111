@@ -53,7 +53,7 @@ export const ProbabilityCalculatorView: React.FC<
             Exact Crash Probability Calculator (97% RTP Pareto vs. Empirical History)
           </h2>
           <p className="text-xs text-neutral-300 mt-0.5">
-            Calculates exact survival probability P(Crash ≥ m) = 0.97 / m alongside your stored SQLite history and Empirical-Bayes blended odds. Statistical odds never predict an individual round.
+            Calculates exact survival probability P(Crash ≥ m) = 0.97 / m alongside your stored history and Empirical-Bayes blended odds. Statistical odds never predict an individual round.
           </p>
         </div>
 
@@ -130,7 +130,7 @@ export const ProbabilityCalculatorView: React.FC<
 
           <div className="rounded-lg bg-black/85 border border-white/[0.15] p-4 space-y-1">
             <div className="text-xs text-neutral-300">
-              Your SQLite Empirical Rate
+              Your Empirical Rate
             </div>
             <div className="font-mono text-2xl font-semibold text-white tabular-nums">
               {metrics.empiricalSurvivalPct !== null
@@ -173,7 +173,7 @@ export const ProbabilityCalculatorView: React.FC<
       <section className="bg-black/75 backdrop-blur-md border border-white/[0.15] rounded-xl overflow-hidden">
         <div className="px-6 py-4 border-b border-white/[0.15]">
           <h3 className="text-sm font-semibold text-white">
-            Multiplier Reference Table (Theoretical vs. Observed SQLite History)
+            Multiplier Reference Table (Theoretical vs. Observed History)
           </h3>
         </div>
         <div className="overflow-x-auto">

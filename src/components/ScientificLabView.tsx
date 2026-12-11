@@ -190,7 +190,7 @@ export const ScientificLabView: React.FC<ScientificLabViewProps> = ({
           <div className="flex items-center gap-2.5 text-xs text-amber-100">
             <FlaskConical className="w-4 h-4 text-amber-400 shrink-0" />
             <span>
-              <strong>SIMULATED BENCHMARK ACTIVE:</strong> {syntheticDataset.label}. Your actual recorded SQLite data ({actualValues.length} rounds) is untouched.
+              <strong>SIMULATED BENCHMARK ACTIVE:</strong> {syntheticDataset.label}. Your actual recorded history ({actualValues.length} rounds) is untouched.
             </span>
           </div>
           <div className="flex items-center gap-2 shrink-0">
