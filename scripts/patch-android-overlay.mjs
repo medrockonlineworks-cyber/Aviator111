@@ -786,6 +786,7 @@ public class FloatingOverlayService extends Service {
     private LinearLayout rootContainer;
     private LinearLayout bodyContainer;
     private TextView headerTitle;
+    private TextView headerClockView;
     private TextView autoBtn;
     private TextView toggleBtn;
     private TextView lastOddTextView;
@@ -1077,6 +1078,7 @@ public class FloatingOverlayService extends Service {
         @Override
         public void run() {
             if (!running || !pinkTickerActive) return;
+            updateHeaderClockUi();
             refreshPinkTimeAlertUi();
             // Silently refresh Color/Odd/Range on each device minute boundary so Purple & Pink time cycles stay live
             long curMinuteIdx = System.currentTimeMillis() / 60_000L;
@@ -1090,7 +1092,9 @@ public class FloatingOverlayService extends Service {
                     computeAndRenderNativePrediction();
                 }
             }
-            mainHandler.postDelayed(this, 1000L);
+            long delayMs = 1000L - (System.currentTimeMillis() % 1000L);
+            if (delayMs < 150L) delayMs += 1000L;
+            mainHandler.postDelayed(this, delayMs);
         }
     };
 
@@ -3433,22 +3437,47 @@ public class FloatingOverlayService extends Service {
             return false;
         });
 
-        // Header Bar (Drag Handle + Auto Toggle + App + Collapse + Close)
+        // Header Bar (Aviator + Live Clock + Auto Toggle + App + Collapse + Close)
         LinearLayout headerBar = new LinearLayout(this);
         headerBar.setOrientation(LinearLayout.HORIZONTAL);
         headerBar.setGravity(Gravity.CENTER_VERTICAL);
-        headerBar.setPadding(dp(10), dp(7), dp(7), dp(7));
+        headerBar.setPadding(dp(9), dp(7), dp(6), dp(7));
         headerBar.setBackground(roundedBg("#131C2E", "#1E293B", 12));
+
+        LinearLayout titleClockGroup = new LinearLayout(this);
+        titleClockGroup.setOrientation(LinearLayout.HORIZONTAL);
+        titleClockGroup.setGravity(Gravity.CENTER_VERTICAL);
 
         headerTitle = new TextView(this);
         headerTitle.setText("Aviator");
         headerTitle.setTextColor(Color.parseColor("#F8FAFC"));
         headerTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
         headerTitle.setTypeface(Typeface.DEFAULT_BOLD);
+        headerTitle.setSingleLine(true);
+        titleClockGroup.addView(headerTitle, new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.WRAP_CONTENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT
+        ));
+
+        headerClockView = new TextView(this);
+        headerClockView.setTextColor(Color.parseColor("#93C5FD"));
+        headerClockView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10);
+        headerClockView.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
+        headerClockView.setSingleLine(true);
+        headerClockView.setPadding(dp(5), dp(2), dp(5), dp(2));
+        headerClockView.setBackground(roundedBg("#0F172A", "#334155", 6));
+        LinearLayout.LayoutParams clockLp = new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.WRAP_CONTENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT
+        );
+        clockLp.setMargins(dp(5), 0, dp(4), 0);
+        titleClockGroup.addView(headerClockView, clockLp);
+        updateHeaderClockUi();
+
         LinearLayout.LayoutParams titleLp = new LinearLayout.LayoutParams(
             0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f
         );
-        headerBar.addView(headerTitle, titleLp);
+        headerBar.addView(titleClockGroup, titleLp);
 
         // Live Auto-Record toggle right on the floating overlay header
         autoBtn = new TextView(this);
@@ -3456,7 +3485,7 @@ public class FloatingOverlayService extends Service {
         autoBtn.setTextColor(Color.parseColor(autoRecordActive ? "#34D399" : "#E2E8F0"));
         autoBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10);
         autoBtn.setTypeface(Typeface.DEFAULT_BOLD);
-        autoBtn.setPadding(dp(7), dp(3), dp(7), dp(3));
+        autoBtn.setPadding(dp(6), dp(3), dp(6), dp(3));
         autoBtn.setBackground(roundedBg(
             autoRecordActive ? "#064E3B" : "#0F172A",
             autoRecordActive ? "#10B981" : "#334155",
@@ -3466,7 +3495,7 @@ public class FloatingOverlayService extends Service {
             LinearLayout.LayoutParams.WRAP_CONTENT,
             LinearLayout.LayoutParams.WRAP_CONTENT
         );
-        autoLp.setMargins(0, 0, dp(4), 0);
+        autoLp.setMargins(0, 0, dp(3), 0);
         autoBtn.setOnClickListener(v -> {
             hideKeyboardAndReleaseFocus();
             if (autoRecordActive) {
@@ -3493,7 +3522,7 @@ public class FloatingOverlayService extends Service {
             isCollapsed = !isCollapsed;
             bodyContainer.setVisibility(isCollapsed ? View.GONE : View.VISIBLE);
             toggleBtn.setText(isCollapsed ? "+" : "–");
-            layoutParams.width = isCollapsed ? dp(200) : dp(260);
+            layoutParams.width = isCollapsed ? dp(248) : dp(260);
             if (isCollapsed) {
                 hideKeyboardAndReleaseFocus();
             } else {
@@ -3764,13 +3793,33 @@ public class FloatingOverlayService extends Service {
         refreshPinkTimeAlertUi();
     }
 
+    private void updateHeaderClockUi() {
+        if (headerClockView == null) return;
+        boolean use24h = DateFormat.is24HourFormat(FloatingOverlayService.this);
+        SimpleDateFormat clockFmt = new SimpleDateFormat(
+            use24h ? "HH:mm:ss" : "h:mm:ss",
+            Locale.US
+        );
+        clockFmt.setTimeZone(TimeZone.getDefault());
+        String formatted = clockFmt.format(new Date());
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            headerClockView.setText(formatted);
+        } else {
+            mainHandler.post(() -> {
+                if (headerClockView != null) {
+                    headerClockView.setText(formatted);
+                }
+            });
+        }
+    }
+
     private TextView makeHeaderIconButton(String label, String colorHex) {
         TextView tv = new TextView(this);
         tv.setText(label);
         tv.setTextColor(Color.parseColor(colorHex));
         tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
         tv.setTypeface(Typeface.DEFAULT_BOLD);
-        tv.setPadding(dp(6), dp(3), dp(6), dp(3));
+        tv.setPadding(dp(5), dp(3), dp(5), dp(3));
         return tv;
     }
 
