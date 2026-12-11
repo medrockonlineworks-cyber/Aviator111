@@ -225,7 +225,7 @@ export const ScientificLabView: React.FC<ScientificLabViewProps> = ({
               Model Configuration &amp; Sample Window
             </h2>
             <p className="text-xs text-neutral-300 mt-0.5">
-              All parameters persist locally offline. Theoretical fairness models are explicitly separated from provider-verified cryptographic checks.
+              All parameters persist locally on your device. Theoretical fairness models are explicitly separated from provider-verified cryptographic checks.
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -884,7 +884,7 @@ export const ScientificLabView: React.FC<ScientificLabViewProps> = ({
               Completed Round Fairness Verification Log
             </h2>
             <p className="text-xs text-neutral-300 mt-0.5">
-              Cryptographic verifications run offline via SHA-256, HMAC-SHA256, or SHA-512. Never fabricated—only user-verified seeds appear here.
+              Cryptographic verifications run locally via SHA-256, HMAC-SHA256, or SHA-512. Never fabricated—only user-verified seeds appear here.
             </p>
           </div>
           <button
@@ -899,7 +899,7 @@ export const ScientificLabView: React.FC<ScientificLabViewProps> = ({
 
         {fairnessAuditLog.length === 0 ? (
           <p className="text-xs text-neutral-300">
-            No completed rounds cryptographically verified yet. Open Fairness Checker to verify revealed server seeds, client seeds, and nonces offline.
+            No completed rounds cryptographically verified yet. Open Fairness Checker to verify revealed server seeds, client seeds, and nonces.
           </p>
         ) : (
           <div className="overflow-x-auto">

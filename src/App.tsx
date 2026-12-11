@@ -123,7 +123,6 @@ import {
   checkForGithubUpdate,
   loadSavedGithubRepo,
   parseGithubRepoSlug,
-  saveGithubRepo,
 } from './lib/updates';
 
 import {
@@ -207,7 +206,7 @@ const NAV_SECTIONS: NavSectionItem[] = [
     group: 'Data Capture',
     icon: Database,
     description:
-      'Searchable, filterable offline ledger of all recorded multipliers with inline editing and CSV export.',
+      'Searchable, filterable ledger of all recorded multipliers with inline editing and CSV export.',
   },
   {
     id: 'scientific',
@@ -247,7 +246,7 @@ const NAV_SECTIONS: NavSectionItem[] = [
     group: 'Risk & Audit',
     icon: ShieldCheck,
     description:
-      'Offline cryptographic SHA-512 and HMAC-SHA256 verifier for documented Provably Fair crash rounds.',
+      'Cryptographic SHA-512 and HMAC-SHA256 verifier for documented Provably Fair crash rounds.',
   },
   {
     id: 'admin',
@@ -255,7 +254,7 @@ const NAV_SECTIONS: NavSectionItem[] = [
     group: 'System',
     icon: KeyRound,
     description:
-      'Generate phone-locked 1-month, 3-month, 6-month, or 1-year customer passwords and manage the Admin Telegram link.',
+      'Generate phone-locked customer passwords for preset or custom typed durations and manage the Admin Telegram link.',
   },
   {
     id: 'settings',
@@ -263,7 +262,7 @@ const NAV_SECTIONS: NavSectionItem[] = [
     group: 'System',
     icon: SettingsIcon,
     description:
-      'Local storage diagnostics, binary/JSON/CSV backup & restore, GitHub APK updates, and Android build instructions.',
+      'Local storage diagnostics, data backup & restore, and direct in-app updates.',
   },
 ];
 
@@ -487,8 +486,8 @@ export default function App() {
 
   const [showApkModal, setShowApkModal] = useState<boolean>(false);
 
-  // GitHub APK update state
-  const [githubRepoInput, setGithubRepoInput] = useState<string>(() =>
+  // Background APK update state
+  const [githubRepoInput] = useState<string>(() =>
     loadSavedGithubRepo()
   );
   const [updateInfo, setUpdateInfo] = useState<AppUpdateInfo | null>(null);
@@ -598,20 +597,12 @@ export default function App() {
     return sqliteDb.getAllPinkEventsChronological();
   }, [dbVersion]);
 
-  const handleGithubRepoChange = (value: string) => {
-    setGithubRepoInput(value);
-    saveGithubRepo(value);
-    setUpdateError(null);
-  };
-
   const runUpdateCheck = useCallback(
     async (silent: boolean) => {
       const slug = parseGithubRepoSlug(githubRepoInput);
       if (!slug) {
         if (!silent) {
-          setUpdateError(
-            'Enter a valid GitHub repository (e.g. username/aviator-predict) first.'
-          );
+          setUpdateError('Update service is not configured for this build.');
         }
         return;
       }
@@ -628,7 +619,7 @@ export default function App() {
           setUpdateError(
             err instanceof Error
               ? err.message
-              : 'Could not check GitHub releases.'
+              : 'Could not check for updates.'
           );
         }
       } finally {
@@ -1930,7 +1921,7 @@ export default function App() {
             </span>
           </div>
           <div className="flex items-center justify-between text-[10px] font-mono text-neutral-300 tabular-nums">
-            <span>{dbStats.ready ? 'Offline Ready' : 'Local Store'}</span>
+            <span>{dbStats.ready ? 'Ready' : 'Initializing'}</span>
             <span>{analysis.values.length} active</span>
           </div>
         </div>
@@ -2852,7 +2843,6 @@ export default function App() {
                 orderMode={orderMode}
                 savedRoundCount={savedBackgroundRounds}
                 githubRepoInput={githubRepoInput}
-                onGithubRepoChange={handleGithubRepoChange}
                 updateInfo={updateInfo}
                 checkingUpdate={checkingUpdate}
                 updateError={updateError}
@@ -2875,12 +2865,11 @@ export default function App() {
         </main>
       </div>
 
-      {/* Preserved APK Download & Backup Modal */}
+      {/* Minimal In-App APK Update Modal */}
       <ApkDownloadModal
         isOpen={showApkModal}
         onClose={() => setShowApkModal(false)}
         repoInput={githubRepoInput}
-        onRepoInputChange={handleGithubRepoChange}
         updateInfo={updateInfo}
         checkingUpdate={checkingUpdate}
         updateError={updateError}
@@ -2891,11 +2880,6 @@ export default function App() {
         onInstallUpdate={(url, version) => {
           void handleInstallUpdateInApp(url, version);
         }}
-        memoryStore={memoryStore}
-        rawInput={rawInput}
-        orderMode={orderMode}
-        savedRoundCount={savedBackgroundRounds}
-        onRestoreBackup={handleRestoreBackup}
       />
     </div>
   );

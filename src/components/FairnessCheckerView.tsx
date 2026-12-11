@@ -70,10 +70,10 @@ export const FairnessCheckerView: React.FC<FairnessCheckerViewProps> = ({
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <h2 className="text-base font-semibold text-white">
-              Offline Provably Fair Cryptographic Verifier
+              Provably Fair Cryptographic Verifier
             </h2>
             <p className="text-xs text-neutral-300 mt-0.5">
-              Independently recompute crash multipliers from revealed Server &amp; Client seeds using built-in browser/Android Web Crypto (SHA-512, HMAC-SHA256, and SHA-256) — 100% offline.
+              Independently recompute crash multipliers from revealed Server &amp; Client seeds using built-in browser/Android Web Crypto (SHA-512, HMAC-SHA256, and SHA-256).
             </p>
           </div>
           <button
@@ -244,7 +244,7 @@ export const FairnessCheckerView: React.FC<FairnessCheckerViewProps> = ({
               className="inline-flex items-center gap-2 px-5 py-2.5 text-xs font-semibold text-black bg-white hover:bg-neutral-200 disabled:opacity-50 rounded-lg transition-colors cursor-pointer"
             >
               <ShieldCheck className="w-4 h-4" />
-              {verifying ? 'Verifying...' : 'Verify Round Offline'}
+              {verifying ? 'Verifying...' : 'Verify Round'}
             </button>
           </div>
         </form>
@@ -336,7 +336,7 @@ export const FairnessCheckerView: React.FC<FairnessCheckerViewProps> = ({
           <span className="font-mono text-neutral-200">HMAC-SHA256</span> on nonce-based crash games).
         </p>
         <p>
-          Because cryptographic hash outputs are uniformly distributed and cannot be inverted before the server seed is revealed, past round multipliers cannot determine the next round&apos;s hash. This verifier runs purely inside your device&apos;s Web Crypto engine so you can audit completed rounds offline.
+          Because cryptographic hash outputs are uniformly distributed and cannot be inverted before the server seed is revealed, past round multipliers cannot determine the next round&apos;s hash. This verifier runs purely inside your device&apos;s Web Crypto engine so you can audit completed rounds.
         </p>
       </section>
     </div>

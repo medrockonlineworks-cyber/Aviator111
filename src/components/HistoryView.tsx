@@ -89,7 +89,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
             Round History Ledger
           </h2>
           <p className="text-xs text-neutral-300 mt-0.5 font-mono tabular-nums">
-            {totalMatched.toLocaleString()} matching rounds · newest at top · offline storage
+            {totalMatched.toLocaleString()} matching rounds · newest at top
           </p>
         </div>
         <button

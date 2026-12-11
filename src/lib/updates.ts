@@ -127,13 +127,11 @@ export async function checkForGithubUpdate(
   );
 
   if (response.status === 404) {
-    throw new Error(
-      'No APK release found yet on this repository. Push to main or run the Build Android APK workflow in GitHub Actions first.'
-    );
+    throw new Error('No new APK update package is available right now.');
   }
   if (!response.ok) {
     throw new Error(
-      `Could not check GitHub releases right now (HTTP ${response.status}).`
+      `Could not check for updates right now (HTTP ${response.status}).`
     );
   }
 

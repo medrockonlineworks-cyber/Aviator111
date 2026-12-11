@@ -1,13 +1,23 @@
 // Offline cryptographic access control, phone-bound time-limited passwords, and 3-hour free trial vault.
 
-export type LicensePlanId = '1M' | '3M' | '6M' | '1Y';
+export type PresetLicensePlanId = '1M' | '3M' | '6M' | '1Y';
+export type LicensePlanId = PresetLicensePlanId | string;
+export type CustomDurationUnit = 'MIN' | 'H' | 'D' | 'W' | 'M' | 'Y';
 export type AccessRole = 'admin' | 'customer' | 'trial';
 
 export interface LicensePlanOption {
-  id: LicensePlanId;
+  id: PresetLicensePlanId;
   label: string;
   shortLabel: string;
   days: number;
+}
+
+export interface CustomDurationSpec {
+  amount: number;
+  unit: CustomDurationUnit;
+  planId: string;
+  planLabel: string;
+  durationMs: number;
 }
 
 export const LICENSE_PLANS: LicensePlanOption[] = [
@@ -15,6 +25,21 @@ export const LICENSE_PLANS: LicensePlanOption[] = [
   { id: '3M', label: '3 Months', shortLabel: '3 Mo (90d)', days: 90 },
   { id: '6M', label: '6 Months', shortLabel: '6 Mo (180d)', days: 180 },
   { id: '1Y', label: '1 Year', shortLabel: '1 Yr (365d)', days: 365 },
+];
+
+export const CUSTOM_DURATION_UNITS: Array<{
+  unit: CustomDurationUnit;
+  label: string;
+  singular: string;
+  plural: string;
+  msPerUnit: number;
+}> = [
+  { unit: 'MIN', label: 'Min', singular: 'Minute', plural: 'Minutes', msPerUnit: 60 * 1000 },
+  { unit: 'H', label: 'Hours', singular: 'Hour', plural: 'Hours', msPerUnit: 60 * 60 * 1000 },
+  { unit: 'D', label: 'Days', singular: 'Day', plural: 'Days', msPerUnit: 24 * 60 * 60 * 1000 },
+  { unit: 'W', label: 'Weeks', singular: 'Week', plural: 'Weeks', msPerUnit: 7 * 24 * 60 * 60 * 1000 },
+  { unit: 'M', label: 'Months', singular: 'Month', plural: 'Months', msPerUnit: 30 * 24 * 60 * 60 * 1000 },
+  { unit: 'Y', label: 'Years', singular: 'Year', plural: 'Years', msPerUnit: 365 * 24 * 60 * 60 * 1000 },
 ];
 
 export const TRIAL_DURATION_MS = 3 * 60 * 60 * 1000; // 3 hours
@@ -630,13 +655,85 @@ async function fetchServerTrialApi(
 // Format: AVP-<PLAN>-<EXP4><N2>-<SIG8>  (e.g. AVP-1M-06M8K2-9F4A2C8E)
 // ============================================================================
 
+const MS_PER_MINUTE = 60 * 1000;
+const MAX_CUSTOM_DURATION_MS = 50 * 365 * 24 * 60 * 60 * 1000;
+
+export function formatPlanLabelFromId(planId: string): string {
+  const preset = LICENSE_PLANS.find((p) => p.id === planId);
+  if (preset) return preset.label;
+  const match = /^([1-9][0-9]{0,3})(MIN|H|D|W|M|Y)$/.exec(planId.toUpperCase());
+  if (!match) return planId;
+  const amount = parseInt(match[1], 10);
+  const unitMeta = CUSTOM_DURATION_UNITS.find((u) => u.unit === match[2]);
+  if (!unitMeta) return planId;
+  return `${amount} ${amount === 1 ? unitMeta.singular : unitMeta.plural}`;
+}
+
+export function parseCustomDurationInput(
+  rawInput: string,
+  fallbackUnit: CustomDurationUnit = 'D'
+): CustomDurationSpec | null {
+  const trimmed = rawInput.trim();
+  if (!trimmed) return null;
+
+  const match = /^([0-9]+)\s*([a-zA-Z]*)$/.exec(trimmed);
+  if (!match) return null;
+
+  const amount = parseInt(match[1], 10);
+  if (!Number.isFinite(amount) || amount < 1 || amount > 9999) {
+    return null;
+  }
+
+  const rawUnit = match[2].toLowerCase();
+  let unit: CustomDurationUnit | null = null;
+
+  if (!rawUnit) {
+    unit = fallbackUnit;
+  } else if (/^(mn|min|mins|minute|minutes)$/.test(rawUnit)) {
+    unit = 'MIN';
+  } else if (/^(h|hr|hrs|hour|hours)$/.test(rawUnit)) {
+    unit = 'H';
+  } else if (/^(d|dy|dys|day|days)$/.test(rawUnit)) {
+    unit = 'D';
+  } else if (/^(w|wk|wks|week|weeks)$/.test(rawUnit)) {
+    unit = 'W';
+  } else if (/^(mo|mos|mon|month|months)$/.test(rawUnit)) {
+    unit = 'M';
+  } else if (/^(y|yr|yrs|year|years)$/.test(rawUnit)) {
+    unit = 'Y';
+  } else if (rawUnit === 'm') {
+    unit = fallbackUnit === 'MIN' ? 'MIN' : 'M';
+  } else {
+    return null;
+  }
+
+  const unitMeta = CUSTOM_DURATION_UNITS.find((u) => u.unit === unit);
+  if (!unitMeta) return null;
+
+  const durationMs = amount * unitMeta.msPerUnit;
+  if (!Number.isFinite(durationMs) || durationMs <= 0 || durationMs > MAX_CUSTOM_DURATION_MS) {
+    return null;
+  }
+
+  const planId = `${amount}${unit}`;
+  const planLabel = `${amount} ${amount === 1 ? unitMeta.singular : unitMeta.plural}`;
+
+  return {
+    amount,
+    unit,
+    planId,
+    planLabel,
+    durationMs,
+  };
+}
+
 function computeLicenseSig(
   normalizedPhone: string,
   planId: LicensePlanId,
-  exp4: string,
+  expCode: string,
   nonce2: string
 ): string {
-  const payload = `AVP_LIC_V1|${normalizedPhone}|${planId}|${exp4}|${nonce2}`;
+  const payload = `AVP_LIC_V1|${normalizedPhone}|${planId}|${expCode}|${nonce2}`;
   return hmacSha256Hex(getSigningKey(), payload).slice(0, 8).toUpperCase();
 }
 
@@ -659,34 +756,67 @@ function randomBase36(len: number): string {
 
 export function generateCustomerPassword(
   rawPhone: string,
-  planId: LicensePlanId,
+  planOrSpec: LicensePlanId | CustomDurationSpec,
   nowMs: number = Date.now()
 ): IssuedLicenseRecord {
   const phone = normalizePhoneNumber(rawPhone);
   if (!isValidPhoneNumber(phone)) {
     throw new Error('Please enter a valid customer phone number (9–15 digits).');
   }
-  const plan = LICENSE_PLANS.find((p) => p.id === planId);
-  if (!plan) {
-    throw new Error('Invalid subscription duration.');
+
+  const presetPlan =
+    typeof planOrSpec === 'string'
+      ? LICENSE_PLANS.find((p) => p.id === planOrSpec)
+      : undefined;
+
+  if (presetPlan) {
+    const expiresAtMs = nowMs + presetPlan.days * 24 * MS_PER_HOUR;
+    const expHourOffset = Math.max(
+      1,
+      Math.ceil((expiresAtMs - LICENSE_EPOCH_MS) / MS_PER_HOUR)
+    );
+    const exactExpiresAtMs = LICENSE_EPOCH_MS + expHourOffset * MS_PER_HOUR;
+    const exp4 = expHourOffset.toString(36).toUpperCase().padStart(4, '0');
+    const nonce2 = randomBase36(2);
+    const sig8 = computeLicenseSig(phone, presetPlan.id, exp4, nonce2);
+    const password = `AVP-${presetPlan.id}-${exp4}${nonce2}-${sig8}`;
+
+    return {
+      id: `${nowMs}-${nonce2}`,
+      phone,
+      planId: presetPlan.id,
+      planLabel: presetPlan.label,
+      password,
+      issuedAtMs: nowMs,
+      expiresAtMs: exactExpiresAtMs,
+    };
   }
 
-  const expiresAtMs = nowMs + plan.days * 24 * MS_PER_HOUR;
-  const expHourOffset = Math.max(
+  const customSpec =
+    typeof planOrSpec === 'string'
+      ? parseCustomDurationInput(planOrSpec)
+      : planOrSpec;
+
+  if (!customSpec) {
+    throw new Error('Enter a valid access duration (e.g. 7 days, 12 hours, 30 min, 2 weeks).');
+  }
+
+  const expiresAtMs = nowMs + customSpec.durationMs;
+  const expMinOffset = Math.max(
     1,
-    Math.ceil((expiresAtMs - LICENSE_EPOCH_MS) / MS_PER_HOUR)
+    Math.ceil((expiresAtMs - LICENSE_EPOCH_MS) / MS_PER_MINUTE)
   );
-  const exactExpiresAtMs = LICENSE_EPOCH_MS + expHourOffset * MS_PER_HOUR;
-  const exp4 = expHourOffset.toString(36).toUpperCase().padStart(4, '0');
+  const exactExpiresAtMs = LICENSE_EPOCH_MS + expMinOffset * MS_PER_MINUTE;
+  const exp5 = expMinOffset.toString(36).toUpperCase().padStart(5, '0');
   const nonce2 = randomBase36(2);
-  const sig8 = computeLicenseSig(phone, plan.id, exp4, nonce2);
-  const password = `AVP-${plan.id}-${exp4}${nonce2}-${sig8}`;
+  const sig8 = computeLicenseSig(phone, customSpec.planId, exp5, nonce2);
+  const password = `AVP-${customSpec.planId}-${exp5}${nonce2}-${sig8}`;
 
   return {
     id: `${nowMs}-${nonce2}`,
     phone,
-    planId: plan.id,
-    planLabel: plan.label,
+    planId: customSpec.planId,
+    planLabel: customSpec.planLabel,
     password,
     issuedAtMs: nowMs,
     expiresAtMs: exactExpiresAtMs,
@@ -711,7 +841,10 @@ export function inspectCustomerPassword(
   }
 
   const cleaned = rawPassword.trim().toUpperCase().replace(/\s+/g, '');
-  const match = /^AVP-(1M|3M|6M|1Y)-([0-9A-Z]{4})([0-9A-Z]{2})-([0-9A-F]{8})$/.exec(cleaned);
+  const match =
+    /^AVP-([1-9][0-9]{0,3}(?:MIN|H|D|W|M|Y))-([0-9A-Z]{4,5})([0-9A-Z]{2})-([0-9A-F]{8})$/.exec(
+      cleaned
+    );
   if (!match) {
     return {
       valid: false,
@@ -720,11 +853,11 @@ export function inspectCustomerPassword(
   }
 
   const planId = match[1] as LicensePlanId;
-  const exp4 = match[2];
+  const expCode = match[2];
   const nonce2 = match[3];
   const providedSig = match[4];
 
-  const expectedSig = computeLicenseSig(phone, planId, exp4, nonce2);
+  const expectedSig = computeLicenseSig(phone, planId, expCode, nonce2);
   if (!constantTimeEqual(providedSig, expectedSig)) {
     return {
       valid: false,
@@ -732,13 +865,14 @@ export function inspectCustomerPassword(
     };
   }
 
-  const expHourOffset = parseInt(exp4, 36);
-  if (!Number.isFinite(expHourOffset) || expHourOffset <= 0) {
+  const expOffset = parseInt(expCode, 36);
+  if (!Number.isFinite(expOffset) || expOffset <= 0) {
     return { valid: false, error: 'Corrupted access password.' };
   }
 
-  const expiresAtMs = LICENSE_EPOCH_MS + expHourOffset * MS_PER_HOUR;
-  const plan = LICENSE_PLANS.find((p) => p.id === planId)!;
+  const unitMs = expCode.length === 5 ? MS_PER_MINUTE : MS_PER_HOUR;
+  const expiresAtMs = LICENSE_EPOCH_MS + expOffset * unitMs;
+  const planLabel = formatPlanLabelFromId(planId);
   const effectiveNow = getEffectiveNowMs();
 
   if (effectiveNow >= expiresAtMs) {
@@ -747,7 +881,7 @@ export function inspectCustomerPassword(
       expired: true,
       phone,
       planId,
-      planLabel: plan.label,
+      planLabel,
       expiresAtMs,
       error: 'This access password has expired. Message Admin on Telegram to renew.',
     };
@@ -757,7 +891,7 @@ export function inspectCustomerPassword(
     valid: true,
     phone,
     planId,
-    planLabel: plan.label,
+    planLabel,
     expiresAtMs,
   };
 }

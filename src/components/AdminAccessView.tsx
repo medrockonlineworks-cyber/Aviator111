@@ -12,9 +12,11 @@ import {
 } from 'lucide-react';
 import {
   AccessSession,
+  CUSTOM_DURATION_UNITS,
+  CustomDurationUnit,
   IssuedLicenseRecord,
   LICENSE_PLANS,
-  LicensePlanId,
+  PresetLicensePlanId,
   deleteIssuedLicense,
   formatRemainingDuration,
   generateCustomerPassword,
@@ -22,6 +24,7 @@ import {
   isVerifiedAdminSession,
   loadAdminTelegramLink,
   loadIssuedLicenses,
+  parseCustomDurationInput,
   saveAdminTelegramLink,
   saveIssuedLicense,
 } from '../lib/accessControl';
@@ -47,7 +50,10 @@ interface AdminAccessViewProps {
 export const AdminAccessView: React.FC<AdminAccessViewProps> = ({ session }) => {
   const isVerifiedAdmin = isVerifiedAdminSession(session);
   const [customerPhone, setCustomerPhone] = useState('');
-  const [planId, setPlanId] = useState<LicensePlanId>('1M');
+  const [durationMode, setDurationMode] = useState<'preset' | 'custom'>('preset');
+  const [planId, setPlanId] = useState<PresetLicensePlanId>('1M');
+  const [customDurationText, setCustomDurationText] = useState('');
+  const [customUnit, setCustomUnit] = useState<CustomDurationUnit>('D');
   const [genError, setGenError] = useState<string | null>(null);
   const [latestLicense, setLatestLicense] = useState<IssuedLicenseRecord | null>(null);
   const [issuedList, setIssuedList] = useState<IssuedLicenseRecord[]>(() =>
@@ -105,10 +111,25 @@ export const AdminAccessView: React.FC<AdminAccessViewProps> = ({ session }) => 
       'Open Aviator Predict APK, enter your phone number and this password once to unlock.',
     ].join('\n');
 
+  const parsedCustomDuration = parseCustomDurationInput(customDurationText, customUnit);
+
   const handleGenerate = (e: React.FormEvent) => {
     e.preventDefault();
     setGenError(null);
     try {
+      if (durationMode === 'custom') {
+        if (!parsedCustomDuration) {
+          setGenError(
+            'Enter a valid custom duration (e.g. 7 days, 12 hours, 30 min, 2 weeks, 4 months).'
+          );
+          return;
+        }
+        const record = generateCustomerPassword(customerPhone, parsedCustomDuration);
+        setLatestLicense(record);
+        setIssuedList(saveIssuedLicense(record));
+        return;
+      }
+
       const record = generateCustomerPassword(customerPhone, planId);
       setLatestLicense(record);
       setIssuedList(saveIssuedLicense(record));
@@ -186,18 +207,30 @@ export const AdminAccessView: React.FC<AdminAccessViewProps> = ({ session }) => 
               </div>
             </div>
 
-            <div className="space-y-1.5">
-              <span className="block text-xs font-medium text-neutral-300">
-                Access Duration
-              </span>
+            <div className="space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="block text-xs font-medium text-neutral-300">
+                  Access Duration
+                </span>
+                {durationMode === 'custom' && (
+                  <span className="text-[11px] font-mono text-red-300">
+                    Custom Active
+                  </span>
+                )}
+              </div>
+
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                 {LICENSE_PLANS.map((plan) => {
-                  const active = planId === plan.id;
+                  const active = durationMode === 'preset' && planId === plan.id;
                   return (
                     <button
                       key={plan.id}
                       type="button"
-                      onClick={() => setPlanId(plan.id)}
+                      onClick={() => {
+                        setDurationMode('preset');
+                        setPlanId(plan.id);
+                        if (genError) setGenError(null);
+                      }}
                       className={`min-h-[44px] px-3 py-2 rounded-xl border text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
                         active
                           ? 'bg-red-500/20 border-red-400/60 text-red-200'
@@ -208,6 +241,94 @@ export const AdminAccessView: React.FC<AdminAccessViewProps> = ({ session }) => 
                     </button>
                   );
                 })}
+              </div>
+
+              {/* Type Any Custom Duration (Minutes, Hours, Days, Weeks, Months, Years) */}
+              <div
+                className={`rounded-xl border p-3 space-y-2.5 transition-colors ${
+                  durationMode === 'custom'
+                    ? 'bg-red-500/[0.08] border-red-400/50'
+                    : 'bg-black/60 border-white/[0.15]'
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <label
+                    htmlFor="admin-custom-duration"
+                    className="text-[11px] font-medium text-neutral-300"
+                  >
+                    Or Type Custom Duration
+                  </label>
+                  <span className="text-[11px] text-neutral-300 font-mono">
+                    e.g. 7 days, 12h, 30 min
+                  </span>
+                </div>
+
+                <input
+                  id="admin-custom-duration"
+                  type="text"
+                  value={customDurationText}
+                  onFocus={() => setDurationMode('custom')}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setCustomDurationText(val);
+                    setDurationMode('custom');
+                    const parsed = parseCustomDurationInput(val, customUnit);
+                    if (parsed) {
+                      setCustomUnit(parsed.unit);
+                    }
+                    if (genError) setGenError(null);
+                  }}
+                  placeholder="Type duration (e.g. 7, 12 hours, 2 weeks, 30 min)"
+                  className="w-full h-10 px-3.5 rounded-lg bg-black/85 border border-white/[0.2] focus:border-red-400/70 focus:outline-none text-xs sm:text-sm font-mono text-white placeholder:text-neutral-300"
+                />
+
+                <div className="grid grid-cols-3 sm:grid-cols-6 gap-1.5">
+                  {CUSTOM_DURATION_UNITS.map((item) => {
+                    const isSelectedUnit =
+                      durationMode === 'custom' &&
+                      (parsedCustomDuration
+                        ? parsedCustomDuration.unit === item.unit
+                        : customUnit === item.unit);
+                    return (
+                      <button
+                        key={item.unit}
+                        type="button"
+                        onClick={() => {
+                          setDurationMode('custom');
+                          setCustomUnit(item.unit);
+                          const numericOnly = /^([0-9]+)\s*[a-zA-Z]*$/.exec(
+                            customDurationText.trim()
+                          );
+                          if (numericOnly) {
+                            setCustomDurationText(numericOnly[1]);
+                          }
+                          if (genError) setGenError(null);
+                        }}
+                        className={`min-h-[34px] px-2 py-1 rounded-lg border text-[11px] font-semibold transition-colors cursor-pointer ${
+                          isSelectedUnit
+                            ? 'bg-red-500/25 border-red-400/60 text-white'
+                            : 'bg-black/85 border-white/[0.15] text-neutral-300 hover:text-white'
+                        }`}
+                      >
+                        {item.label}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {durationMode === 'custom' && (
+                  <p
+                    className={`text-[11px] font-mono tabular-nums ${
+                      parsedCustomDuration ? 'text-emerald-300' : 'text-amber-300'
+                    }`}
+                  >
+                    {parsedCustomDuration
+                      ? `Will generate: ${parsedCustomDuration.planLabel} (expires ${formatExpiryDate(
+                          Date.now() + parsedCustomDuration.durationMs
+                        )})`
+                      : 'Enter a number (e.g. 7) and pick a unit, or type "12 hours", "30 min", "2 weeks".'}
+                  </p>
+                )}
               </div>
             </div>
 

@@ -3,7 +3,6 @@ import {
   CheckCircle2,
   Database,
   Download,
-  ExternalLink,
   HardDriveDownload,
   Loader2,
   RefreshCw,
@@ -31,7 +30,6 @@ interface SettingsViewProps {
   orderMode: SequenceOrderMode;
   savedRoundCount: number;
   githubRepoInput: string;
-  onGithubRepoChange: (val: string) => void;
   updateInfo: AppUpdateInfo | null;
   checkingUpdate: boolean;
   updateError: string | null;
@@ -56,7 +54,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   orderMode,
   savedRoundCount,
   githubRepoInput,
-  onGithubRepoChange,
   updateInfo,
   checkingUpdate,
   updateError,
@@ -84,12 +81,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     (repoSlug
       ? `https://github.com/${repoSlug}/releases/latest/download/Aviator-Predict.apk`
       : null);
-  const actionsUrl = repoSlug
-    ? `https://github.com/${repoSlug}/actions/workflows/build-android-apk.yml`
-    : null;
-  const releasesUrl = repoSlug
-    ? `https://github.com/${repoSlug}/releases`
-    : null;
 
   const handleSqliteFileChange = async (
     e: React.ChangeEvent<HTMLInputElement>
@@ -176,7 +167,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             </div>
             <div>
               <h2 className="text-base font-semibold text-white">
-                Offline Storage &amp; Data Management
+                Storage &amp; Data Management
               </h2>
               <p className="text-xs text-neutral-300 mt-0.5 font-mono tabular-nums">
                 On-device storage · {(dbStats.dbSizeBytes / 1024).toFixed(1)} KB saved
@@ -358,53 +349,36 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         </div>
       </section>
 
-      {/* GitHub APK Updates & Build Instructions */}
-      <section className="bg-black/75 backdrop-blur-md border border-white/[0.15] rounded-xl p-6 space-y-5">
-        <div className="flex items-start gap-3">
-          <div className="w-9 h-9 rounded-lg bg-black/85 border border-white/[0.15] flex items-center justify-center text-red-400 shrink-0">
-            <Smartphone className="w-4 h-4" />
+      {/* App Updates */}
+      <section className="bg-black/75 backdrop-blur-md border border-white/[0.15] rounded-xl p-6 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-start gap-3">
+            <div className="w-9 h-9 rounded-lg bg-black/85 border border-white/[0.15] flex items-center justify-center text-red-400 shrink-0">
+              <Smartphone className="w-4 h-4" />
+            </div>
+            <div>
+              <h2 className="text-base font-semibold text-white">
+                App Updates
+              </h2>
+              <p className="text-xs text-neutral-300 mt-0.5 font-mono tabular-nums">
+                Installed version v{CURRENT_APP_VERSION}
+              </p>
+            </div>
           </div>
-          <div>
-            <h2 className="text-base font-semibold text-white">
-              Aviator Predict Android APK &amp; In-Place Updates
-            </h2>
-            <p className="text-xs text-neutral-300 mt-0.5 font-mono tabular-nums">
-              Installed version v{CURRENT_APP_VERSION} · App ID: com.aviatorpredict.app
-            </p>
-          </div>
-        </div>
 
-        <div className="space-y-2">
-          <div className="flex items-center justify-between gap-2">
-            <label
-              htmlFor="settings-github-repo"
-              className="text-xs font-medium text-neutral-300"
+          {repoSlug && (
+            <button
+              type="button"
+              onClick={onCheckForUpdate}
+              disabled={checkingUpdate}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white/[0.08] hover:bg-white/[0.14] text-xs font-medium text-white disabled:opacity-50 cursor-pointer"
             >
-              GitHub Repository (owner/repo)
-            </label>
-            {repoSlug && (
-              <button
-                type="button"
-                onClick={onCheckForUpdate}
-                disabled={checkingUpdate}
-                className="inline-flex items-center gap-1.5 text-xs font-medium text-neutral-300 hover:text-white disabled:opacity-50 cursor-pointer"
-              >
-                <RefreshCw
-                  className={`w-3.5 h-3.5 ${checkingUpdate ? 'animate-spin' : ''}`}
-                />
-                {checkingUpdate ? 'Checking...' : 'Check for Updates'}
-              </button>
-            )}
-          </div>
-          <input
-            id="settings-github-repo"
-            type="text"
-            value={githubRepoInput}
-            onChange={(e) => onGithubRepoChange(e.target.value)}
-            placeholder="e.g. medrockonlineworks-cyber/Aviator111"
-            spellCheck={false}
-            className="w-full h-10 bg-black/85 border border-white/[0.2] rounded-lg px-3.5 font-mono text-xs text-white placeholder:text-neutral-300 focus:outline-none focus:border-neutral-400"
-          />
+              <RefreshCw
+                className={`w-3.5 h-3.5 ${checkingUpdate ? 'animate-spin' : ''}`}
+              />
+              {checkingUpdate ? 'Checking...' : 'Check for Updates'}
+            </button>
+          )}
         </div>
 
         {updateInfo && (
@@ -417,13 +391,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           >
             <CheckCircle2
               className={`w-4 h-4 shrink-0 mt-0.5 ${
-                updateInfo.hasUpdate ? 'text-sky-400' : 'text-neutral-300'
+                updateInfo.hasUpdate ? 'text-sky-400' : 'text-emerald-400'
               }`}
             />
             <div>
               {updateInfo.hasUpdate
-                ? `Update available: Aviator Predict v${updateInfo.latestVersion}. Install directly over your existing APK (do not uninstall) to preserve saved history and learned weights.`
-                : `You are on the latest release (v${updateInfo.latestVersion}).`}
+                ? `Update available: v${updateInfo.latestVersion}. Install directly inside the app to preserve saved history.`
+                : `You are on the latest version (v${updateInfo.latestVersion}).`}
             </div>
           </div>
         )}
@@ -434,59 +408,39 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           </div>
         )}
 
-        {latestApkUrl && actionsUrl && releasesUrl && (
+        {latestApkUrl && (
           <div className="space-y-3">
-            <div className="flex flex-wrap items-center gap-2.5">
-              <button
-                type="button"
-                disabled={
-                  inAppUpdateProgress?.stage === 'downloading' ||
-                  inAppUpdateProgress?.stage === 'installing'
-                }
-                onClick={() =>
-                  onInstallUpdate(
-                    latestApkUrl,
-                    updateInfo?.latestVersion ?? 'latest'
-                  )
-                }
-                className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-black bg-white hover:bg-neutral-200 disabled:opacity-60 rounded-lg transition-colors cursor-pointer"
-              >
-                {inAppUpdateProgress?.stage === 'downloading' ||
-                inAppUpdateProgress?.stage === 'installing' ? (
-                  <>
-                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                    {inAppUpdateProgress.stage === 'installing'
-                      ? 'Opening Android Installer...'
-                      : `Downloading Inside App (${inAppUpdateProgress.percent}%)`}
-                  </>
-                ) : (
-                  <>
-                    <Download className="w-3.5 h-3.5" />
-                    {updateInfo?.hasUpdate
-                      ? `Download & Install v${updateInfo.latestVersion} In-App`
-                      : 'Download & Install Latest APK In-App'}
-                  </>
-                )}
-              </button>
-              <a
-                href={actionsUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-neutral-200 bg-black/85 hover:bg-white/[0.08] border border-white/[0.15] rounded-lg"
-              >
-                GitHub Actions
-                <ExternalLink className="w-3.5 h-3.5 text-neutral-300" />
-              </a>
-              <a
-                href={releasesUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-neutral-200 bg-black/85 hover:bg-white/[0.08] border border-white/[0.15] rounded-lg"
-              >
-                All Releases
-                <ExternalLink className="w-3.5 h-3.5 text-neutral-300" />
-              </a>
-            </div>
+            <button
+              type="button"
+              disabled={
+                inAppUpdateProgress?.stage === 'downloading' ||
+                inAppUpdateProgress?.stage === 'installing'
+              }
+              onClick={() =>
+                onInstallUpdate(
+                  latestApkUrl,
+                  updateInfo?.latestVersion ?? 'latest'
+                )
+              }
+              className="inline-flex items-center gap-2 px-4 py-2.5 text-xs font-semibold text-white bg-red-600 hover:bg-red-500 disabled:opacity-60 rounded-lg transition-colors cursor-pointer"
+            >
+              {inAppUpdateProgress?.stage === 'downloading' ||
+              inAppUpdateProgress?.stage === 'installing' ? (
+                <>
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  {inAppUpdateProgress.stage === 'installing'
+                    ? 'Opening Android Installer...'
+                    : `Downloading Inside App (${inAppUpdateProgress.percent}%)`}
+                </>
+              ) : (
+                <>
+                  <Download className="w-3.5 h-3.5" />
+                  {updateInfo?.hasUpdate
+                    ? `Download & Install v${updateInfo.latestVersion}`
+                    : 'Download & Install Latest APK'}
+                </>
+              )}
+            </button>
 
             {inAppUpdateProgress && inAppUpdateProgress.stage !== 'idle' && (
               <div
@@ -494,8 +448,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   inAppUpdateProgress.stage === 'error'
                     ? 'bg-red-500/10 border-red-500/30 text-red-200'
                     : inAppUpdateProgress.stage === 'permission'
-                    ? 'bg-amber-500/10 border-amber-500/30 text-amber-200'
-                    : 'bg-black/85 border-sky-500/25 text-sky-200'
+                      ? 'bg-amber-500/10 border-amber-500/30 text-amber-200'
+                      : 'bg-black/85 border-sky-500/25 text-sky-200'
                 }`}
               >
                 <div className="flex items-center justify-between gap-2 text-xs">
@@ -526,49 +480,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           </div>
         )}
 
-        {/* APK Build Instructions */}
-        <div className="pt-4 border-t border-white/[0.15] space-y-3">
-          <div className="flex items-center gap-2 text-xs font-semibold text-neutral-200">
-            <ShieldCheck className="w-4 h-4 text-emerald-400" />
-            Android APK Build Instructions (Offline Storage Bundled)
-          </div>
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 text-xs">
-            <div className="rounded-lg bg-black/85 border border-white/[0.15] p-4 space-y-2">
-              <div className="font-semibold text-neutral-200">
-                Option 1: Automated GitHub Actions APK (Recommended)
-              </div>
-              <ol className="list-decimal list-inside space-y-1 text-neutral-300 leading-relaxed">
-                <li>
-                  Push this upgraded codebase to your GitHub{' '}
-                  <span className="font-mono text-neutral-200">main</span> branch.
-                </li>
-                <li>
-                  Workflow{' '}
-                  <span className="font-mono text-neutral-200">
-                    .github/workflows/build-android-apk.yml
-                  </span>{' '}
-                  bundles offline assets, compiles the signed APK with incremented versionCode, and publishes{' '}
-                  <span className="font-mono text-neutral-200">Aviator-Predict.apk</span> under Releases.
-                </li>
-                <li>
-                  Install over your previous APK without uninstalling to retain saved history &amp; memory.
-                </li>
-              </ol>
-            </div>
-            <div className="rounded-lg bg-black/85 border border-white/[0.15] p-4 space-y-2">
-              <div className="font-semibold text-neutral-200">
-                Option 2: Local Capacitor Android Build
-              </div>
-              <pre className="font-mono text-[11px] text-neutral-300 overflow-x-auto leading-relaxed whitespace-pre-wrap">
-{`npm install --legacy-peer-deps
-npm run build
-npm install @capacitor/core@7 @capacitor/cli@7 @capacitor/android@7 --legacy-peer-deps
-npx cap add android
-npx cap sync android
-cd android && ./gradlew assembleDebug`}
-              </pre>
-            </div>
-          </div>
+        <div className="flex items-center gap-2 text-xs text-neutral-300 pt-1">
+          <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0" />
+          <span>Updates install directly inside the app and keep your saved history.</span>
         </div>
       </section>
     </div>
