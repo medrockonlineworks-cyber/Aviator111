@@ -989,20 +989,78 @@ function evaluateTimeCycleExpert(
     latestPinkGapMin >= 4 &&
     Math.abs(minutesSincePink - latestPinkGapMin) <= 1.2;
 
-  // Purple time-gap check (tracks Strong Purple >= 3.5x waves & Purple dry spells)
-  const lastStrongPurpleTs =
-    mem.strongPurpleTimestamps.length > 0
-      ? mem.strongPurpleTimestamps[mem.strongPurpleTimestamps.length - 1]
-      : null;
-  const minutesSinceStrongPurple =
-    lastStrongPurpleTs !== null
-      ? Math.max(0, (currentTs - lastStrongPurpleTs) / 60000)
-      : null;
-  const purpleHarmonics = computeHarmonicAlignmentStats(mem.strongPurpleTimestamps);
-  const purpleWindow =
-    minutesSinceStrongPurple !== null
-      ? findMatchingTimeTargetMin(minutesSinceStrongPurple)
-      : null;
+  // Silent Purple time-gap check across ALL recent tracked Purples (same 5–60m theory as Pink Time)
+  const purpleHarmonics = computeHarmonicAlignmentStats(
+    mem.anyPurpleTimestamps.length >= 2
+      ? mem.anyPurpleTimestamps
+      : mem.strongPurpleTimestamps
+  );
+  const strongPurpleSet = new Set(mem.strongPurpleTimestamps);
+  const curMinuteIdx = Math.floor(currentTs / 60000);
+  let bestPurpleWindow: {
+    targetMin: number;
+    distanceMin: number;
+    closeness: number;
+    elapsedMin: number;
+    isStrong: boolean;
+  } | null = null;
+  let alignedPurpleCount = 0;
+
+  const recentPurpleTs =
+    mem.anyPurpleTimestamps.length > 60
+      ? mem.anyPurpleTimestamps.slice(-60)
+      : mem.anyPurpleTimestamps;
+
+  for (let i = 0; i < recentPurpleTs.length; i++) {
+    const pTs = recentPurpleTs[i];
+    const elapsedMin = (currentTs - pTs) / 60000;
+    if (elapsedMin < 3.4 || elapsedMin > 62) continue;
+
+    let matchedThisPurple = false;
+    for (const target of TIME_CYCLE_TARGETS_MIN) {
+      const targetMs = pTs + target * 60000;
+      const targetMinIdx = Math.floor(targetMs / 60000);
+      const targetMinStart = targetMinIdx * 60000;
+      const targetMinEnd = Math.max(targetMinStart + 59999, targetMs + 15000);
+      const distMin = Math.abs(elapsedMin - target);
+      const inTargetMin =
+        curMinuteIdx === targetMinIdx ||
+        (currentTs >= targetMinStart && currentTs <= targetMinEnd) ||
+        distMin <= 0.75;
+      if (!inTargetMin) continue;
+
+      // Skip if a newer Purple already occurred inside this target minute window
+      let satisfied = false;
+      for (let j = i + 1; j < recentPurpleTs.length; j++) {
+        const newerTs = recentPurpleTs[j];
+        if (newerTs >= targetMinStart && newerTs <= targetMinEnd && newerTs <= currentTs) {
+          satisfied = true;
+          break;
+        }
+      }
+      if (satisfied) continue;
+
+      matchedThisPurple = true;
+      const closeness = Math.max(0, Math.min(1, 1 - distMin / 1.1));
+      const isStrong = strongPurpleSet.has(pTs);
+      if (
+        !bestPurpleWindow ||
+        (isStrong && !bestPurpleWindow.isStrong) ||
+        closeness > bestPurpleWindow.closeness
+      ) {
+        bestPurpleWindow = {
+          targetMin: target,
+          distanceMin: distMin,
+          closeness,
+          elapsedMin,
+          isStrong,
+        };
+      }
+    }
+    if (matchedThisPurple) {
+      alignedPurpleCount += 1;
+    }
+  }
 
   const referencePinkGap = avgPinkGap ?? 10.3;
   const pinkWatchLevel: 'normal' | 'elevated' | 'high' =
@@ -1074,18 +1132,20 @@ function evaluateTimeCycleExpert(
     };
   }
 
-  // Priority 3: Active 5/10/15/20/30-min Purple Surge Time-Gap Window
-  if (purpleWindow) {
+  // Priority 3: Silent 5–60m Purple Time-Gap Window (uses exact tracked Purple crash times silently)
+  if (bestPurpleWindow) {
     const confirmedPurple =
-      purpleHarmonics.matchedTargets.has(purpleWindow.targetMin) ||
+      alignedPurpleCount >= 2 ||
+      purpleHarmonics.matchedTargets.has(bestPurpleWindow.targetMin) ||
       purpleHarmonics.harmonicRate >= 0.35;
+    const convergenceBoost = Math.min(0.08, Math.max(0, alignedPurpleCount - 1) * 0.04);
     const purpleProb = confirmedPurple
-      ? Math.min(0.64, 0.52 + purpleWindow.closeness * 0.1)
-      : Math.min(0.54, 0.46 + purpleWindow.closeness * 0.06);
-    const pinkProb = Math.min(0.15, paretoPrior.Pink + 0.03);
-    const blueProb = Math.max(0.24, 1 - purpleProb - pinkProb);
-    const minStr = minutesSinceStrongPurple!.toFixed(1);
-    const note = `${minStr}m since strong Purple — ${purpleWindow.targetMin}m Purple cycle window`;
+      ? Math.min(0.68, 0.54 + bestPurpleWindow.closeness * 0.1 + convergenceBoost)
+      : Math.min(0.58, 0.48 + bestPurpleWindow.closeness * 0.07);
+    const pinkProb = Math.min(0.14, paretoPrior.Pink + 0.02);
+    const blueProb = Math.max(0.22, 1 - purpleProb - pinkProb);
+    const minStr = bestPurpleWindow.elapsedMin.toFixed(1);
+    const note = `${minStr}m since Purple — ${bestPurpleWindow.targetMin}m Purple cycle alignment`;
 
     return {
       dist: normalizeDist({
@@ -1094,10 +1154,10 @@ function evaluateTimeCycleExpert(
         Pink: pinkProb,
       }),
       minutesSincePink,
-      activeTimeWindowMin: purpleWindow.targetMin,
+      activeTimeWindowMin: bestPurpleWindow.targetMin,
       timeWindowColor: 'Purple',
       timeCycleNote: note,
-      windowStrength: confirmedPurple ? 0.58 : 0.36,
+      windowStrength: confirmedPurple ? 0.64 : 0.42,
       isRecentPinkCluster: false,
       pinkWatchLevel,
       pinkWatchNote:
