@@ -2,18 +2,22 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
   ArrowUpCircle,
+  BookOpen,
   BrainCircuit,
   Calculator,
   Camera,
   ChevronDown,
   ChevronUp,
+  Clock,
   Database,
   Download,
   FlaskConical,
   ImageUp,
+  KeyRound,
   Layers,
   LayoutDashboard,
   Loader2,
+  LogOut,
   Menu,
   PlusCircle,
   Radio,
@@ -25,6 +29,7 @@ import {
   X,
 } from 'lucide-react';
 import { AddResultsView } from './components/AddResultsView';
+import { AdminAccessView } from './components/AdminAccessView';
 import { AiAnalysisView } from './components/AiAnalysisView';
 import { ApkDownloadModal } from './components/ApkDownloadModal';
 import {
@@ -35,7 +40,9 @@ import {
 import { FairnessCheckerView } from './components/FairnessCheckerView';
 import { FloatingOverlayControl } from './components/FloatingOverlayControl';
 import { HistoryView } from './components/HistoryView';
+import { HowToUseGuideView } from './components/HowToUseGuideView';
 import { LiveAdaptiveLearningCard } from './components/LiveAdaptiveLearningCard';
+import { LoginGateView } from './components/LoginGateView';
 import { LossProtectionCard } from './components/LossProtectionCard';
 import { MarkovMatrix } from './components/MarkovMatrix';
 import { NGramMatcher } from './components/NGramMatcher';
@@ -119,9 +126,21 @@ import {
   saveGithubRepo,
 } from './lib/updates';
 
+import {
+  AccessSession,
+  clearActiveSession,
+  formatRemainingDuration,
+  getSessionRemainingMs,
+  isSessionExpired,
+  isVerifiedAdminSession,
+  restoreSavedSession,
+  syncAccessVaultFromIndexedDb,
+} from './lib/accessControl';
+
 type SectionId =
   | 'dashboard'
   | 'live'
+  | 'guide'
   | 'add'
   | 'scanner'
   | 'history'
@@ -130,6 +149,7 @@ type SectionId =
   | 'probability'
   | 'simulator'
   | 'fairness'
+  | 'admin'
   | 'settings';
 
 interface NavSectionItem {
@@ -156,6 +176,14 @@ const NAV_SECTIONS: NavSectionItem[] = [
     icon: Radio,
     description:
       'Compact split-screen round logger synchronized to SQLite with instant next-round statistical updates.',
+  },
+  {
+    id: 'guide',
+    label: 'How to Use',
+    group: 'Overview',
+    icon: BookOpen,
+    description:
+      '4-step visual guide for Float, Auto, selecting a single app/browser, and following Pink Time alerts.',
   },
   {
     id: 'add',
@@ -220,6 +248,14 @@ const NAV_SECTIONS: NavSectionItem[] = [
     icon: ShieldCheck,
     description:
       'Offline cryptographic SHA-512 and HMAC-SHA256 verifier for documented Provably Fair crash rounds.',
+  },
+  {
+    id: 'admin',
+    label: 'Admin Access',
+    group: 'System',
+    icon: KeyRound,
+    description:
+      'Generate phone-locked 1-month, 3-month, 6-month, or 1-year customer passwords and manage the Admin Telegram link.',
   },
   {
     id: 'settings',
@@ -354,6 +390,13 @@ function getInitialState() {
 
 export default function App() {
   const initial = useMemo(() => getInitialState(), []);
+
+  // Offline APK authentication, one-time login persistence & 3-hour free trial watchdog
+  const [accessSession, setAccessSession] = useState<AccessSession | null>(() =>
+    restoreSavedSession()
+  );
+  const [expiredNotice, setExpiredNotice] = useState<string | null>(null);
+  const [sessionTick, setSessionTick] = useState<number>(() => Date.now());
 
   // Active section & mobile sidebar drawer
   const [activeSection, setActiveSection] = useState<SectionId>('dashboard');
@@ -1261,10 +1304,16 @@ export default function App() {
     [dbStats.roundCount, memoryStore.segments]
   );
 
-  const currentNav = useMemo(
-    () => NAV_SECTIONS.find((s) => s.id === activeSection) ?? NAV_SECTIONS[0],
-    [activeSection]
+  const isAdminSession = useMemo(
+    () => isVerifiedAdminSession(accessSession),
+    [accessSession]
   );
+
+  const currentNav = useMemo(() => {
+    const safeSection =
+      activeSection === 'admin' && !isAdminSession ? 'dashboard' : activeSection;
+    return NAV_SECTIONS.find((s) => s.id === safeSection) ?? NAV_SECTIONS[0];
+  }, [activeSection, isAdminSession]);
 
   const getOverlayHistorySnapshot = useCallback(() => {
     const pinks = savedPinkEvents.map((p) => ({
@@ -1496,9 +1545,75 @@ export default function App() {
     };
   }, [refreshOverlayStatus]);
 
+  // Hydrate persistent login / trial vault from IndexedDB mirror on launch
+  useEffect(() => {
+    let active = true;
+    void syncAccessVaultFromIndexedDb().then(
+      ({ restoredSession, trialExpiredNow }) => {
+        if (!active) return;
+        if (trialExpiredNow) {
+          void stopFloatingOverlay();
+          setOverlayRunning(false);
+          setOverlayAutoRecordActive(false);
+          clearActiveSession();
+          setAccessSession(null);
+          setActiveSection('dashboard');
+          setExpiredNotice(
+            'Your 3-hour free trial has ended. Contact Admin on Telegram to unlock full access.'
+          );
+          return;
+        }
+        if (restoredSession && !isSessionExpired(restoredSession)) {
+          setAccessSession((prev) => prev ?? restoredSession);
+        }
+      }
+    );
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  // Auto-logout watchdog: enforces 3-hour trial & subscription expiry every second and on resume
+  useEffect(() => {
+    if (!accessSession || accessSession.expiresAtMs === null) return;
+
+    const checkExpiry = () => {
+      setSessionTick(Date.now());
+      if (isSessionExpired(accessSession)) {
+        const wasTrial = accessSession.role === 'trial';
+        void stopFloatingOverlay();
+        setOverlayRunning(false);
+        setOverlayAutoRecordActive(false);
+        clearActiveSession();
+        setActiveSection('dashboard');
+        setExpiredNotice(
+          wasTrial
+            ? 'Your 3-hour free trial has ended. Contact Admin on Telegram to get your access password.'
+            : 'Your access password has expired. Message Admin on Telegram to renew your access.'
+        );
+        setAccessSession(null);
+      }
+    };
+
+    checkExpiry();
+    const intervalId = window.setInterval(checkExpiry, 1000);
+    const onWake = () => {
+      if (document.visibilityState === 'visible') {
+        checkExpiry();
+      }
+    };
+    window.addEventListener('focus', onWake);
+    document.addEventListener('visibilitychange', onWake);
+    return () => {
+      window.clearInterval(intervalId);
+      window.removeEventListener('focus', onWake);
+      document.removeEventListener('visibilitychange', onWake);
+    };
+  }, [accessSession]);
+
   // Push live Closest-Range prediction updates + history snapshot + tracked Pinks straight into the active Android Floating Overlay
   useEffect(() => {
-    if (!overlayRunning || !overlaySupported) return;
+    if (!accessSession || !overlayRunning || !overlaySupported) return;
     const snap = getOverlayHistorySnapshot();
     const payload = buildOverlayPayload(
       adaptiveResult.prediction,
@@ -1510,6 +1625,7 @@ export default function App() {
     );
     void updateFloatingOverlay(payload);
   }, [
+    accessSession,
     overlayRunning,
     overlaySupported,
     adaptiveResult.prediction,
@@ -1579,7 +1695,7 @@ export default function App() {
       }
     }
     setOverlayStatusMsg(
-      'Approve Android screen capture ("Entire screen") to auto-read Aviator crashed odds.'
+      'Choose "A single app", tap Start, then select your Aviator game app or browser (e.g. Chrome).'
     );
     const res = await startAutoRecord();
     if (res.needsOverlayPermission) {
@@ -1594,7 +1710,43 @@ export default function App() {
     setOverlayStatusMsg('Auto-Record stopped.');
   };
 
+  const handleAuthenticated = (session: AccessSession) => {
+    setExpiredNotice(null);
+    setAccessSession(session);
+    setActiveSection('dashboard');
+  };
+
+  const handleSignOut = () => {
+    if (overlayRunning || overlayAutoRecordActive) {
+      void stopFloatingOverlay();
+      setOverlayRunning(false);
+      setOverlayAutoRecordActive(false);
+    }
+    clearActiveSession();
+    setMobileMenuOpen(false);
+    setExpiredNotice(null);
+    setActiveSection('dashboard');
+    setAccessSession(null);
+  };
+
+  if (!accessSession) {
+    return (
+      <LoginGateView
+        onAuthenticated={handleAuthenticated}
+        expiredNotice={expiredNotice}
+      />
+    );
+  }
+
+  const remainingAccessMs =
+    sessionTick >= 0 ? getSessionRemainingMs(accessSession) : null;
+  const remainingAccessText =
+    remainingAccessMs !== null
+      ? formatRemainingDuration(remainingAccessMs)
+      : 'Unlimited';
+
   const selectSection = (id: SectionId) => {
+    if (id === 'admin' && !isAdminSession) return;
     setActiveSection(id);
     setMobileMenuOpen(false);
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -1642,72 +1794,118 @@ export default function App() {
         aria-label="Application sections"
         className="flex-1 overflow-y-auto px-3 py-4 space-y-5"
       >
-        {NAV_GROUPS.map((group) => (
-          <div key={group} className="space-y-1">
-            <div className="px-2.5 text-[10px] font-semibold uppercase tracking-wider text-slate-500">
-              {group}
-            </div>
-            {NAV_SECTIONS.filter((item) => item.group === group).map((item) => {
-              const Icon = item.icon;
-              const isActive = activeSection === item.id;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => selectSection(item.id)}
-                  className={`w-full min-h-[40px] px-2.5 py-2 rounded-lg flex items-center justify-between gap-2 text-xs font-medium transition-colors cursor-pointer ${
-                    isActive
-                      ? 'bg-white/[0.1] text-slate-50'
-                      : 'text-slate-400 hover:text-slate-200 hover:bg-white/[0.04]'
-                  }`}
-                >
-                  <span className="flex items-center gap-2.5 truncate">
-                    <Icon
-                      className={`w-4 h-4 shrink-0 ${
-                        isActive ? 'text-sky-400' : 'text-slate-500'
-                      }`}
-                    />
-                    <span className="truncate">{item.label}</span>
-                  </span>
-                  {item.id === 'history' && dbStats.roundCount > 0 && (
-                    <span className="font-mono text-[10px] text-slate-400 tabular-nums shrink-0">
-                      {dbStats.roundCount}
+        {NAV_GROUPS.map((group) => {
+          const groupItems = NAV_SECTIONS.filter(
+            (item) =>
+              item.group === group &&
+              (item.id !== 'admin' || isAdminSession)
+          );
+          if (groupItems.length === 0) return null;
+          return (
+            <div key={group} className="space-y-1">
+              <div className="px-2.5 text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+                {group}
+              </div>
+              {groupItems.map((item) => {
+                const Icon = item.icon;
+                const isActive = activeSection === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => selectSection(item.id)}
+                    className={`w-full min-h-[40px] px-2.5 py-2 rounded-lg flex items-center justify-between gap-2 text-xs font-medium transition-colors cursor-pointer ${
+                      isActive
+                        ? 'bg-white/[0.1] text-slate-50'
+                        : 'text-slate-400 hover:text-slate-200 hover:bg-white/[0.04]'
+                    }`}
+                  >
+                    <span className="flex items-center gap-2.5 truncate">
+                      <Icon
+                        className={`w-4 h-4 shrink-0 ${
+                          isActive
+                            ? item.id === 'admin'
+                              ? 'text-rose-400'
+                              : 'text-sky-400'
+                            : 'text-slate-500'
+                        }`}
+                      />
+                      <span className="truncate">{item.label}</span>
                     </span>
-                  )}
-                </button>
-              );
-            })}
-          </div>
-        ))}
+                    {item.id === 'history' && dbStats.roundCount > 0 && (
+                      <span className="font-mono text-[10px] text-slate-400 tabular-nums shrink-0">
+                        {dbStats.roundCount}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          );
+        })}
       </nav>
 
-      {/* Bottom APK & Offline Status Footer */}
-      <div className="p-3 border-t border-white/[0.08] space-y-2 shrink-0">
-        <div className="px-2.5 flex items-center justify-between text-[11px] font-mono text-slate-500 tabular-nums">
-          <span>{dbStats.ready ? 'SQLite Offline' : 'Local Store'}</span>
-          <span>{analysis.values.length} active</span>
+      {/* Bottom Access, APK & Offline Status Footer */}
+      <div className="p-3 border-t border-white/[0.08] space-y-2.5 shrink-0">
+        <div className="px-2.5 py-2 rounded-lg bg-white/[0.03] border border-white/[0.06] space-y-1">
+          <div className="flex items-center justify-between gap-2 text-[11px]">
+            <span className="font-semibold text-slate-200 truncate">
+              {isAdminSession
+                ? 'Admin Access'
+                : accessSession.role === 'trial'
+                  ? '3-Hour Free Trial'
+                  : accessSession.phone}
+            </span>
+            <span
+              className={`font-mono text-[10px] tabular-nums shrink-0 ${
+                isAdminSession
+                  ? 'text-rose-400'
+                  : accessSession.role === 'trial'
+                    ? 'text-amber-300'
+                    : 'text-emerald-400'
+              }`}
+            >
+              {remainingAccessText}
+            </span>
+          </div>
+          <div className="flex items-center justify-between text-[10px] font-mono text-slate-500 tabular-nums">
+            <span>{dbStats.ready ? 'SQLite Offline' : 'Local Store'}</span>
+            <span>{analysis.values.length} active</span>
+          </div>
         </div>
-        <button
-          type="button"
-          onClick={() => setShowApkModal(true)}
-          className={`w-full inline-flex items-center justify-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-medium transition-colors cursor-pointer ${
-            updateInfo?.hasUpdate
-              ? 'bg-emerald-500/15 hover:bg-emerald-500/25 border-emerald-500/40 text-emerald-200'
-              : 'bg-[#121722] hover:bg-[#1A202E] border-white/[0.08] text-slate-200'
-          }`}
-        >
-          {updateInfo?.hasUpdate ? (
-            <>
-              <ArrowUpCircle className="w-3.5 h-3.5 text-emerald-400" />
-              <span>Update v{updateInfo.latestVersion}</span>
-            </>
-          ) : (
-            <>
-              <Download className="w-3.5 h-3.5 text-slate-400" />
-              <span>APK &amp; Updates</span>
-            </>
-          )}
-        </button>
+
+        <div className="grid grid-cols-2 gap-1.5">
+          <button
+            type="button"
+            onClick={() => setShowApkModal(true)}
+            className={`min-h-[38px] inline-flex items-center justify-center gap-1.5 rounded-lg border px-2.5 py-2 text-[11px] font-medium transition-colors cursor-pointer ${
+              updateInfo?.hasUpdate
+                ? 'bg-emerald-500/15 hover:bg-emerald-500/25 border-emerald-500/40 text-emerald-200'
+                : 'bg-[#121722] hover:bg-[#1A202E] border-white/[0.08] text-slate-200'
+            }`}
+          >
+            {updateInfo?.hasUpdate ? (
+              <>
+                <ArrowUpCircle className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                <span className="truncate">v{updateInfo.latestVersion}</span>
+              </>
+            ) : (
+              <>
+                <Download className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                <span className="truncate">Updates</span>
+              </>
+            )}
+          </button>
+
+          <button
+            type="button"
+            onClick={handleSignOut}
+            className="min-h-[38px] inline-flex items-center justify-center gap-1.5 rounded-lg border border-white/[0.08] bg-[#121722] hover:bg-rose-500/15 hover:border-rose-500/35 hover:text-rose-200 px-2.5 py-2 text-[11px] font-medium text-slate-300 transition-colors cursor-pointer"
+          >
+            <LogOut className="w-3.5 h-3.5 shrink-0" />
+            <span>Sign Out</span>
+          </button>
+        </div>
       </div>
     </div>
   );
@@ -1767,6 +1965,33 @@ export default function App() {
             </div>
 
             <div className="flex items-center gap-2 shrink-0">
+              {accessSession.role === 'trial' && (
+                <div className="hidden sm:inline-flex items-center gap-1.5 text-xs font-mono text-amber-300 tabular-nums pr-1">
+                  <Clock className="w-3.5 h-3.5 shrink-0" />
+                  <span>Trial · {remainingAccessText}</span>
+                </div>
+              )}
+              {isAdminSession && activeSection !== 'admin' && (
+                <button
+                  type="button"
+                  onClick={() => selectSection('admin')}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-rose-200 bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/35 rounded-lg transition-colors whitespace-nowrap cursor-pointer"
+                >
+                  <KeyRound className="w-3.5 h-3.5" />
+                  <span>Admin Panel</span>
+                </button>
+              )}
+              {activeSection !== 'guide' && (
+                <button
+                  type="button"
+                  onClick={() => selectSection('guide')}
+                  className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 text-xs font-medium text-sky-200 bg-[#121722] hover:bg-[#1A202E] border border-sky-400/25 rounded-lg transition-colors whitespace-nowrap cursor-pointer"
+                >
+                  <BookOpen className="w-3.5 h-3.5 text-sky-400" />
+                  <span className="hidden sm:inline">How to Use</span>
+                  <span className="sm:hidden">Guide</span>
+                </button>
+              )}
               {overlaySupported && (
                 <button
                   type="button"
@@ -2374,6 +2599,7 @@ export default function App() {
                 onStopAutoRecord={() => {
                   void handleStopAutoRecord();
                 }}
+                onOpenGuide={() => selectSection('guide')}
               />
               <SplitScreenLiveMode
                 analysis={analysis}
@@ -2390,6 +2616,23 @@ export default function App() {
                 onSwitchToFull={() => selectSection('dashboard')}
               />
             </div>
+          )}
+
+          {/* 2b. How to Use Visual Guide */}
+          {activeSection === 'guide' && (
+            <HowToUseGuideView
+              overlaySupported={overlaySupported}
+              overlayRunning={overlayRunning}
+              overlayPermissionGranted={overlayPermissionGranted}
+              onLaunchFloat={() => {
+                if (!overlayPermissionGranted) {
+                  void handleRequestOverlayPermission();
+                } else if (!overlayRunning) {
+                  void handleStartFloatingOverlay();
+                }
+              }}
+              onGoToDashboard={() => selectSection('dashboard')}
+            />
           )}
 
           {/* 3. Add Results */}
@@ -2494,6 +2737,11 @@ export default function App() {
             />
           )}
 
+          {/* 9b. Admin Access Panel (Verified Admin Only) */}
+          {activeSection === 'admin' && isAdminSession && (
+            <AdminAccessView session={accessSession} />
+          )}
+
           {/* 10. Settings */}
           {activeSection === 'settings' && (
             <div className="space-y-6">
@@ -2518,6 +2766,7 @@ export default function App() {
                 onStopAutoRecord={() => {
                   void handleStopAutoRecord();
                 }}
+                onOpenGuide={() => selectSection('guide')}
               />
               <SettingsView
                 dbStats={dbStats}

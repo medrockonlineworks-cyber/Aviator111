@@ -1,0 +1,957 @@
+// Offline cryptographic access control, phone-bound time-limited passwords, and 3-hour free trial vault.
+
+export type LicensePlanId = '1M' | '3M' | '6M' | '1Y';
+export type AccessRole = 'admin' | 'customer' | 'trial';
+
+export interface LicensePlanOption {
+  id: LicensePlanId;
+  label: string;
+  shortLabel: string;
+  days: number;
+}
+
+export const LICENSE_PLANS: LicensePlanOption[] = [
+  { id: '1M', label: '1 Month', shortLabel: '1 Mo (30d)', days: 30 },
+  { id: '3M', label: '3 Months', shortLabel: '3 Mo (90d)', days: 90 },
+  { id: '6M', label: '6 Months', shortLabel: '6 Mo (180d)', days: 180 },
+  { id: '1Y', label: '1 Year', shortLabel: '1 Yr (365d)', days: 365 },
+];
+
+export const TRIAL_DURATION_MS = 3 * 60 * 60 * 1000; // 3 hours
+export const DEFAULT_ADMIN_TELEGRAM_URL = 'https://t.me/+251951560276';
+export const DEFAULT_ADMIN_TELEGRAM_LABEL = 't.me/+251951560276';
+
+// Salted SHA-256 digests of admin phone & credentials (no plaintext admin password stored)
+const ADMIN_CRED_SHA256 =
+  '5018366f0d3fcc9e8a5f2bc29501d08879858f6a463069eb3a066d606f28b3de';
+const ADMIN_SALT_PREFIX = 'avp_admin_v1|';
+const ADMIN_PHONE_SHA256 =
+  '14a62c1665d2d0a75c6f967484951d47a19a8f36b59689bbc64e2f3a063c2c59';
+const ADMIN_PHONE_SALT_PREFIX = 'avp_admin_phone_v1|';
+
+// License epoch: 2026-01-01T00:00:00Z (hour-indexed in 4-char Base36 -> 191-year span)
+const LICENSE_EPOCH_MS = Date.UTC(2026, 0, 1, 0, 0, 0);
+const MS_PER_HOUR = 60 * 60 * 1000;
+
+// Derived offline signing material for deterministic cross-device APK phone-bound codes
+const SIGNING_SEED_PARTS = ['AVP', 'ET', 'LIC', '2026', 'PRED', 'MAC', 'V1'];
+
+const LS_SESSION_KEY = 'aviator_access_session_v1';
+const LS_TRIAL_KEY = 'aviator_access_trial_v1';
+const LS_CLOCK_HWM_KEY = 'aviator_access_hwm_v1';
+const LS_TELEGRAM_KEY = 'aviator_admin_telegram_v1';
+const LS_ISSUED_KEY = 'aviator_admin_issued_licenses_v1';
+
+const IDB_NAME = 'aviator_access_vault_db';
+const IDB_STORE = 'kv';
+
+export interface AccessSession {
+  role: AccessRole;
+  phone: string;
+  planId: LicensePlanId | 'ADMIN' | 'TRIAL';
+  planLabel: string;
+  issuedAtMs: number;
+  /** null for admin (never expires); epoch ms for customer passwords and 3-hour trial */
+  expiresAtMs: number | null;
+  codePreview?: string;
+  mac: string;
+}
+
+export interface TrialRecord {
+  startedAtMs: number;
+  expiresAtMs: number;
+  mac: string;
+}
+
+export interface IssuedLicenseRecord {
+  id: string;
+  phone: string;
+  planId: LicensePlanId;
+  planLabel: string;
+  password: string;
+  issuedAtMs: number;
+  expiresAtMs: number;
+}
+
+export interface LoginVerificationResult {
+  ok: boolean;
+  session?: AccessSession;
+  error?: string;
+}
+
+// ============================================================================
+// Pure-TypeScript SHA-256 & HMAC-SHA256 (works synchronously on all Android WebViews)
+// ============================================================================
+
+const SHA256_K = new Uint32Array([
+  0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1,
+  0x923f82a4, 0xab1c5ed5, 0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3,
+  0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174, 0xe49b69c1, 0xefbe4786,
+  0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
+  0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147,
+  0x06ca6351, 0x14292967, 0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13,
+  0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85, 0xa2bfe8a1, 0xa81a664b,
+  0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
+  0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a,
+  0x5b9cca4f, 0x682e6ff3, 0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208,
+  0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,
+]);
+
+function utf8ToBytes(str: string): Uint8Array {
+  return new TextEncoder().encode(str);
+}
+
+function sha256Bytes(message: Uint8Array): Uint8Array {
+  const bitLen = message.length * 8;
+  const padLen = ((message.length + 9 + 63) >> 6) << 6;
+  const padded = new Uint8Array(padLen);
+  padded.set(message);
+  padded[message.length] = 0x80;
+  const view = new DataView(padded.buffer);
+  const hiBits = Math.floor(bitLen / 0x100000000);
+  const loBits = bitLen >>> 0;
+  view.setUint32(padLen - 8, hiBits, false);
+  view.setUint32(padLen - 4, loBits, false);
+
+  let h0 = 0x6a09e667;
+  let h1 = 0xbb67ae85;
+  let h2 = 0x3c6ef372;
+  let h3 = 0xa54ff53a;
+  let h4 = 0x510e527f;
+  let h5 = 0x9b05688c;
+  let h6 = 0x1f83d9ab;
+  let h7 = 0x5be0cd19;
+
+  const w = new Uint32Array(64);
+  for (let offset = 0; offset < padLen; offset += 64) {
+    for (let i = 0; i < 16; i++) {
+      w[i] = view.getUint32(offset + i * 4, false);
+    }
+    for (let i = 16; i < 64; i++) {
+      const s0 =
+        ((w[i - 15] >>> 7) | (w[i - 15] << 25)) ^
+        ((w[i - 15] >>> 18) | (w[i - 15] << 14)) ^
+        (w[i - 15] >>> 3);
+      const s1 =
+        ((w[i - 2] >>> 17) | (w[i - 2] << 15)) ^
+        ((w[i - 2] >>> 19) | (w[i - 2] << 13)) ^
+        (w[i - 2] >>> 10);
+      w[i] = (w[i - 16] + s0 + w[i - 7] + s1) >>> 0;
+    }
+
+    let a = h0;
+    let b = h1;
+    let c = h2;
+    let d = h3;
+    let e = h4;
+    let f = h5;
+    let g = h6;
+    let h = h7;
+
+    for (let i = 0; i < 64; i++) {
+      const S1 = ((e >>> 6) | (e << 26)) ^ ((e >>> 11) | (e << 21)) ^ ((e >>> 25) | (e << 7));
+      const ch = (e & f) ^ (~e & g);
+      const temp1 = (h + S1 + ch + SHA256_K[i] + w[i]) >>> 0;
+      const S0 = ((a >>> 2) | (a << 30)) ^ ((a >>> 13) | (a << 19)) ^ ((a >>> 22) | (a << 10));
+      const maj = (a & b) ^ (a & c) ^ (b & c);
+      const temp2 = (S0 + maj) >>> 0;
+
+      h = g;
+      g = f;
+      f = e;
+      e = (d + temp1) >>> 0;
+      d = c;
+      c = b;
+      b = a;
+      a = (temp1 + temp2) >>> 0;
+    }
+
+    h0 = (h0 + a) >>> 0;
+    h1 = (h1 + b) >>> 0;
+    h2 = (h2 + c) >>> 0;
+    h3 = (h3 + d) >>> 0;
+    h4 = (h4 + e) >>> 0;
+    h5 = (h5 + f) >>> 0;
+    h6 = (h6 + g) >>> 0;
+    h7 = (h7 + h) >>> 0;
+  }
+
+  const out = new Uint8Array(32);
+  const outView = new DataView(out.buffer);
+  outView.setUint32(0, h0, false);
+  outView.setUint32(4, h1, false);
+  outView.setUint32(8, h2, false);
+  outView.setUint32(12, h3, false);
+  outView.setUint32(16, h4, false);
+  outView.setUint32(20, h5, false);
+  outView.setUint32(24, h6, false);
+  outView.setUint32(28, h7, false);
+  return out;
+}
+
+function bytesToHex(bytes: Uint8Array): string {
+  let hex = '';
+  for (let i = 0; i < bytes.length; i++) {
+    hex += bytes[i].toString(16).padStart(2, '0');
+  }
+  return hex;
+}
+
+export function sha256Hex(input: string): string {
+  return bytesToHex(sha256Bytes(utf8ToBytes(input)));
+}
+
+function hmacSha256Hex(keyStr: string, dataStr: string): string {
+  const blockSize = 64;
+  let keyBytes = utf8ToBytes(keyStr);
+  if (keyBytes.length > blockSize) {
+    keyBytes = sha256Bytes(keyBytes);
+  }
+  const keyPadded = new Uint8Array(blockSize);
+  keyPadded.set(keyBytes);
+
+  const oKeyPad = new Uint8Array(blockSize);
+  const iKeyPad = new Uint8Array(blockSize);
+  for (let i = 0; i < blockSize; i++) {
+    oKeyPad[i] = keyPadded[i] ^ 0x5c;
+    iKeyPad[i] = keyPadded[i] ^ 0x36;
+  }
+
+  const dataBytes = utf8ToBytes(dataStr);
+  const innerInput = new Uint8Array(blockSize + dataBytes.length);
+  innerInput.set(iKeyPad, 0);
+  innerInput.set(dataBytes, blockSize);
+  const innerHash = sha256Bytes(innerInput);
+
+  const outerInput = new Uint8Array(blockSize + 32);
+  outerInput.set(oKeyPad, 0);
+  outerInput.set(innerHash, blockSize);
+  return bytesToHex(sha256Bytes(outerInput));
+}
+
+function constantTimeEqual(a: string, b: string): boolean {
+  if (a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) {
+    diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  }
+  return diff === 0;
+}
+
+function getSigningKey(): string {
+  return sha256Hex(SIGNING_SEED_PARTS.join(':') + '|' + ADMIN_CRED_SHA256.slice(0, 16));
+}
+
+// ============================================================================
+// Phone Normalization & Telegram URL Sanitization
+// ============================================================================
+
+export function normalizePhoneNumber(raw: string): string {
+  const digits = raw.replace(/\D+/g, '');
+  if (!digits) return '';
+  // Normalize Ethiopian numbers (+2519XXXXXXXX / 2519XXXXXXXX / 9XXXXXXXX -> 09XXXXXXXX; same for 07)
+  if (digits.length === 12 && digits.startsWith('251') && (digits[3] === '9' || digits[3] === '7')) {
+    return '0' + digits.slice(3);
+  }
+  if (digits.length === 9 && (digits.startsWith('9') || digits.startsWith('7'))) {
+    return '0' + digits;
+  }
+  return digits;
+}
+
+export function isValidPhoneNumber(raw: string): boolean {
+  const norm = normalizePhoneNumber(raw);
+  return norm.length >= 9 && norm.length <= 15;
+}
+
+export function sanitizeTelegramUrl(raw: string): { url: string; label: string } | null {
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+
+  let candidate = trimmed;
+  if (candidate.startsWith('@')) {
+    const handle = candidate.slice(1).replace(/[^a-zA-Z0-9_]/g, '');
+    if (handle.length < 3) return null;
+    candidate = `https://t.me/${handle}`;
+  } else if (/^\+?[0-9]{9,15}$/.test(candidate.replace(/[\s-]/g, ''))) {
+    const cleaned = candidate.replace(/[\s-]/g, '');
+    const withPlus = cleaned.startsWith('+')
+      ? cleaned
+      : cleaned.startsWith('0') && cleaned.length === 10
+        ? `+251${cleaned.slice(1)}`
+        : `+${cleaned}`;
+    candidate = `https://t.me/${withPlus}`;
+  } else if (!/^https?:\/\//i.test(candidate) && /^(t\.me|telegram\.me)\//i.test(candidate)) {
+    candidate = `https://${candidate}`;
+  }
+
+  try {
+    const parsed = new URL(candidate);
+    if (parsed.protocol !== 'https:') return null;
+    const host = parsed.hostname.toLowerCase();
+    if (host !== 't.me' && host !== 'telegram.me') return null;
+    const pathClean = parsed.pathname.replace(/\/+$/, '');
+    if (pathClean.length < 2) return null;
+    return {
+      url: `https://${host}${pathClean}`,
+      label: `${host}${pathClean}`,
+    };
+  } catch {
+    return null;
+  }
+}
+
+export function loadAdminTelegramLink(): { url: string; label: string } {
+  try {
+    const raw = localStorage.getItem(LS_TELEGRAM_KEY);
+    if (raw) {
+      const valid = sanitizeTelegramUrl(raw);
+      if (valid) return valid;
+    }
+  } catch {
+    // ignore
+  }
+  return {
+    url: DEFAULT_ADMIN_TELEGRAM_URL,
+    label: DEFAULT_ADMIN_TELEGRAM_LABEL,
+  };
+}
+
+export function saveAdminTelegramLink(raw: string): { url: string; label: string } | null {
+  const valid = sanitizeTelegramUrl(raw);
+  if (!valid) return null;
+  try {
+    localStorage.setItem(LS_TELEGRAM_KEY, valid.url);
+  } catch {
+    // ignore
+  }
+  return valid;
+}
+
+// ============================================================================
+// Monotonic Clock High-Water Mark & IndexedDB Vault Mirror
+// ============================================================================
+
+function getEffectiveNowMs(): number {
+  const now = Date.now();
+  let hwm = now;
+  try {
+    const stored = Number(localStorage.getItem(LS_CLOCK_HWM_KEY) || '0');
+    if (Number.isFinite(stored) && stored > now) {
+      hwm = stored;
+    } else {
+      localStorage.setItem(LS_CLOCK_HWM_KEY, String(now));
+    }
+  } catch {
+    // ignore
+  }
+  return hwm;
+}
+
+function updateClockHighWaterMark(tsMs: number): void {
+  try {
+    const prev = Number(localStorage.getItem(LS_CLOCK_HWM_KEY) || '0');
+    if (tsMs > prev) {
+      localStorage.setItem(LS_CLOCK_HWM_KEY, String(tsMs));
+    }
+  } catch {
+    // ignore
+  }
+}
+
+function openAccessIdb(): Promise<IDBDatabase | null> {
+  return new Promise((resolve) => {
+    if (typeof indexedDB === 'undefined') {
+      resolve(null);
+      return;
+    }
+    try {
+      const req = indexedDB.open(IDB_NAME, 1);
+      req.onupgradeneeded = () => {
+        const db = req.result;
+        if (!db.objectStoreNames.contains(IDB_STORE)) {
+          db.createObjectStore(IDB_STORE);
+        }
+      };
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => resolve(null);
+    } catch {
+      resolve(null);
+    }
+  });
+}
+
+async function idbGet(key: string): Promise<string | null> {
+  const db = await openAccessIdb();
+  if (!db) return null;
+  return new Promise((resolve) => {
+    try {
+      const tx = db.transaction(IDB_STORE, 'readonly');
+      const req = tx.objectStore(IDB_STORE).get(key);
+      req.onsuccess = () => resolve(typeof req.result === 'string' ? req.result : null);
+      req.onerror = () => resolve(null);
+    } catch {
+      resolve(null);
+    }
+  });
+}
+
+async function idbSet(key: string, value: string): Promise<void> {
+  const db = await openAccessIdb();
+  if (!db) return;
+  return new Promise((resolve) => {
+    try {
+      const tx = db.transaction(IDB_STORE, 'readwrite');
+      tx.objectStore(IDB_STORE).put(value, key);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => resolve();
+    } catch {
+      resolve();
+    }
+  });
+}
+
+async function idbDelete(key: string): Promise<void> {
+  const db = await openAccessIdb();
+  if (!db) return;
+  return new Promise((resolve) => {
+    try {
+      const tx = db.transaction(IDB_STORE, 'readwrite');
+      tx.objectStore(IDB_STORE).delete(key);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => resolve();
+    } catch {
+      resolve();
+    }
+  });
+}
+
+// ============================================================================
+// Customer Phone-Bound, Time-Limited Password Generator & Verifier
+// Format: AVP-<PLAN>-<EXP4><N2>-<SIG8>  (e.g. AVP-1M-06M8K2-9F4A2C8E)
+// ============================================================================
+
+function computeLicenseSig(
+  normalizedPhone: string,
+  planId: LicensePlanId,
+  exp4: string,
+  nonce2: string
+): string {
+  const payload = `AVP_LIC_V1|${normalizedPhone}|${planId}|${exp4}|${nonce2}`;
+  return hmacSha256Hex(getSigningKey(), payload).slice(0, 8).toUpperCase();
+}
+
+function randomBase36(len: number): string {
+  const chars = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+  const buf = new Uint8Array(len);
+  if (typeof crypto !== 'undefined' && typeof crypto.getRandomValues === 'function') {
+    crypto.getRandomValues(buf);
+  } else {
+    for (let i = 0; i < len; i++) {
+      buf[i] = Math.floor(Math.random() * 256);
+    }
+  }
+  let out = '';
+  for (let i = 0; i < len; i++) {
+    out += chars[buf[i] % chars.length];
+  }
+  return out;
+}
+
+export function generateCustomerPassword(
+  rawPhone: string,
+  planId: LicensePlanId,
+  nowMs: number = Date.now()
+): IssuedLicenseRecord {
+  const phone = normalizePhoneNumber(rawPhone);
+  if (!isValidPhoneNumber(phone)) {
+    throw new Error('Please enter a valid customer phone number (9–15 digits).');
+  }
+  const plan = LICENSE_PLANS.find((p) => p.id === planId);
+  if (!plan) {
+    throw new Error('Invalid subscription duration.');
+  }
+
+  const expiresAtMs = nowMs + plan.days * 24 * MS_PER_HOUR;
+  const expHourOffset = Math.max(
+    1,
+    Math.ceil((expiresAtMs - LICENSE_EPOCH_MS) / MS_PER_HOUR)
+  );
+  const exactExpiresAtMs = LICENSE_EPOCH_MS + expHourOffset * MS_PER_HOUR;
+  const exp4 = expHourOffset.toString(36).toUpperCase().padStart(4, '0');
+  const nonce2 = randomBase36(2);
+  const sig8 = computeLicenseSig(phone, plan.id, exp4, nonce2);
+  const password = `AVP-${plan.id}-${exp4}${nonce2}-${sig8}`;
+
+  return {
+    id: `${nowMs}-${nonce2}`,
+    phone,
+    planId: plan.id,
+    planLabel: plan.label,
+    password,
+    issuedAtMs: nowMs,
+    expiresAtMs: exactExpiresAtMs,
+  };
+}
+
+export function inspectCustomerPassword(
+  rawPhone: string,
+  rawPassword: string
+): {
+  valid: boolean;
+  expired?: boolean;
+  phone?: string;
+  planId?: LicensePlanId;
+  planLabel?: string;
+  expiresAtMs?: number;
+  error?: string;
+} {
+  const phone = normalizePhoneNumber(rawPhone);
+  if (!isValidPhoneNumber(phone)) {
+    return { valid: false, error: 'Enter a valid phone number.' };
+  }
+
+  const cleaned = rawPassword.trim().toUpperCase().replace(/\s+/g, '');
+  const match = /^AVP-(1M|3M|6M|1Y)-([0-9A-Z]{4})([0-9A-Z]{2})-([0-9A-F]{8})$/.exec(cleaned);
+  if (!match) {
+    return {
+      valid: false,
+      error: 'Invalid password format. Request your access code from Admin on Telegram.',
+    };
+  }
+
+  const planId = match[1] as LicensePlanId;
+  const exp4 = match[2];
+  const nonce2 = match[3];
+  const providedSig = match[4];
+
+  const expectedSig = computeLicenseSig(phone, planId, exp4, nonce2);
+  if (!constantTimeEqual(providedSig, expectedSig)) {
+    return {
+      valid: false,
+      error: 'This password is invalid or locked to a different phone number.',
+    };
+  }
+
+  const expHourOffset = parseInt(exp4, 36);
+  if (!Number.isFinite(expHourOffset) || expHourOffset <= 0) {
+    return { valid: false, error: 'Corrupted access password.' };
+  }
+
+  const expiresAtMs = LICENSE_EPOCH_MS + expHourOffset * MS_PER_HOUR;
+  const plan = LICENSE_PLANS.find((p) => p.id === planId)!;
+  const effectiveNow = getEffectiveNowMs();
+
+  if (effectiveNow >= expiresAtMs) {
+    return {
+      valid: false,
+      expired: true,
+      phone,
+      planId,
+      planLabel: plan.label,
+      expiresAtMs,
+      error: 'This access password has expired. Message Admin on Telegram to renew.',
+    };
+  }
+
+  return {
+    valid: true,
+    phone,
+    planId,
+    planLabel: plan.label,
+    expiresAtMs,
+  };
+}
+
+// ============================================================================
+// Signed Session & 3-Hour Free Trial Management
+// ============================================================================
+
+function signSessionFields(
+  role: AccessRole,
+  phone: string,
+  planId: string,
+  issuedAtMs: number,
+  expiresAtMs: number | null
+): string {
+  return hmacSha256Hex(
+    getSigningKey(),
+    `AVP_SESS_V1|${role}|${phone}|${planId}|${issuedAtMs}|${expiresAtMs ?? 'INF'}`
+  ).slice(0, 16);
+}
+
+function signTrialRecord(startedAtMs: number, expiresAtMs: number): string {
+  return hmacSha256Hex(
+    getSigningKey(),
+    `AVP_TRIAL_V1|${startedAtMs}|${expiresAtMs}`
+  ).slice(0, 16);
+}
+
+export function isVerifiedAdminSession(session: AccessSession | null): boolean {
+  if (!session) return false;
+  if (
+    session.role !== 'admin' ||
+    session.planId !== 'ADMIN' ||
+    session.expiresAtMs !== null
+  ) {
+    return false;
+  }
+  const normalizedPhone = normalizePhoneNumber(String(session.phone || ''));
+  const phoneDigest = sha256Hex(`${ADMIN_PHONE_SALT_PREFIX}${normalizedPhone}`);
+  if (!constantTimeEqual(phoneDigest, ADMIN_PHONE_SHA256)) {
+    return false;
+  }
+  const expectedMac = signSessionFields(
+    'admin',
+    normalizedPhone,
+    'ADMIN',
+    Number(session.issuedAtMs || 0),
+    null
+  );
+  return constantTimeEqual(String(session.mac || ''), expectedMac);
+}
+
+function parseAndVerifySession(raw: string | null): AccessSession | null {
+  if (!raw) return null;
+  try {
+    const parsed = JSON.parse(raw) as AccessSession;
+    if (!parsed || typeof parsed !== 'object') return null;
+    if (
+      parsed.role !== 'admin' &&
+      parsed.role !== 'customer' &&
+      parsed.role !== 'trial'
+    ) {
+      return null;
+    }
+    if (parsed.role === 'admin') {
+      return isVerifiedAdminSession(parsed) ? parsed : null;
+    }
+    const expectedMac = signSessionFields(
+      parsed.role,
+      String(parsed.phone || ''),
+      String(parsed.planId || ''),
+      Number(parsed.issuedAtMs || 0),
+      parsed.expiresAtMs === null ? null : Number(parsed.expiresAtMs)
+    );
+    if (!constantTimeEqual(String(parsed.mac || ''), expectedMac)) {
+      return null;
+    }
+    if (parsed.expiresAtMs !== null && getEffectiveNowMs() >= parsed.expiresAtMs) {
+      return null;
+    }
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+function parseAndVerifyTrial(raw: string | null): TrialRecord | null {
+  if (!raw) return null;
+  try {
+    const parsed = JSON.parse(raw) as TrialRecord;
+    if (
+      !parsed ||
+      !Number.isFinite(parsed.startedAtMs) ||
+      !Number.isFinite(parsed.expiresAtMs)
+    ) {
+      return null;
+    }
+    const expectedMac = signTrialRecord(parsed.startedAtMs, parsed.expiresAtMs);
+    if (!constantTimeEqual(String(parsed.mac || ''), expectedMac)) {
+      return null;
+    }
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+export function saveActiveSession(session: AccessSession): void {
+  const serialized = JSON.stringify(session);
+  try {
+    localStorage.setItem(LS_SESSION_KEY, serialized);
+  } catch {
+    // ignore
+  }
+  void idbSet(LS_SESSION_KEY, serialized);
+}
+
+export function clearActiveSession(): void {
+  try {
+    localStorage.removeItem(LS_SESSION_KEY);
+  } catch {
+    // ignore
+  }
+  void idbDelete(LS_SESSION_KEY);
+}
+
+export function restoreSavedSession(): AccessSession | null {
+  try {
+    const raw = localStorage.getItem(LS_SESSION_KEY);
+    return parseAndVerifySession(raw);
+  } catch {
+    return null;
+  }
+}
+
+export function getTrialStatus(): {
+  state: 'unused' | 'active' | 'expired';
+  remainingMs: number;
+  record: TrialRecord | null;
+} {
+  let rec: TrialRecord | null = null;
+  try {
+    rec = parseAndVerifyTrial(localStorage.getItem(LS_TRIAL_KEY));
+  } catch {
+    rec = null;
+  }
+  if (!rec) {
+    return { state: 'unused', remainingMs: TRIAL_DURATION_MS, record: null };
+  }
+  const now = getEffectiveNowMs();
+  const remaining = rec.expiresAtMs - now;
+  if (remaining <= 0) {
+    return { state: 'expired', remainingMs: 0, record: rec };
+  }
+  return { state: 'active', remainingMs: remaining, record: rec };
+}
+
+export function startOrResumeFreeTrial(): LoginVerificationResult {
+  const status = getTrialStatus();
+  if (status.state === 'expired') {
+    return {
+      ok: false,
+      error:
+        'Your 3-hour free trial has ended on this device. Message Admin on Telegram to unlock full access.',
+    };
+  }
+
+  let rec = status.record;
+  if (!rec) {
+    const now = getEffectiveNowMs();
+    const expiresAtMs = now + TRIAL_DURATION_MS;
+    rec = {
+      startedAtMs: now,
+      expiresAtMs,
+      mac: signTrialRecord(now, expiresAtMs),
+    };
+    const serialized = JSON.stringify(rec);
+    try {
+      localStorage.setItem(LS_TRIAL_KEY, serialized);
+    } catch {
+      // ignore
+    }
+    void idbSet(LS_TRIAL_KEY, serialized);
+  }
+
+  const session: AccessSession = {
+    role: 'trial',
+    phone: 'Free Trial',
+    planId: 'TRIAL',
+    planLabel: '3-Hour Free Trial',
+    issuedAtMs: rec.startedAtMs,
+    expiresAtMs: rec.expiresAtMs,
+    mac: signSessionFields('trial', 'Free Trial', 'TRIAL', rec.startedAtMs, rec.expiresAtMs),
+  };
+  saveActiveSession(session);
+  return { ok: true, session };
+}
+
+export async function syncAccessVaultFromIndexedDb(): Promise<{
+  restoredSession: AccessSession | null;
+  trialExpiredNow: boolean;
+}> {
+  const [idbSessRaw, idbTrialRaw, idbHwmRaw] = await Promise.all([
+    idbGet(LS_SESSION_KEY),
+    idbGet(LS_TRIAL_KEY),
+    idbGet(LS_CLOCK_HWM_KEY),
+  ]);
+
+  if (idbHwmRaw) {
+    const hwmNum = Number(idbHwmRaw);
+    if (Number.isFinite(hwmNum) && hwmNum > 0) {
+      updateClockHighWaterMark(hwmNum);
+    }
+  } else {
+    void idbSet(LS_CLOCK_HWM_KEY, String(getEffectiveNowMs()));
+  }
+
+  // Restore trial record from IndexedDB if localStorage was cleared
+  let trialExpiredNow = false;
+  const idbTrial = parseAndVerifyTrial(idbTrialRaw);
+  const lsTrial = getTrialStatus().record;
+  if (idbTrial && (!lsTrial || idbTrial.startedAtMs < lsTrial.startedAtMs)) {
+    try {
+      localStorage.setItem(LS_TRIAL_KEY, JSON.stringify(idbTrial));
+    } catch {
+      // ignore
+    }
+    if (getEffectiveNowMs() >= idbTrial.expiresAtMs) {
+      trialExpiredNow = true;
+    }
+  } else if (lsTrial && !idbTrial) {
+    void idbSet(LS_TRIAL_KEY, JSON.stringify(lsTrial));
+  }
+
+  // Restore saved one-time login session from IndexedDB if localStorage was cleared
+  const currentLocal = restoreSavedSession();
+  if (currentLocal) {
+    if (currentLocal.role === 'trial' && trialExpiredNow) {
+      clearActiveSession();
+      return { restoredSession: null, trialExpiredNow: true };
+    }
+    return { restoredSession: currentLocal, trialExpiredNow: false };
+  }
+
+  const idbSess = parseAndVerifySession(idbSessRaw);
+  if (idbSess) {
+    try {
+      localStorage.setItem(LS_SESSION_KEY, JSON.stringify(idbSess));
+    } catch {
+      // ignore
+    }
+    return { restoredSession: idbSess, trialExpiredNow: false };
+  }
+
+  return { restoredSession: null, trialExpiredNow: false };
+}
+
+export function verifyLoginCredentials(
+  rawPhone: string,
+  rawPassword: string
+): LoginVerificationResult {
+  const phone = normalizePhoneNumber(rawPhone);
+  const trimmedPass = rawPassword.trim();
+
+  if (!isValidPhoneNumber(phone)) {
+    return {
+      ok: false,
+      error: 'Please enter a valid phone number (e.g. 09XXXXXXXX).',
+    };
+  }
+  if (!trimmedPass) {
+    return {
+      ok: false,
+      error: 'Please enter your access password.',
+    };
+  }
+
+  // 1. Check Admin unique credentials via salted SHA-256 digest
+  const adminDigest = sha256Hex(`${ADMIN_SALT_PREFIX}${phone}|${trimmedPass}`);
+  if (constantTimeEqual(adminDigest, ADMIN_CRED_SHA256)) {
+    const now = getEffectiveNowMs();
+    const session: AccessSession = {
+      role: 'admin',
+      phone,
+      planId: 'ADMIN',
+      planLabel: 'Admin Access',
+      issuedAtMs: now,
+      expiresAtMs: null,
+      mac: signSessionFields('admin', phone, 'ADMIN', now, null),
+    };
+    saveActiveSession(session);
+    return { ok: true, session };
+  }
+
+  // 2. Verify customer phone-bound, time-limited license password
+  const check = inspectCustomerPassword(phone, trimmedPass);
+  if (!check.valid || !check.planId || !check.planLabel || !check.expiresAtMs) {
+    return {
+      ok: false,
+      error:
+        check.error ||
+        'Incorrect phone number or password. Contact Admin on Telegram for your code.',
+    };
+  }
+
+  const now = getEffectiveNowMs();
+  const session: AccessSession = {
+    role: 'customer',
+    phone: check.phone || phone,
+    planId: check.planId,
+    planLabel: check.planLabel,
+    issuedAtMs: now,
+    expiresAtMs: check.expiresAtMs,
+    codePreview: trimmedPass.toUpperCase().slice(0, 14) + '…',
+    mac: signSessionFields(
+      'customer',
+      check.phone || phone,
+      check.planId,
+      now,
+      check.expiresAtMs
+    ),
+  };
+  saveActiveSession(session);
+  return { ok: true, session };
+}
+
+export function isSessionExpired(session: AccessSession | null): boolean {
+  if (!session) return true;
+  if (session.role === 'admin' || session.expiresAtMs === null) return false;
+  return getEffectiveNowMs() >= session.expiresAtMs;
+}
+
+export function getSessionRemainingMs(session: AccessSession | null): number | null {
+  if (!session || session.expiresAtMs === null) return null;
+  return Math.max(0, session.expiresAtMs - getEffectiveNowMs());
+}
+
+export function formatRemainingDuration(ms: number): string {
+  const clamped = Math.max(0, Math.floor(ms / 1000));
+  const days = Math.floor(clamped / 86400);
+  const hours = Math.floor((clamped % 86400) / 3600);
+  const minutes = Math.floor((clamped % 3600) / 60);
+  const seconds = clamped % 60;
+
+  if (days >= 1) {
+    return `${days}d ${hours}h left`;
+  }
+  if (hours >= 1) {
+    return `${hours}h ${String(minutes).padStart(2, '0')}m left`;
+  }
+  return `${minutes}m ${String(seconds).padStart(2, '0')}s left`;
+}
+
+// ============================================================================
+// Admin Issued Passwords Local History
+// ============================================================================
+
+export function loadIssuedLicenses(): IssuedLicenseRecord[] {
+  try {
+    const raw = localStorage.getItem(LS_ISSUED_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter(
+      (item): item is IssuedLicenseRecord =>
+        item &&
+        typeof item.id === 'string' &&
+        typeof item.phone === 'string' &&
+        typeof item.password === 'string' &&
+        typeof item.expiresAtMs === 'number'
+    );
+  } catch {
+    return [];
+  }
+}
+
+export function saveIssuedLicense(record: IssuedLicenseRecord): IssuedLicenseRecord[] {
+  const current = loadIssuedLicenses();
+  const next = [record, ...current].slice(0, 100);
+  try {
+    localStorage.setItem(LS_ISSUED_KEY, JSON.stringify(next));
+  } catch {
+    // ignore
+  }
+  return next;
+}
+
+export function deleteIssuedLicense(id: string): IssuedLicenseRecord[] {
+  const next = loadIssuedLicenses().filter((r) => r.id !== id);
+  try {
+    localStorage.setItem(LS_ISSUED_KEY, JSON.stringify(next));
+  } catch {
+    // ignore
+  }
+  return next;
+}

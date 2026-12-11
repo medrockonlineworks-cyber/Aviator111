@@ -138,7 +138,7 @@ const EXPERT_ORDER: ColorExpertId[] = [
 
 const EXPERT_LABELS: Record<ColorExpertId, string> = {
   blockEcho: 'Block Mirror (4B/4P)',
-  timeCycle: '5–60m Time Cycle',
+  timeCycle: 'Time Cycle',
   rhythm: 'Color Rhythm',
   ngram: 'Exact Color Pattern',
   technical: 'Tech Volatility & RSI',
@@ -1090,10 +1090,9 @@ function evaluateTimeCycleExpert(
       Purple: rem * purpleShare,
       Pink: targetPink,
     });
-    const minStr = minutesSincePink!.toFixed(1);
     const note = confirmedByHistory
-      ? `${minStr}m since Pink — active ${pinkWindow.targetMin}m Pink cycle (confirmed in session)`
-      : `${minStr}m since Pink — entering ${pinkWindow.targetMin}m Pink time window`;
+      ? 'Pink Time window active (confirmed in session)'
+      : 'Entering Pink Time window';
 
     return {
       dist,
@@ -1144,8 +1143,7 @@ function evaluateTimeCycleExpert(
       : Math.min(0.58, 0.48 + bestPurpleWindow.closeness * 0.07);
     const pinkProb = Math.min(0.14, paretoPrior.Pink + 0.02);
     const blueProb = Math.max(0.22, 1 - purpleProb - pinkProb);
-    const minStr = bestPurpleWindow.elapsedMin.toFixed(1);
-    const note = `${minStr}m since Purple — ${bestPurpleWindow.targetMin}m Purple cycle alignment`;
+    const note = 'Purple rhythm cycle alignment active';
 
     return {
       dist: normalizeDist({

@@ -1,5 +1,5 @@
 import React from 'react';
-import { Layers, ShieldCheck, Square, ExternalLink, Radio } from 'lucide-react';
+import { BookOpen, Layers, ShieldCheck, Square, ExternalLink, Radio } from 'lucide-react';
 
 interface FloatingOverlayControlProps {
   supported: boolean;
@@ -12,6 +12,7 @@ interface FloatingOverlayControlProps {
   onStopOverlay: () => void;
   onStartAutoRecord: () => void;
   onStopAutoRecord: () => void;
+  onOpenGuide?: () => void;
 }
 
 export const FloatingOverlayControl: React.FC<FloatingOverlayControlProps> = ({
@@ -25,6 +26,7 @@ export const FloatingOverlayControl: React.FC<FloatingOverlayControlProps> = ({
   onStopOverlay,
   onStartAutoRecord,
   onStopAutoRecord,
+  onOpenGuide,
 }) => {
   return (
     <section className="bg-[#121722] border border-white/[0.08] rounded-xl p-4 space-y-3">
@@ -38,7 +40,7 @@ export const FloatingOverlayControl: React.FC<FloatingOverlayControlProps> = ({
               Android Floating Overlay &amp; Auto-Record
             </h2>
             <p className="text-xs text-slate-400 mt-0.5 leading-relaxed">
-              Float live predictions over the game and tap Auto to read newly crashed odds directly from the game history bar.
+              Tap Float, tap Auto, choose &ldquo;A single app&rdquo; &amp; Start, then select your Aviator game app or browser.
             </p>
           </div>
         </div>
@@ -88,6 +90,16 @@ export const FloatingOverlayControl: React.FC<FloatingOverlayControlProps> = ({
             >
               <Layers className="w-3.5 h-3.5" />
               Start Floating Overlay
+            </button>
+          )}
+          {onOpenGuide && (
+            <button
+              type="button"
+              onClick={onOpenGuide}
+              className="min-h-[40px] inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-medium text-sky-200 bg-sky-500/10 hover:bg-sky-500/20 border border-sky-400/30 rounded-lg transition-colors cursor-pointer"
+            >
+              <BookOpen className="w-3.5 h-3.5 shrink-0" />
+              <span>How to Use</span>
             </button>
           )}
         </div>

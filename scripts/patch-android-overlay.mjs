@@ -1911,9 +1911,8 @@ public class FloatingOverlayService extends Service {
             String nextClock = timeFmt.format(new Date(nextTargetMs));
             lastPopupConfirmDetail = String.format(
                 Locale.US,
-                "Next Pink: %s (+%dm)",
-                nextClock,
-                nextCycleMin
+                "Next Pink Time: %s",
+                nextClock
             );
         } else {
             lastPopupConfirmDetail = "Saved to Pink history vault";
@@ -3110,7 +3109,6 @@ public class FloatingOverlayService extends Service {
         }
 
         final TrackedPink activePink = bestPink;
-        final int activeMin = bestCycleMin;
         final long activeTargetMs = bestTargetMs;
         final long activeWaitSec = bestWaitSec;
         final boolean activeIsNow = bestIsNow;
@@ -3161,9 +3159,8 @@ public class FloatingOverlayService extends Service {
             if (activeIsNow) {
                 titleStr = String.format(
                     Locale.US,
-                    "★ Pink Time %s NOW (+%dm%s)",
+                    "★ Pink Time %s NOW%s",
                     targetClock,
-                    activeMin,
                     multiTag
                 );
                 detailStr = String.format(
@@ -3182,11 +3179,10 @@ public class FloatingOverlayService extends Service {
                 long secsPart = waitSec % 60L;
                 titleStr = String.format(
                     Locale.US,
-                    "● Pink %s in %d:%02d (+%dm%s)",
+                    "● Pink Time %s in %d:%02d%s",
                     targetClock,
                     minsPart,
                     secsPart,
-                    activeMin,
                     multiTag
                 );
                 detailStr = String.format(
