@@ -105,7 +105,7 @@ export const SummaryDashboard: React.FC<SummaryDashboardProps> = ({ analysis }) 
           </div>
           <div>
             <div className="flex items-baseline gap-2">
-              <span className="font-mono text-3xl font-semibold text-red-400 tabular-nums tracking-tight">
+              <span className="font-mono text-3xl font-semibold text-sky-400 tabular-nums tracking-tight">
                 {longestLowStreak.length}
               </span>
               <span className="text-sm text-neutral-300">
@@ -141,7 +141,7 @@ export const SummaryDashboard: React.FC<SummaryDashboardProps> = ({ analysis }) 
           </div>
           <div>
             <div className="flex items-baseline gap-2">
-              <span className="font-mono text-3xl font-semibold text-red-400 tabular-nums tracking-tight">
+              <span className="font-mono text-3xl font-semibold text-pink-400 tabular-nums tracking-tight">
                 {highGapStats.averageGap !== null
                   ? formatNumber(highGapStats.averageGap, 1)
                   : 'N/A'}

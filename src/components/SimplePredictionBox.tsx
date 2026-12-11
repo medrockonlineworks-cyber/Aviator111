@@ -121,10 +121,10 @@ export const SimplePredictionBox: React.FC<SimplePredictionBoxProps> = ({
             <span
               className={`font-mono text-xl sm:text-2xl font-bold tabular-nums tracking-tight leading-none ${
                 predColor === 'Pink'
-                  ? 'text-red-300'
+                  ? 'text-pink-300'
                   : predColor === 'Purple'
-                    ? 'text-red-300'
-                    : 'text-red-300'
+                    ? 'text-purple-300'
+                    : 'text-sky-300'
               }`}
             >
               {hasRange
@@ -139,15 +139,15 @@ export const SimplePredictionBox: React.FC<SimplePredictionBoxProps> = ({
             <div className="space-y-1.5">
               <div className="h-1.5 rounded-full bg-white/[0.06] overflow-hidden flex">
                 <div
-                  className="bg-red-400 transition-all duration-300"
+                  className="bg-sky-400 transition-all duration-300"
                   style={{ width: `${rhythm.colorProbs.Blue}%` }}
                 />
                 <div
-                  className="bg-red-400 transition-all duration-300"
+                  className="bg-purple-400 transition-all duration-300"
                   style={{ width: `${rhythm.colorProbs.Purple}%` }}
                 />
                 <div
-                  className="bg-red-400 transition-all duration-300"
+                  className="bg-pink-400 transition-all duration-300"
                   style={{ width: `${rhythm.colorProbs.Pink}%` }}
                 />
               </div>
@@ -177,17 +177,17 @@ export const SimplePredictionBox: React.FC<SimplePredictionBoxProps> = ({
           aria-live="polite"
           className={`rounded-xl px-3.5 py-2.5 border flex flex-wrap items-center justify-between gap-2 text-xs ${
             verdict.status === 'hit'
-              ? 'bg-red-500/10 border-red-500/30 text-red-200'
+              ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-200'
               : verdict.status === 'partial'
-                ? 'bg-red-500/10 border-red-500/30 text-red-200'
+                ? 'bg-amber-500/10 border-amber-500/30 text-amber-200'
                 : 'bg-red-500/12 border-red-500/35 text-red-200'
           }`}
         >
           <div className="flex items-start gap-2 min-w-0">
             {verdict.status === 'hit' ? (
-              <CheckCircle2 className="w-4 h-4 text-red-400 shrink-0 mt-0.5" />
+              <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
             ) : verdict.status === 'partial' ? (
-              <AlertTriangle className="w-4 h-4 text-red-400 shrink-0 mt-0.5" />
+              <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
             ) : (
               <XCircle className="w-4 h-4 text-red-400 shrink-0 mt-0.5" />
             )}

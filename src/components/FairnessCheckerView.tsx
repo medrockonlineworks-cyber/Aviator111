@@ -278,7 +278,7 @@ export const FairnessCheckerView: React.FC<FairnessCheckerViewProps> = ({
                   Not checked (no expected SHA-256 hash entered)
                 </div>
               ) : result.commitmentMatches ? (
-                <div className="inline-flex items-center gap-1.5 text-red-400 font-semibold">
+                <div className="inline-flex items-center gap-1.5 text-emerald-400 font-semibold">
                   <CheckCircle2 className="w-4 h-4" />
                   SHA-256 Commitment Matches Exactly
                 </div>
@@ -292,7 +292,7 @@ export const FairnessCheckerView: React.FC<FairnessCheckerViewProps> = ({
           </div>
 
           <div className="p-6 space-y-3">
-            <div className="rounded-lg bg-red-500/[0.06] border border-red-500/20 px-3.5 py-2.5 text-[11px] text-red-100/90 leading-relaxed">
+            <div className="rounded-lg bg-sky-500/[0.08] border border-sky-500/25 px-3.5 py-2.5 text-[11px] text-sky-100/90 leading-relaxed">
               {result.documentationNote}
             </div>
             <h3 className="text-xs font-semibold text-neutral-300">

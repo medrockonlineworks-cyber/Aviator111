@@ -135,21 +135,21 @@ export const NextRoundSuggestion: React.FC<NextRoundSuggestionProps> = ({
           aria-live="polite"
           className={`px-5 py-3.5 border-b flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
             verificationSummary.status === 'hit'
-              ? 'bg-red-500/10 border-red-500/25'
+              ? 'bg-emerald-500/10 border-emerald-500/25'
               : verificationSummary.status === 'partial'
-                ? 'bg-red-500/10 border-red-500/30'
+                ? 'bg-amber-500/10 border-amber-500/30'
                 : 'bg-red-500/12 border-red-500/35'
           }`}
         >
           <div className="flex items-start gap-2.5 min-w-0">
             {verificationSummary.status === 'hit' ? (
               <CheckCircle2
-                className="w-4 h-4 text-red-400 shrink-0 mt-0.5"
+                className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5"
                 aria-hidden="true"
               />
             ) : verificationSummary.status === 'partial' ? (
               <AlertTriangle
-                className="w-4 h-4 text-red-400 shrink-0 mt-0.5"
+                className="w-4 h-4 text-amber-400 shrink-0 mt-0.5"
                 aria-hidden="true"
               />
             ) : (
@@ -163,9 +163,9 @@ export const NextRoundSuggestion: React.FC<NextRoundSuggestionProps> = ({
                 <span
                   className={`text-xs font-bold uppercase tracking-wide ${
                     verificationSummary.status === 'hit'
-                      ? 'text-red-300'
+                      ? 'text-emerald-300'
                       : verificationSummary.status === 'partial'
-                        ? 'text-red-300'
+                        ? 'text-amber-300'
                         : 'text-red-300'
                   }`}
                 >
@@ -336,7 +336,15 @@ export const NextRoundSuggestion: React.FC<NextRoundSuggestionProps> = ({
                 <div className="text-[11px] text-neutral-300">
                   Estimated Range (From – To)
                 </div>
-                <div className="mt-1 font-mono text-xl sm:text-2xl font-bold text-red-300 tabular-nums">
+                <div
+                  className={`mt-1 font-mono text-xl sm:text-2xl font-bold tabular-nums ${
+                    predictedColor === 'Pink'
+                      ? 'text-pink-300'
+                      : predictedColor === 'Purple'
+                        ? 'text-purple-300'
+                        : 'text-sky-300'
+                  }`}
+                >
                   {hasRangeSpread ? (
                     <>
                       <span className="text-neutral-300 text-xs font-sans font-normal mr-1">
@@ -544,7 +552,7 @@ export const NextRoundSuggestion: React.FC<NextRoundSuggestionProps> = ({
                       {idx + 1}. {method.label}
                     </span>
                     {isWinner && (
-                      <span className="inline-flex items-center gap-1 text-[11px] font-medium text-red-300">
+                      <span className="inline-flex items-center gap-1 text-[11px] font-medium text-emerald-300">
                         <Award className="w-3 h-3" aria-hidden="true" />
                         Best
                       </span>
@@ -613,10 +621,10 @@ export const NextRoundSuggestion: React.FC<NextRoundSuggestionProps> = ({
                 <span
                   className={
                     prediction.expertInsights.regime === 'low-cluster'
-                      ? 'font-medium text-red-300'
+                      ? 'font-medium text-sky-300'
                       : prediction.expertInsights.regime === 'high-variance'
-                        ? 'font-medium text-red-300'
-                        : 'font-medium text-red-300'
+                        ? 'font-medium text-pink-300'
+                        : 'font-medium text-purple-300'
                   }
                 >
                   {prediction.expertInsights.regimeLabel}:
@@ -627,7 +635,7 @@ export const NextRoundSuggestion: React.FC<NextRoundSuggestionProps> = ({
             <div className="flex flex-wrap items-center gap-4 font-mono text-xs tabular-nums shrink-0">
               <div>
                 <span className="text-neutral-300">Conservative target </span>
-                <span className="font-semibold text-red-300">
+                <span className="font-semibold text-emerald-300">
                   {formatNumber(prediction.expertInsights.safeExitTarget)}x
                 </span>
                 <span className="text-neutral-300 ml-1">
@@ -636,7 +644,7 @@ export const NextRoundSuggestion: React.FC<NextRoundSuggestionProps> = ({
               </div>
               <div className="sm:pl-4 sm:border-l sm:border-white/[0.15]">
                 <span className="text-neutral-300">Pareto median </span>
-                <span className="font-semibold text-red-300">
+                <span className="font-semibold text-sky-300">
                   {formatNumber(prediction.expertInsights.balancedExitTarget)}x
                 </span>
                 <span className="text-neutral-300 ml-1">

@@ -46,15 +46,15 @@ export const AiAnalysisView: React.FC<AiAnalysisViewProps> = ({
       return {
         label: 'Watch',
         icon: AlertTriangle,
-        textClass: 'text-red-300',
-        borderClass: 'border-red-500/30',
-        bgClass: 'bg-red-500/5',
+        textClass: 'text-amber-300',
+        borderClass: 'border-amber-500/30',
+        bgClass: 'bg-amber-500/5',
       };
     }
     return {
       label: 'Nominal',
       icon: CheckCircle2,
-      textClass: 'text-red-400',
+      textClass: 'text-emerald-400',
       borderClass: 'border-white/[0.15]',
       bgClass: 'bg-black/85',
     };
@@ -64,7 +64,7 @@ export const AiAnalysisView: React.FC<AiAnalysisViewProps> = ({
     <div className="space-y-6">
       {/* Statistical Honesty & Methodology Notice */}
       <div className="rounded-xl bg-black/75 backdrop-blur-md border border-white/[0.15] px-5 py-4 flex items-start gap-3">
-        <Info className="w-4 h-4 text-red-400 shrink-0 mt-0.5" />
+        <Info className="w-4 h-4 text-sky-400 shrink-0 mt-0.5" />
         <div className="text-xs text-neutral-300 leading-relaxed space-y-1">
           <p className="font-medium text-white">
             Out-of-Sample Model Evaluation vs. 97% RTP Mathematical Baseline
@@ -114,7 +114,7 @@ export const AiAnalysisView: React.FC<AiAnalysisViewProps> = ({
                   m.id === 'pareto-baseline'
                     ? 'text-neutral-300'
                     : m.skillVsBaselinePct > 1
-                      ? 'text-red-400'
+                      ? 'text-emerald-400'
                       : m.skillVsBaselinePct < -1
                         ? 'text-red-400'
                         : 'text-neutral-300';
@@ -130,7 +130,7 @@ export const AiAnalysisView: React.FC<AiAnalysisViewProps> = ({
                       <div className="font-medium text-white flex items-center gap-2">
                         <span>{m.name}</span>
                         {isBest && (
-                          <span className="text-[10px] font-mono text-red-400 uppercase tracking-wider">
+                          <span className="text-[10px] font-mono text-emerald-400 uppercase tracking-wider">
                             Lowest Error
                           </span>
                         )}
@@ -287,7 +287,7 @@ export const AiAnalysisView: React.FC<AiAnalysisViewProps> = ({
                       className={`font-mono text-[11px] font-semibold ${
                         flag.severity === 'anomaly'
                           ? 'text-red-400'
-                          : 'text-red-300'
+                          : 'text-amber-300'
                       }`}
                     >
                       {flag.severity === 'anomaly' ? 'High Variance' : 'Notable'}

@@ -242,7 +242,7 @@ export const ApkDownloadModal: React.FC<ApkDownloadModalProps> = ({
             <div
               className={`rounded-lg border px-3.5 py-3 text-xs ${
                 updateInfo.hasUpdate
-                  ? 'bg-red-500/10 border-red-500/30 text-red-200'
+                  ? 'bg-sky-500/10 border-sky-500/30 text-sky-200'
                   : 'bg-black/75 border-white/[0.15] text-neutral-300'
               }`}
             >
@@ -250,17 +250,17 @@ export const ApkDownloadModal: React.FC<ApkDownloadModalProps> = ({
                 <CheckCircle2
                   className={`h-4 w-4 shrink-0 mt-0.5 ${
                     updateInfo.hasUpdate
-                      ? 'text-red-400'
+                      ? 'text-sky-400'
                       : 'text-neutral-300'
                   }`}
                 />
                 <div className="space-y-1">
                   {updateInfo.hasUpdate ? (
                     <>
-                      <p className="font-semibold text-red-100">
+                      <p className="font-semibold text-sky-100">
                         Update available: v{updateInfo.latestVersion}
                       </p>
-                      <p className="text-red-200/80 leading-relaxed">
+                      <p className="text-sky-200/80 leading-relaxed">
                         Download and install the new APK directly over your current app — do not uninstall first so all previous history and learned weights remain untouched.
                       </p>
                     </>
@@ -319,7 +319,7 @@ export const ApkDownloadModal: React.FC<ApkDownloadModalProps> = ({
                       inAppUpdateProgress.stage === 'installing') && (
                       <div className="h-1.5 rounded-full bg-white/[0.08] overflow-hidden">
                         <div
-                          className="h-full bg-red-400 transition-all duration-150"
+                          className="h-full bg-sky-400 transition-all duration-150"
                           style={{ width: `${inAppUpdateProgress.percent}%` }}
                         />
                       </div>
@@ -329,8 +329,8 @@ export const ApkDownloadModal: React.FC<ApkDownloadModalProps> = ({
                         inAppUpdateProgress.stage === 'error'
                           ? 'text-red-300'
                           : inAppUpdateProgress.stage === 'permission'
-                            ? 'text-red-200'
-                            : 'text-red-300'
+                            ? 'text-amber-200'
+                            : 'text-sky-300'
                       }`}
                     >
                       {inAppUpdateProgress.message}
@@ -376,7 +376,7 @@ export const ApkDownloadModal: React.FC<ApkDownloadModalProps> = ({
           {/* Memory Preservation & Backup Safety Net */}
           <div className="border-t border-white/[0.15] pt-4 space-y-3">
             <div className="flex items-start gap-2.5">
-              <ShieldCheck className="h-4 w-4 text-red-400 shrink-0 mt-0.5" />
+              <ShieldCheck className="h-4 w-4 text-emerald-400 shrink-0 mt-0.5" />
               <div className="space-y-1">
                 <h3 className="text-xs font-semibold text-neutral-200">
                   Memory-Safe Updates &amp; Backup
@@ -417,7 +417,7 @@ export const ApkDownloadModal: React.FC<ApkDownloadModalProps> = ({
               <p
                 className={`text-xs leading-relaxed ${
                   backupFeedback.type === 'success'
-                    ? 'text-red-300'
+                    ? 'text-emerald-300'
                     : 'text-red-400'
                 }`}
               >

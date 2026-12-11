@@ -239,7 +239,7 @@ export const SplitScreenLiveMode: React.FC<SplitScreenLiveModeProps> = ({
                       best scenario:
                     </p>
                     {threeMethods && (
-                      <span className="text-[11px] font-mono text-red-300">
+                      <span className="text-[11px] font-mono text-sky-300">
                         {threeMethods.selectionReason}
                       </span>
                     )}
@@ -319,10 +319,10 @@ export const SplitScreenLiveMode: React.FC<SplitScreenLiveModeProps> = ({
                   <span
                     className={
                       prediction.expertInsights.regime === 'low-cluster'
-                        ? 'text-red-300'
+                        ? 'text-sky-300'
                         : prediction.expertInsights.regime === 'high-variance'
-                          ? 'text-red-300'
-                          : 'text-red-300'
+                          ? 'text-pink-300'
+                          : 'text-purple-300'
                     }
                   >
                     {prediction.expertInsights.regimeLabel}
@@ -330,14 +330,14 @@ export const SplitScreenLiveMode: React.FC<SplitScreenLiveModeProps> = ({
                   <div className="flex items-center gap-3 text-neutral-300">
                     <span>
                       Safe{' '}
-                      <strong className="text-red-300">
+                      <strong className="text-emerald-300">
                         {formatNumber(prediction.expertInsights.safeExitTarget)}x
                       </strong>{' '}
                       ({formatPercent(prediction.expertInsights.safeExitSurvivalPct, 0)})
                     </span>
                     <span>
                       Med{' '}
-                      <strong className="text-red-300">
+                      <strong className="text-sky-300">
                         {formatNumber(prediction.expertInsights.balancedExitTarget)}x
                       </strong>{' '}
                       ({formatPercent(prediction.expertInsights.balancedExitSurvivalPct, 0)})
@@ -373,9 +373,9 @@ export const SplitScreenLiveMode: React.FC<SplitScreenLiveModeProps> = ({
                         <div
                           className={`rounded-lg px-3 py-2 border text-[11px] font-mono tabular-nums ${
                             isHit
-                              ? 'bg-red-500/10 border-red-500/25 text-red-200'
+                              ? 'bg-emerald-500/10 border-emerald-500/25 text-emerald-200'
                               : isPartial
-                                ? 'bg-red-500/10 border-red-500/30 text-red-200'
+                                ? 'bg-amber-500/10 border-amber-500/30 text-amber-200'
                                 : 'bg-red-500/12 border-red-500/35 text-red-200'
                           }`}
                         >

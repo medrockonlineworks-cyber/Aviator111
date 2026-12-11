@@ -360,7 +360,7 @@ export const DataInputPanel: React.FC<DataInputPanelProps> = ({
             className="w-full min-h-[126px] bg-black/85 border border-white/[0.2] focus:border-neutral-400 rounded-lg p-3.5 font-mono text-sm leading-relaxed text-white placeholder:text-neutral-300 resize-y focus:outline-none focus-visible:ring-2 focus-visible:ring-neutral-400/40 tabular-nums transition-colors"
           />
           {dedupeNotice && (
-            <p className="mt-1.5 text-xs text-red-300/90 font-mono tabular-nums">
+            <p className="mt-1.5 text-xs text-sky-300 font-mono tabular-nums">
               {dedupeNotice}
             </p>
           )}
@@ -441,7 +441,7 @@ export const DataInputPanel: React.FC<DataInputPanelProps> = ({
 
           <div className="flex flex-col sm:flex-row sm:items-center gap-2 w-full sm:w-auto shrink-0">
             {hasUnappliedChanges && (
-              <span className="text-xs text-red-300/90 text-center sm:text-right">
+              <span className="text-xs text-amber-300 text-center sm:text-right">
                 Unsaved edits
               </span>
             )}

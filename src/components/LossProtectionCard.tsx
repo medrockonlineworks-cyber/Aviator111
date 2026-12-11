@@ -84,15 +84,15 @@ export const LossProtectionCard: React.FC<LossProtectionCardProps> = ({
     report.action === 'STOP'
       ? 'bg-red-500/12 border-red-500/40'
       : report.action === 'SKIP' || report.action === 'CAUTION'
-        ? 'bg-red-500/10 border-red-500/35'
-        : 'bg-red-500/10 border-red-500/30';
+        ? 'bg-amber-500/10 border-amber-500/35'
+        : 'bg-emerald-500/10 border-emerald-500/30';
 
   const titleColor =
     report.action === 'STOP'
       ? 'text-red-300'
       : report.action === 'SKIP' || report.action === 'CAUTION'
-        ? 'text-red-300'
-        : 'text-red-300';
+        ? 'text-amber-300'
+        : 'text-emerald-300';
 
   return (
     <div className={`rounded-xl border overflow-hidden ${bannerClasses}`}>
@@ -103,9 +103,9 @@ export const LossProtectionCard: React.FC<LossProtectionCardProps> = ({
             {report.action === 'STOP' ? (
               <ShieldAlert className="w-5 h-5 text-red-400 shrink-0 mt-0.5" />
             ) : report.action === 'SKIP' || report.action === 'CAUTION' ? (
-              <AlertTriangle className="w-5 h-5 text-red-400 shrink-0 mt-0.5" />
+              <AlertTriangle className="w-5 h-5 text-amber-400 shrink-0 mt-0.5" />
             ) : (
-              <ShieldCheck className="w-5 h-5 text-red-400 shrink-0 mt-0.5" />
+              <ShieldCheck className="w-5 h-5 text-emerald-400 shrink-0 mt-0.5" />
             )}
             <div className="min-w-0">
               <div className="text-[10px] font-semibold uppercase tracking-wider text-neutral-300">
@@ -133,7 +133,7 @@ export const LossProtectionCard: React.FC<LossProtectionCardProps> = ({
         {/* Psychology & House-Reality Insight Box */}
         <div className="rounded-lg bg-black/85 border border-white/[0.15] p-3 space-y-1.5 text-xs">
           <div className="flex items-center gap-1.5 font-semibold text-neutral-200">
-            <Brain className="w-3.5 h-3.5 text-red-400 shrink-0" />
+            <Brain className="w-3.5 h-3.5 text-sky-400 shrink-0" />
             <span>{report.psychologyTrapTitle}</span>
           </div>
           <p className="text-neutral-300 leading-relaxed">
@@ -171,7 +171,7 @@ export const LossProtectionCard: React.FC<LossProtectionCardProps> = ({
                     onClick={() => setSelectedExit(opt.target)}
                     className={`rounded-lg px-2.5 py-2 text-left border transition-colors cursor-pointer ${
                       isSelected
-                        ? 'bg-[#121212] border-red-400/50 text-white'
+                        ? 'bg-[#121212] border-emerald-400/50 text-white'
                         : 'bg-black/75 border-white/[0.15] text-neutral-300 hover:border-white/20'
                     }`}
                   >
@@ -183,7 +183,7 @@ export const LossProtectionCard: React.FC<LossProtectionCardProps> = ({
                         {opt.label}
                       </span>
                     </div>
-                    <div className="font-mono text-[11px] text-red-300 tabular-nums mt-0.5">
+                    <div className="font-mono text-[11px] text-emerald-300 tabular-nums mt-0.5">
                       {opt.survivalPct.toFixed(1)}% safe
                     </div>
                     <div className="font-mono text-[10px] text-red-300/90 tabular-nums">
@@ -208,7 +208,7 @@ export const LossProtectionCard: React.FC<LossProtectionCardProps> = ({
             <span
               className={
                 report.sessionPnl > 0
-                  ? 'text-red-300'
+                  ? 'text-emerald-300'
                   : report.sessionPnl < 0
                     ? 'text-red-300'
                     : 'text-neutral-300'
@@ -246,7 +246,7 @@ export const LossProtectionCard: React.FC<LossProtectionCardProps> = ({
                 <button
                   type="button"
                   onClick={handleLogWin}
-                  className="min-h-[38px] px-3 py-1.5 text-xs font-semibold text-red-200 bg-red-500/15 hover:bg-red-500/25 border border-red-500/30 rounded-lg cursor-pointer font-mono tabular-nums"
+                  className="min-h-[38px] px-3 py-1.5 text-xs font-semibold text-emerald-200 bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/30 rounded-lg cursor-pointer font-mono tabular-nums"
                 >
                   Won +{activeExitOption.profitOnStake.toFixed(0)}
                 </button>

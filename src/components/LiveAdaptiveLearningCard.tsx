@@ -156,7 +156,7 @@ export const LiveAdaptiveLearningCard: React.FC<LiveAdaptiveLearningCardProps> =
                     : '0.0%';
               const deltaColor =
                 exp.deltaPct > 0.05
-                  ? 'text-red-400'
+                  ? 'text-emerald-400'
                   : exp.deltaPct < -0.05
                     ? 'text-red-400'
                     : 'text-neutral-300';
@@ -199,7 +199,7 @@ export const LiveAdaptiveLearningCard: React.FC<LiveAdaptiveLearningCardProps> =
                   <div className="h-1.5 rounded-full bg-white/[0.06] overflow-hidden">
                     <div
                       className={`h-full rounded-full transition-all duration-300 ${
-                        isLeader ? 'bg-red-400' : 'bg-neutral-400/50'
+                        isLeader ? 'bg-sky-400' : 'bg-neutral-400/50'
                       }`}
                       style={{
                         width: `${Math.min(100, Math.max(4, exp.weightPct * 2.2))}%`,
@@ -280,9 +280,9 @@ export const LiveAdaptiveLearningCard: React.FC<LiveAdaptiveLearningCardProps> =
                         ? `COLOR · -${formatNumber(row.distanceFromRange)}x`
                         : `MISS · -${formatNumber(row.distanceFromRange)}x`;
                     const verdictClass = row.rangeHit
-                      ? 'text-red-400 font-semibold'
+                      ? 'text-emerald-400 font-semibold'
                       : row.colorHit
-                        ? 'text-red-300'
+                        ? 'text-amber-300'
                         : 'text-red-400';
 
                     return (

@@ -365,7 +365,7 @@ export const StrategySimulatorView: React.FC<StrategySimulatorViewProps> = ({
             </div>
             <span
               className={`font-mono text-sm font-semibold tabular-nums ${
-                backtest.netProfit >= 0 ? 'text-red-400' : 'text-red-400'
+                backtest.netProfit >= 0 ? 'text-emerald-400' : 'text-red-400'
               }`}
             >
               {backtest.netProfit >= 0 ? '+' : ''}
@@ -395,7 +395,7 @@ export const StrategySimulatorView: React.FC<StrategySimulatorViewProps> = ({
               <div className="font-sans text-[11px] text-neutral-300">
                 Max Drawdown
               </div>
-              <div className="text-sm font-semibold text-red-300 mt-0.5">
+              <div className="text-sm font-semibold text-amber-300 mt-0.5">
                 -{formatPercent(backtest.maxDrawdownPct)}
               </div>
             </div>
@@ -403,7 +403,7 @@ export const StrategySimulatorView: React.FC<StrategySimulatorViewProps> = ({
               <div className="font-sans text-[11px] text-neutral-300">
                 Worst Loss Streak
               </div>
-              <div className="text-sm font-semibold text-red-300 mt-0.5">
+              <div className="text-sm font-semibold text-red-400 mt-0.5">
                 {backtest.longestLossStreak}
               </div>
             </div>
@@ -433,7 +433,7 @@ export const StrategySimulatorView: React.FC<StrategySimulatorViewProps> = ({
                 />
                 <polyline
                   fill="none"
-                  stroke={backtest.netProfit >= 0 ? '#ffffff' : '#ef4444'}
+                  stroke={backtest.netProfit >= 0 ? '#34D399' : '#F87171'}
                   strokeWidth={2}
                   strokeLinejoin="round"
                   points={backtestSvg.line}
@@ -497,7 +497,7 @@ export const StrategySimulatorView: React.FC<StrategySimulatorViewProps> = ({
               <div className="font-sans text-[11px] text-neutral-300">
                 Profit Prob
               </div>
-              <div className="text-sm font-semibold text-red-400 mt-0.5">
+              <div className="text-sm font-semibold text-emerald-400 mt-0.5">
                 {formatPercent(mcResult.profitProbabilityPct)}
               </div>
             </div>
@@ -514,7 +514,7 @@ export const StrategySimulatorView: React.FC<StrategySimulatorViewProps> = ({
               <div className="font-sans text-[11px] text-neutral-300">
                 Avg Max DD
               </div>
-              <div className="text-sm font-semibold text-red-300 mt-0.5">
+              <div className="text-sm font-semibold text-amber-300 mt-0.5">
                 -{formatPercent(mcResult.avgMaxDrawdownPct)}
               </div>
             </div>
@@ -523,10 +523,10 @@ export const StrategySimulatorView: React.FC<StrategySimulatorViewProps> = ({
           {mcSvg && (
             <div className="rounded-lg bg-black/85 border border-white/[0.15] p-3 space-y-1.5">
               <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono text-neutral-300 tabular-nums">
-                <span className="text-red-400">
+                <span className="text-emerald-400">
                   P90: {mcResult.p90FinalBankroll.toFixed(0)}
                 </span>
-                <span className="text-red-300">
+                <span className="text-sky-300">
                   P50 Median: {mcResult.medianFinalBankroll.toFixed(0)}
                 </span>
                 <span className="text-red-400">
@@ -541,7 +541,7 @@ export const StrategySimulatorView: React.FC<StrategySimulatorViewProps> = ({
               >
                 <polygon
                   points={mcSvg.areaPolygon}
-                  fill="rgba(239,68,68,0.12)"
+                  fill="rgba(56,189,248,0.12)"
                 />
                 <line
                   x1={12}
@@ -554,19 +554,19 @@ export const StrategySimulatorView: React.FC<StrategySimulatorViewProps> = ({
                 />
                 <polyline
                   fill="none"
-                  stroke="#ffffff"
+                  stroke="#34D399"
                   strokeWidth={1.5}
                   points={mcSvg.p90Line}
                 />
                 <polyline
                   fill="none"
-                  stroke="#a3a3a3"
+                  stroke="#38BDF8"
                   strokeWidth={2.2}
                   points={mcSvg.p50Line}
                 />
                 <polyline
                   fill="none"
-                  stroke="#ef4444"
+                  stroke="#F87171"
                   strokeWidth={1.5}
                   points={mcSvg.p10Line}
                 />
@@ -578,7 +578,7 @@ export const StrategySimulatorView: React.FC<StrategySimulatorViewProps> = ({
 
       {/* Mathematical Reality Footer */}
       <div className="rounded-xl bg-black/75 backdrop-blur-md border border-white/[0.15] px-5 py-3.5 flex items-start gap-3 text-xs text-neutral-300">
-        <ShieldAlert className="w-4 h-4 text-red-400 shrink-0 mt-0.5" />
+        <ShieldAlert className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
         <p className="leading-relaxed">
           Under a 97% RTP Provably Fair model, every betting progression (including Martingale) carries a -3.0% expected value per unit wagered. Use Stop-Loss and bankroll percentage caps strictly to bound downside risk rather than expecting positive long-run EV.
         </p>

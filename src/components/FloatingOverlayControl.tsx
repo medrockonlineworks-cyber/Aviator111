@@ -66,8 +66,8 @@ export const FloatingOverlayControl: React.FC<FloatingOverlayControlProps> = ({
                 onClick={autoRecordActive ? onStopAutoRecord : onStartAutoRecord}
                 className={`flex-1 sm:flex-none min-h-[40px] inline-flex items-center justify-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-lg border transition-colors cursor-pointer ${
                   autoRecordActive
-                    ? 'text-red-200 bg-red-500/20 hover:bg-red-500/30 border-red-500/40'
-                    : 'text-red-200 bg-red-500/15 hover:bg-red-500/25 border-red-500/35'
+                    ? 'text-emerald-200 bg-emerald-500/20 hover:bg-emerald-500/30 border-emerald-500/40'
+                    : 'text-sky-200 bg-sky-500/15 hover:bg-sky-500/25 border-sky-500/35'
                 }`}
               >
                 <Radio className="w-3.5 h-3.5" />
@@ -107,7 +107,7 @@ export const FloatingOverlayControl: React.FC<FloatingOverlayControlProps> = ({
 
       {supported && permissionGranted && (
         <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-white/[0.15] text-[11px] text-neutral-300">
-          <span className="inline-flex items-center gap-1.5 text-red-300 font-medium">
+          <span className="inline-flex items-center gap-1.5 text-emerald-300 font-medium">
             <ShieldCheck className="w-3.5 h-3.5" />
             Permission granted ·{' '}
             {running

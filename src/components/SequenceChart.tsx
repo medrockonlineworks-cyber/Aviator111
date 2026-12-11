@@ -318,15 +318,15 @@ export const SequenceChart: React.FC<SequenceChartProps> = ({
                     x2={containerWidth - PADDING.right}
                     y1={lowLineY}
                     y2={lowLineY}
-                    stroke="#A3A3A3"
-                    strokeOpacity={0.45}
+                    stroke="#38BDF8"
+                    strokeOpacity={0.5}
                     strokeWidth={1}
                     strokeDasharray="4 4"
                   />
                   <text
                     x={containerWidth - PADDING.right + 8}
                     y={lowLineY + 3.5}
-                    className="fill-red-400/90 font-mono text-[10px] tabular-nums"
+                    className="fill-sky-400/90 font-mono text-[10px] tabular-nums"
                   >
                     {thresholds.lowMax}
                   </text>
@@ -340,15 +340,15 @@ export const SequenceChart: React.FC<SequenceChartProps> = ({
                     x2={containerWidth - PADDING.right}
                     y1={highLineY}
                     y2={highLineY}
-                    stroke="#EF4444"
-                    strokeOpacity={0.45}
+                    stroke="#F472B6"
+                    strokeOpacity={0.5}
                     strokeWidth={1}
                     strokeDasharray="4 4"
                   />
                   <text
                     x={containerWidth - PADDING.right + 8}
                     y={highLineY + 3.5}
-                    className="fill-red-400/90 font-mono text-[10px] tabular-nums"
+                    className="fill-pink-400/90 font-mono text-[10px] tabular-nums"
                   >
                     {thresholds.highMin}
                   </text>

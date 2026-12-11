@@ -175,7 +175,7 @@ export const AdaptiveMemoryPanel: React.FC<AdaptiveMemoryPanelProps> = ({
                   <div className="h-1.5 w-full rounded-full bg-black/85 overflow-hidden">
                     <div
                       style={{ width: `${pct}%` }}
-                      className="h-full rounded-full bg-neutral-300 transition-all duration-300"
+                      className="h-full rounded-full bg-sky-400 transition-all duration-300"
                     />
                   </div>
                 </div>
@@ -264,10 +264,10 @@ export const AdaptiveMemoryPanel: React.FC<AdaptiveMemoryPanelProps> = ({
                       <span
                         className={
                           entry.stateHit && entry.rangeHit
-                            ? 'text-red-400'
+                            ? 'text-emerald-400'
                             : entry.stateHit
-                              ? 'text-red-300'
-                              : 'text-red-300'
+                              ? 'text-amber-300'
+                              : 'text-sky-300'
                         }
                       >
                         {entry.stateHit && entry.rangeHit

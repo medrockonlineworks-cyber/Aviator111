@@ -186,9 +186,9 @@ export const ScientificLabView: React.FC<ScientificLabViewProps> = ({
     <div className="space-y-6">
       {/* Simulated / Sample Data Clarity Banner */}
       {useSimulated && syntheticDataset ? (
-        <div className="rounded-xl bg-red-500/12 border border-red-500/35 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5 text-xs text-red-100">
-            <FlaskConical className="w-4 h-4 text-red-400 shrink-0" />
+        <div className="rounded-xl bg-amber-500/12 border border-amber-500/35 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5 text-xs text-amber-100">
+            <FlaskConical className="w-4 h-4 text-amber-400 shrink-0" />
             <span>
               <strong>SIMULATED BENCHMARK ACTIVE:</strong> {syntheticDataset.label}. Your actual recorded SQLite data ({actualValues.length} rounds) is untouched.
             </span>
@@ -197,7 +197,7 @@ export const ScientificLabView: React.FC<ScientificLabViewProps> = ({
             <button
               type="button"
               onClick={() => setSimSeed((s) => s + 1)}
-              className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-red-100 bg-white/[0.08] hover:bg-white/[0.15] rounded-lg cursor-pointer"
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-amber-100 bg-white/[0.08] hover:bg-white/[0.15] rounded-lg cursor-pointer"
             >
               <RefreshCw className="w-3.5 h-3.5" />
               New Seed
@@ -212,7 +212,7 @@ export const ScientificLabView: React.FC<ScientificLabViewProps> = ({
           </div>
         </div>
       ) : isSampleData ? (
-        <div className="rounded-xl bg-red-500/10 border border-red-500/25 px-4 py-2.5 text-xs text-red-200">
+        <div className="rounded-xl bg-sky-500/10 border border-sky-500/25 px-4 py-2.5 text-xs text-sky-200">
           Currently inspecting the initial sample preview sequence ({actualValues.length} rounds). Record or upload your real rounds on Dashboard / Add Results to analyze live history.
         </div>
       ) : null}
@@ -250,7 +250,7 @@ export const ScientificLabView: React.FC<ScientificLabViewProps> = ({
                 onClick={() => setUseSimulated(true)}
                 className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors cursor-pointer ${
                   useSimulated
-                    ? 'bg-red-400/20 text-red-200'
+                    ? 'bg-amber-400/20 text-amber-200'
                     : 'text-neutral-300 hover:text-neutral-200'
                 }`}
               >
@@ -360,7 +360,7 @@ export const ScientificLabView: React.FC<ScientificLabViewProps> = ({
                     onClick={() => setSimCount(cnt)}
                     className={`flex-1 h-10 rounded-lg font-mono text-xs tabular-nums border cursor-pointer ${
                       simCount === cnt
-                        ? 'bg-red-400/20 border-red-400/40 text-red-200 font-semibold'
+                        ? 'bg-amber-400/20 border-amber-400/40 text-amber-200 font-semibold'
                         : 'bg-black/85 border-white/[0.15] text-neutral-300 hover:text-neutral-200'
                     }`}
                   >
@@ -407,8 +407,8 @@ export const ScientificLabView: React.FC<ScientificLabViewProps> = ({
               <strong
                 className={
                   combined.selectedHistoricalWeightW === 0
-                    ? 'text-red-300'
-                    : 'text-red-300'
+                    ? 'text-amber-300'
+                    : 'text-emerald-300'
                 }
               >
                 w = {combined.selectedHistoricalWeightW.toFixed(2)}
@@ -451,7 +451,7 @@ export const ScientificLabView: React.FC<ScientificLabViewProps> = ({
                   <td className="py-3 px-3 text-right text-neutral-300">
                     {pct(row.theoreticalP0)}
                   </td>
-                  <td className="py-3 px-3 text-right text-red-300">
+                  <td className="py-3 px-3 text-right text-sky-300">
                     {pct(row.bayesianPHist)}
                   </td>
                   <td className="py-3 px-3 text-right font-bold text-white">
@@ -463,7 +463,7 @@ export const ScientificLabView: React.FC<ScientificLabViewProps> = ({
                   <td
                     className={`py-3 px-5 text-right font-medium ${
                       row.expectedValueCombinedPct >= 0
-                        ? 'text-red-300'
+                        ? 'text-emerald-300'
                         : 'text-red-300'
                     }`}
                   >
@@ -498,7 +498,7 @@ export const ScientificLabView: React.FC<ScientificLabViewProps> = ({
         <div
           className={`rounded-lg px-4 py-3 border text-xs ${
             combined.historicalImprovesPredictions
-              ? 'bg-red-500/10 border-red-500/30 text-red-200'
+              ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-200'
               : 'bg-black/85 border-white/[0.15] text-neutral-200'
           }`}
         >
@@ -552,13 +552,13 @@ export const ScientificLabView: React.FC<ScientificLabViewProps> = ({
                     <td className="py-2.5 px-4 font-sans font-semibold text-white">
                       Combined (w = {combined.selectedHistoricalWeightW.toFixed(2)})
                     </td>
-                    <td className="py-2.5 px-3 text-right font-semibold text-red-300">
+                    <td className="py-2.5 px-3 text-right font-semibold text-sky-300">
                       {combined.testMetrics.combinedBrier.toFixed(4)}
                     </td>
-                    <td className="py-2.5 px-3 text-right font-semibold text-red-300">
+                    <td className="py-2.5 px-3 text-right font-semibold text-sky-300">
                       {combined.testMetrics.combinedLogLoss.toFixed(4)}
                     </td>
-                    <td className="py-2.5 px-4 text-right text-red-300">
+                    <td className="py-2.5 px-4 text-right text-sky-300">
                       {(combined.testMetrics.combinedCalibrationError * 100).toFixed(2)}%
                     </td>
                   </tr>
@@ -597,7 +597,7 @@ export const ScientificLabView: React.FC<ScientificLabViewProps> = ({
                           rw.deltaBrier > 0.0005
                             ? 'text-red-300'
                             : rw.deltaBrier < -0.0005
-                              ? 'text-red-300'
+                              ? 'text-emerald-300'
                               : 'text-neutral-300'
                         }`}
                       >
@@ -664,7 +664,7 @@ export const ScientificLabView: React.FC<ScientificLabViewProps> = ({
                     <td className="py-2 pr-3 text-white font-semibold">
                       {formatNumber(r.threshold)}x{r.isCustom ? ' *' : ''}
                     </td>
-                    <td className="py-2 px-2 text-right text-red-300">
+                    <td className="py-2 px-2 text-right text-sky-300">
                       {pct(r.survivalProbability)}
                     </td>
                     <td className="py-2 px-2 text-right text-neutral-300">
@@ -717,7 +717,7 @@ export const ScientificLabView: React.FC<ScientificLabViewProps> = ({
                 <div className="h-1.5 rounded-full bg-black/85 overflow-hidden">
                   <div
                     style={{ width: `${Math.min(100, bin.pct)}%` }}
-                    className="h-full rounded-full bg-red-400/80"
+                    className="h-full rounded-full bg-sky-400/80"
                   />
                 </div>
               </div>
@@ -761,10 +761,10 @@ export const ScientificLabView: React.FC<ScientificLabViewProps> = ({
           </div>
 
           {historical.dataQuality.warnings.length > 0 && (
-            <div className="rounded-lg bg-red-500/10 border border-red-500/25 p-3 space-y-1 text-xs text-red-200">
+            <div className="rounded-lg bg-amber-500/10 border border-amber-500/25 p-3 space-y-1 text-xs text-amber-200">
               {historical.dataQuality.warnings.map((w, idx) => (
                 <div key={idx} className="flex items-start gap-2">
-                  <AlertTriangle className="w-3.5 h-3.5 text-red-400 shrink-0 mt-0.5" />
+                  <AlertTriangle className="w-3.5 h-3.5 text-amber-400 shrink-0 mt-0.5" />
                   <span>{w}</span>
                 </div>
               ))}
@@ -855,9 +855,9 @@ export const ScientificLabView: React.FC<ScientificLabViewProps> = ({
                   <span
                     className={
                       test.status === 'notable'
-                        ? 'text-red-300 font-semibold'
+                        ? 'text-amber-300 font-semibold'
                         : test.status === 'consistent'
-                          ? 'text-red-300'
+                          ? 'text-emerald-300'
                           : 'text-neutral-300'
                     }
                   >
@@ -926,7 +926,7 @@ export const ScientificLabView: React.FC<ScientificLabViewProps> = ({
                     </td>
                     <td className="py-2 pl-3 text-right">
                       {item.commitmentMatches === true ? (
-                        <span className="text-red-300">Matched</span>
+                        <span className="text-emerald-300">Matched</span>
                       ) : item.commitmentMatches === false ? (
                         <span className="text-red-300">Mismatch</span>
                       ) : (

@@ -168,18 +168,18 @@ export const HowToUseGuideView: React.FC<HowToUseGuideViewProps> = ({
 
       {/* Live Usage Tips: Pink Time & Approximate Analysis Reminder */}
       <section className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        <div className="rounded-2xl bg-black/75 backdrop-blur-md border border-red-500/25 p-4 sm:p-5 space-y-2">
-          <div className="flex items-center gap-2 text-red-300 text-xs font-semibold">
+        <div className="rounded-2xl bg-black/75 backdrop-blur-md border border-pink-500/30 p-4 sm:p-5 space-y-2">
+          <div className="flex items-center gap-2 text-pink-300 text-xs font-semibold">
             <Clock className="w-4 h-4 shrink-0" />
             <span>Follow &amp; Notice the Pink Time</span>
           </div>
           <p className="text-xs sm:text-sm text-neutral-300 leading-relaxed">
-            Keep an eye on the <span className="font-semibold text-red-300">Pink Time</span> alert that appears below the Range inside the floating screen. It tracks Pink crash times silently in the background and works most of the time, though not always — treat it as a helpful timing cue rather than a guarantee.
+            Keep an eye on the <span className="font-semibold text-pink-300">Pink Time</span> alert that appears below the Range inside the floating screen. It tracks Pink crash times silently in the background and works most of the time, though not always — treat it as a helpful timing cue rather than a guarantee.
           </p>
         </div>
 
-        <div className="rounded-2xl bg-black/75 backdrop-blur-md border border-red-500/25 p-4 sm:p-5 space-y-2">
-          <div className="flex items-center gap-2 text-red-300 text-xs font-semibold">
+        <div className="rounded-2xl bg-black/75 backdrop-blur-md border border-amber-500/30 p-4 sm:p-5 space-y-2">
+          <div className="flex items-center gap-2 text-amber-300 text-xs font-semibold">
             <AlertTriangle className="w-4 h-4 shrink-0" />
             <span>Approximate Analysis Only</span>
           </div>

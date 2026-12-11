@@ -230,7 +230,7 @@ export const AddResultsView: React.FC<AddResultsViewProps> = ({
             <p
               className={`text-xs ${
                 csvStatus.type === 'success'
-                  ? 'text-red-300'
+                  ? 'text-emerald-300'
                   : 'text-red-400'
               }`}
             >

@@ -306,7 +306,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         {feedback && (
           <p
             className={`text-xs ${
-              feedback.type === 'success' ? 'text-red-300' : 'text-red-400'
+              feedback.type === 'success' ? 'text-emerald-300' : 'text-red-400'
             }`}
           >
             {feedback.message}
@@ -411,13 +411,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           <div
             className={`rounded-lg border px-4 py-3 text-xs flex items-start gap-2.5 ${
               updateInfo.hasUpdate
-                ? 'bg-red-500/10 border-red-500/30 text-red-200'
+                ? 'bg-sky-500/10 border-sky-500/30 text-sky-200'
                 : 'bg-black/85 border-white/[0.15] text-neutral-300'
             }`}
           >
             <CheckCircle2
               className={`w-4 h-4 shrink-0 mt-0.5 ${
-                updateInfo.hasUpdate ? 'text-red-400' : 'text-neutral-300'
+                updateInfo.hasUpdate ? 'text-sky-400' : 'text-neutral-300'
               }`}
             />
             <div>
@@ -494,8 +494,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   inAppUpdateProgress.stage === 'error'
                     ? 'bg-red-500/10 border-red-500/30 text-red-200'
                     : inAppUpdateProgress.stage === 'permission'
-                    ? 'bg-red-500/10 border-red-500/30 text-red-200'
-                    : 'bg-black/85 border-red-500/25 text-red-200'
+                    ? 'bg-amber-500/10 border-amber-500/30 text-amber-200'
+                    : 'bg-black/85 border-sky-500/25 text-sky-200'
                 }`}
               >
                 <div className="flex items-center justify-between gap-2 text-xs">
@@ -503,7 +503,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   {(inAppUpdateProgress.stage === 'downloading' ||
                     inAppUpdateProgress.stage === 'installing') &&
                     (inAppUpdateProgress.bytesDownloaded ?? 0) > 0 && (
-                      <span className="font-mono tabular-nums shrink-0 text-red-300">
+                      <span className="font-mono tabular-nums shrink-0 text-sky-300">
                         {(inAppUpdateProgress.totalBytes ?? 0) > 0
                           ? `${formatMegabytes(inAppUpdateProgress.bytesDownloaded)} / ${formatMegabytes(inAppUpdateProgress.totalBytes)} (${inAppUpdateProgress.percent}%)`
                           : formatMegabytes(inAppUpdateProgress.bytesDownloaded)}
@@ -514,7 +514,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   inAppUpdateProgress.stage === 'installing') && (
                   <div className="h-1.5 w-full rounded-full bg-white/[0.08] overflow-hidden">
                     <div
-                      className="h-full bg-red-400 transition-all duration-150"
+                      className="h-full bg-sky-400 transition-all duration-150"
                       style={{
                         width: `${Math.max(4, Math.min(100, inAppUpdateProgress.percent))}%`,
                       }}
@@ -529,7 +529,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         {/* APK Build Instructions */}
         <div className="pt-4 border-t border-white/[0.15] space-y-3">
           <div className="flex items-center gap-2 text-xs font-semibold text-neutral-200">
-            <ShieldCheck className="w-4 h-4 text-red-400" />
+            <ShieldCheck className="w-4 h-4 text-emerald-400" />
             Android APK Build Instructions (Offline SQLite Bundled)
           </div>
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 text-xs">

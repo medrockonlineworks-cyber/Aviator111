@@ -268,7 +268,7 @@ export const LoginGateView: React.FC<LoginGateViewProps> = ({
               <div className="space-y-2.5">
                 {trialTick.state === 'expired' ? (
                   <div className="w-full min-h-[48px] px-4 py-3 rounded-xl bg-black/60 border border-white/15 text-xs text-white/80 flex items-center justify-center gap-2 text-center">
-                    <Clock className="w-4 h-4 text-red-400 shrink-0" />
+                    <Clock className="w-4 h-4 text-amber-400 shrink-0" />
                     <span>
                       3-Hour Free Trial finished. Message Admin on Telegram to unlock.
                     </span>
@@ -282,7 +282,7 @@ export const LoginGateView: React.FC<LoginGateViewProps> = ({
                     }}
                     className="w-full min-h-[48px] px-5 py-2.5 rounded-xl bg-black/60 hover:bg-white/10 active:scale-[0.99] disabled:opacity-60 border border-white/25 text-white text-sm font-semibold transition-all duration-150 cursor-pointer flex items-center justify-center gap-2 whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60"
                   >
-                    <Clock className="w-4 h-4 shrink-0 text-red-400" />
+                    <Clock className="w-4 h-4 shrink-0 text-sky-400" />
                     <span>
                       {trialChecking
                         ? 'Checking device eligibility...'
@@ -321,13 +321,13 @@ export const LoginGateView: React.FC<LoginGateViewProps> = ({
                   rel="noopener noreferrer"
                   className="w-full min-h-[46px] px-5 py-2.5 rounded-xl bg-white/10 hover:bg-white/15 active:scale-[0.99] border border-white/25 text-white text-sm font-semibold inline-flex items-center justify-center gap-2 transition-all duration-150 whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
                 >
-                  <Send className="w-4 h-4 shrink-0 text-red-400" />
+                  <Send className="w-4 h-4 shrink-0 text-sky-400" />
                   <span>Contact Admin on Telegram</span>
                 </a>
               </div>
 
               <div className="p-5 space-y-2">
-                <div className="flex items-center gap-2 text-red-400 text-xs font-semibold">
+                <div className="flex items-center gap-2 text-amber-400 text-xs font-semibold">
                   <AlertTriangle className="w-4 h-4 shrink-0" />
                   <span>Important Attention</span>
                 </div>

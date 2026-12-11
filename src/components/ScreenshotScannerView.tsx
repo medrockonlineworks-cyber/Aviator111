@@ -359,12 +359,12 @@ export const ScreenshotScannerView: React.FC<ScreenshotScannerViewProps> = ({
         )}
 
         {savedNotice && (
-          <div className="rounded-lg bg-red-500/10 border border-red-500/30 px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs text-red-200">
+          <div className="rounded-lg bg-emerald-500/10 border border-emerald-500/30 px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs text-emerald-200">
             <span>{savedNotice}</span>
             <button
               type="button"
               onClick={onGoToDashboard}
-              className="inline-flex items-center gap-1 text-red-100 font-semibold hover:underline cursor-pointer shrink-0"
+              className="inline-flex items-center gap-1 text-emerald-100 font-semibold hover:underline cursor-pointer shrink-0"
             >
               Full Dashboard
               <ArrowRight className="w-3.5 h-3.5" />

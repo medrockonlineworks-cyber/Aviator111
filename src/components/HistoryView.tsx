@@ -237,7 +237,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
                             if (e.key === 'Escape') setEditingId(null);
                           }}
                           autoFocus
-                          className="w-24 bg-black/85 border border-red-400/50 rounded px-2 py-0.5 text-xs text-white focus:outline-none"
+                          className="w-24 bg-black/85 border border-sky-400/50 rounded px-2 py-0.5 text-xs text-white focus:outline-none"
                         />
                       ) : (
                         <span className={`font-semibold ${colTheme.textClass}`}>
@@ -267,7 +267,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
                               type="button"
                               onClick={() => commitEdit(row.id)}
                               aria-label="Save edit"
-                              className="p-1.5 text-red-400 hover:bg-white/[0.06] rounded cursor-pointer"
+                              className="p-1.5 text-emerald-400 hover:bg-white/[0.06] rounded cursor-pointer"
                             >
                               <Check className="w-3.5 h-3.5" />
                             </button>

@@ -1861,8 +1861,8 @@ export default function App() {
                 isAdminSession
                   ? 'text-red-400'
                   : accessSession.role === 'trial'
-                    ? 'text-red-300'
-                    : 'text-red-400'
+                    ? 'text-amber-300'
+                    : 'text-emerald-400'
               }`}
             >
               {remainingAccessText}
@@ -1880,13 +1880,13 @@ export default function App() {
             onClick={() => setShowApkModal(true)}
             className={`min-h-[38px] inline-flex items-center justify-center gap-1.5 rounded-lg border px-2.5 py-2 text-[11px] font-medium transition-colors cursor-pointer ${
               updateInfo?.hasUpdate
-                ? 'bg-red-500/15 hover:bg-red-500/25 border-red-500/40 text-red-200'
+                ? 'bg-sky-500/15 hover:bg-sky-500/25 border-sky-500/40 text-sky-200'
                 : 'bg-black/75 backdrop-blur-md hover:bg-white/10 border-white/[0.15] text-neutral-200'
             }`}
           >
             {updateInfo?.hasUpdate ? (
               <>
-                <ArrowUpCircle className="w-3.5 h-3.5 text-red-400 shrink-0" />
+                <ArrowUpCircle className="w-3.5 h-3.5 text-sky-400 shrink-0" />
                 <span className="truncate">v{updateInfo.latestVersion}</span>
               </>
             ) : (
@@ -1979,7 +1979,7 @@ export default function App() {
 
             <div className="flex items-center gap-2 shrink-0">
               {accessSession.role === 'trial' && (
-                <div className="hidden sm:inline-flex items-center gap-1.5 text-xs font-mono text-red-300 tabular-nums pr-1">
+                <div className="hidden sm:inline-flex items-center gap-1.5 text-xs font-mono text-amber-300 tabular-nums pr-1">
                   <Clock className="w-3.5 h-3.5 shrink-0" />
                   <span>Trial · {remainingAccessText}</span>
                 </div>
@@ -2021,9 +2021,9 @@ export default function App() {
                 }}
                 className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg border transition-colors whitespace-nowrap cursor-pointer ${
                   overlaySupported && overlayRunning
-                    ? 'bg-red-500/20 border-red-400/40 text-red-200'
+                    ? 'bg-emerald-500/20 border-emerald-400/40 text-emerald-200'
                     : overlaySupported && !overlayPermissionGranted
-                      ? 'bg-red-400/15 border-red-400/35 text-red-200'
+                      ? 'bg-amber-400/15 border-amber-400/35 text-amber-200'
                       : 'bg-black/75 backdrop-blur-md hover:bg-white/10 border-white/[0.2] text-red-300'
                 }`}
               >
@@ -2044,7 +2044,7 @@ export default function App() {
                   onClick={() => selectSection('scientific')}
                   className="hidden md:inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-neutral-200 bg-black/75 backdrop-blur-md hover:bg-white/10 border border-white/[0.15] rounded-lg transition-colors whitespace-nowrap cursor-pointer"
                 >
-                  <FlaskConical className="w-3.5 h-3.5 text-red-400" />
+                  <FlaskConical className="w-3.5 h-3.5 text-sky-400" />
                   Scientific Lab
                 </button>
               )}
@@ -2075,10 +2075,10 @@ export default function App() {
         <main className="flex-1 w-full max-w-[1200px] mx-auto px-4 sm:px-6 pt-5 pb-[calc(2rem+env(safe-area-inset-bottom,0px))] space-y-5">
           {/* In-App APK Update Banner (Downloads & Installs Directly Inside APK) */}
           {updateInfo?.hasUpdate && !dismissedUpdateBanner && (
-            <div className="rounded-xl bg-red-500/10 border border-red-500/30 px-4 py-3 space-y-2.5">
+            <div className="rounded-xl bg-sky-500/10 border border-sky-500/30 px-4 py-3 space-y-2.5">
               <div className="flex flex-wrap items-center justify-between gap-3">
-                <div className="flex items-center gap-2.5 text-xs sm:text-sm text-red-100">
-                  <ArrowUpCircle className="h-4 w-4 text-red-400 shrink-0" />
+                <div className="flex items-center gap-2.5 text-xs sm:text-sm text-sky-100">
+                  <ArrowUpCircle className="h-4 w-4 text-sky-400 shrink-0" />
                   <span>
                     <span className="font-semibold">
                       Aviator Predict v{updateInfo.latestVersion}
@@ -2096,7 +2096,7 @@ export default function App() {
                         updateInfo.latestVersion
                       );
                     }}
-                    className="inline-flex items-center gap-1.5 rounded-lg bg-red-600 hover:bg-red-500 disabled:opacity-60 text-white font-semibold text-xs px-3 py-1.5 transition-colors cursor-pointer whitespace-nowrap"
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 disabled:opacity-60 text-white font-semibold text-xs px-3 py-1.5 transition-colors cursor-pointer whitespace-nowrap"
                   >
                     {inAppUpdateProgress?.stage === 'downloading' ? (
                       <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -2113,7 +2113,7 @@ export default function App() {
                     type="button"
                     onClick={() => setDismissedUpdateBanner(true)}
                     aria-label="Dismiss update notification"
-                    className="rounded-lg p-1 text-red-200/70 hover:text-red-100 hover:bg-white/[0.06] cursor-pointer"
+                    className="rounded-lg p-1 text-sky-200/70 hover:text-sky-100 hover:bg-white/[0.06] cursor-pointer"
                   >
                     <X className="h-4 w-4" />
                   </button>
@@ -2126,7 +2126,7 @@ export default function App() {
                     inAppUpdateProgress.stage === 'installing') && (
                     <div className="h-1.5 rounded-full bg-white/[0.08] overflow-hidden">
                       <div
-                        className="h-full bg-red-400 transition-all duration-150"
+                        className="h-full bg-sky-400 transition-all duration-150"
                         style={{ width: `${inAppUpdateProgress.percent}%` }}
                       />
                     </div>
@@ -2136,8 +2136,8 @@ export default function App() {
                       inAppUpdateProgress.stage === 'error'
                         ? 'text-red-300'
                         : inAppUpdateProgress.stage === 'permission'
-                          ? 'text-red-200'
-                          : 'text-red-200/90'
+                          ? 'text-amber-200'
+                          : 'text-sky-200/90'
                     }`}
                   >
                     {inAppUpdateProgress.message}
@@ -2218,7 +2218,7 @@ export default function App() {
                       Range Hit Rate
                     </div>
                     <div className="mt-1 flex items-baseline justify-between gap-2">
-                      <span className="font-mono text-lg font-bold text-red-300 tabular-nums">
+                      <span className="font-mono text-lg font-bold text-emerald-400 tabular-nums">
                         {liveTotalVerif > 0
                           ? `${((liveRangeHits / liveTotalVerif) * 100).toFixed(0)}%`
                           : closestInfo?.walkForwardHitRatePct !== null &&
@@ -2260,7 +2260,7 @@ export default function App() {
                       <span
                         className={`font-mono text-lg font-bold tabular-nums ${
                           rhythmInfo?.pinkWatchLevel === 'high'
-                            ? 'text-red-300'
+                            ? 'text-pink-400'
                             : 'text-white'
                         }`}
                       >
@@ -2414,7 +2414,7 @@ export default function App() {
 
                       {/* Refresh Confirmation Banner (with 1-Tap Undo Restore) */}
                       {refreshNotice && (
-                        <div className="rounded-lg bg-red-500/10 border border-red-500/25 px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs text-red-200">
+                        <div className="rounded-lg bg-amber-500/10 border border-amber-500/25 px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs text-amber-200">
                           <span className="leading-snug">{refreshNotice}</span>
                           {refreshBackupRef.current && (
                             <button
@@ -2459,7 +2459,7 @@ export default function App() {
                       />
 
                       {screenshotStatus?.state === 'success' && (
-                        <div className="flex items-center justify-between gap-2 text-[11px] font-mono text-red-300 px-1">
+                        <div className="flex items-center justify-between gap-2 text-[11px] font-mono text-emerald-300 px-1">
                           <span className="truncate">
                             Read {screenshotStatus.extractedCount} odds ·{' '}
                             {screenshotStatus.orderNote}
@@ -2468,7 +2468,7 @@ export default function App() {
                             type="button"
                             onClick={handleDismissScreenshot}
                             aria-label="Dismiss scan summary"
-                            className="text-red-300/70 hover:text-red-200 cursor-pointer shrink-0"
+                            className="text-emerald-300/70 hover:text-emerald-200 cursor-pointer shrink-0"
                           >
                             <X className="w-3.5 h-3.5" />
                           </button>
