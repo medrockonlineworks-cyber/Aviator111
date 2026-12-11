@@ -382,6 +382,164 @@ public class FloatingOverlayPlugin extends Plugin {
         call.resolve(ret);
     }
 
+    private static final String TRIAL_PREFS_NAME = "avp_device_trial_vault";
+    private static final String TRIAL_PREF_JSON_KEY = "trial_json";
+    private static final String TRIAL_PREF_HWM_KEY = "clock_hwm_ms";
+    private static final String TRIAL_BACKUP_FILE = ".avp_device_trial.json";
+
+    private String computeHardwareDeviceId(Context ctx) {
+        String androidId = "";
+        try {
+            androidId = Settings.Secure.getString(
+                ctx.getContentResolver(),
+                Settings.Secure.ANDROID_ID
+            );
+        } catch (Exception ignored) {
+        }
+        String raw = (androidId != null ? androidId : "")
+            + "|" + (Build.BRAND != null ? Build.BRAND : "")
+            + "|" + (Build.MODEL != null ? Build.MODEL : "")
+            + "|" + (Build.DEVICE != null ? Build.DEVICE : "");
+        try {
+            java.security.MessageDigest md = java.security.MessageDigest.getInstance("SHA-256");
+            byte[] digest = md.digest(raw.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            StringBuilder sb = new StringBuilder("AVP_AND_");
+            for (int i = 0; i < 16 && i < digest.length; i++) {
+                sb.append(String.format(java.util.Locale.US, "%02x", digest[i] & 0xff));
+            }
+            return sb.toString();
+        } catch (Exception e) {
+            return "AVP_AND_" + Integer.toHexString(raw.hashCode());
+        }
+    }
+
+    private long extractTrialStartedAtMs(String json) {
+        if (json == null || json.trim().isEmpty()) return Long.MAX_VALUE;
+        try {
+            org.json.JSONObject obj = new org.json.JSONObject(json);
+            long s = obj.optLong("startedAtMs", Long.MAX_VALUE);
+            return s > 0L ? s : Long.MAX_VALUE;
+        } catch (Exception ignored) {
+            return Long.MAX_VALUE;
+        }
+    }
+
+    private String pickEarlierTrialJson(String a, String b) {
+        boolean hasA = a != null && !a.trim().isEmpty();
+        boolean hasB = b != null && !b.trim().isEmpty();
+        if (!hasA) return hasB ? b : null;
+        if (!hasB) return a;
+        return extractTrialStartedAtMs(a) <= extractTrialStartedAtMs(b) ? a : b;
+    }
+
+    private void persistNativeTrialBackup(Context ctx, String trialJson, long hwmMs) {
+        try {
+            android.content.SharedPreferences prefs =
+                ctx.getSharedPreferences(TRIAL_PREFS_NAME, Context.MODE_PRIVATE);
+            android.content.SharedPreferences.Editor ed = prefs.edit();
+            if (trialJson != null && !trialJson.isEmpty()) {
+                ed.putString(TRIAL_PREF_JSON_KEY, trialJson);
+            }
+            if (hwmMs > 0L) {
+                ed.putLong(TRIAL_PREF_HWM_KEY, hwmMs);
+            }
+            ed.apply();
+        } catch (Exception ignored) {
+        }
+        try {
+            org.json.JSONObject fileObj = new org.json.JSONObject();
+            if (trialJson != null && !trialJson.isEmpty()) {
+                fileObj.put("trialJson", trialJson);
+            }
+            fileObj.put("clockHwmMs", hwmMs);
+            java.io.File file = new java.io.File(ctx.getFilesDir(), TRIAL_BACKUP_FILE);
+            java.io.FileOutputStream fos = new java.io.FileOutputStream(file);
+            fos.write(fileObj.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            fos.close();
+        } catch (Exception ignored) {
+        }
+    }
+
+    @PluginMethod
+    public synchronized void getDeviceTrialVault(PluginCall call) {
+        Context ctx = getContext();
+        String deviceId = computeHardwareDeviceId(ctx);
+        String prefsTrial = null;
+        long prefsHwm = 0L;
+        try {
+            android.content.SharedPreferences prefs =
+                ctx.getSharedPreferences(TRIAL_PREFS_NAME, Context.MODE_PRIVATE);
+            prefsTrial = prefs.getString(TRIAL_PREF_JSON_KEY, null);
+            prefsHwm = prefs.getLong(TRIAL_PREF_HWM_KEY, 0L);
+        } catch (Exception ignored) {
+        }
+
+        String fileTrial = null;
+        long fileHwm = 0L;
+        try {
+            java.io.File file = new java.io.File(ctx.getFilesDir(), TRIAL_BACKUP_FILE);
+            if (file.exists() && file.length() > 0 && file.length() < 16384) {
+                java.io.FileInputStream fis = new java.io.FileInputStream(file);
+                byte[] buf = new byte[(int) file.length()];
+                int read = fis.read(buf);
+                fis.close();
+                if (read > 0) {
+                    org.json.JSONObject obj = new org.json.JSONObject(
+                        new String(buf, 0, read, java.nio.charset.StandardCharsets.UTF_8)
+                    );
+                    if (obj.has("trialJson")) {
+                        fileTrial = obj.optString("trialJson", null);
+                    }
+                    fileHwm = obj.optLong("clockHwmMs", 0L);
+                }
+            }
+        } catch (Exception ignored) {
+        }
+
+        String canonicalTrial = pickEarlierTrialJson(prefsTrial, fileTrial);
+        long now = System.currentTimeMillis();
+        long canonicalHwm = Math.max(now, Math.max(prefsHwm, fileHwm));
+        if ((canonicalTrial != null && (!canonicalTrial.equals(prefsTrial) || !canonicalTrial.equals(fileTrial)))
+            || canonicalHwm > prefsHwm || canonicalHwm > fileHwm) {
+            persistNativeTrialBackup(ctx, canonicalTrial, canonicalHwm);
+        }
+
+        JSObject ret = new JSObject();
+        ret.put("deviceId", deviceId);
+        ret.put("trialJson", canonicalTrial != null ? canonicalTrial : "");
+        ret.put("clockHwmMs", canonicalHwm);
+        call.resolve(ret);
+    }
+
+    @PluginMethod
+    public synchronized void saveDeviceTrialVault(PluginCall call) {
+        Context ctx = getContext();
+        String deviceId = computeHardwareDeviceId(ctx);
+        String incomingTrial = call.getString("trialJson", "");
+        long incomingHwm = call.getLong("clockHwmMs", 0L);
+
+        String existingTrial = null;
+        long existingHwm = 0L;
+        try {
+            android.content.SharedPreferences prefs =
+                ctx.getSharedPreferences(TRIAL_PREFS_NAME, Context.MODE_PRIVATE);
+            existingTrial = prefs.getString(TRIAL_PREF_JSON_KEY, null);
+            existingHwm = prefs.getLong(TRIAL_PREF_HWM_KEY, 0L);
+        } catch (Exception ignored) {
+        }
+
+        String canonicalTrial = pickEarlierTrialJson(existingTrial, incomingTrial);
+        long canonicalHwm = Math.max(System.currentTimeMillis(), Math.max(existingHwm, incomingHwm));
+        persistNativeTrialBackup(ctx, canonicalTrial, canonicalHwm);
+
+        JSObject ret = new JSObject();
+        ret.put("saved", true);
+        ret.put("deviceId", deviceId);
+        ret.put("trialJson", canonicalTrial != null ? canonicalTrial : "");
+        ret.put("clockHwmMs", canonicalHwm);
+        call.resolve(ret);
+    }
+
     private void attachPayload(Intent intent, PluginCall call) {
         intent.putExtra("pointText", call.getString("pointText", "--"));
         intent.putExtra("colorLabel", call.getString("colorLabel", "Blue"));

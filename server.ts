@@ -180,7 +180,7 @@ async function startServer() {
   const app = express();
   app.use(express.json({ limit: '16mb' }));
 
-  // Allow Capacitor Android APK origins to call /api/extract-numbers when hosted remotely
+  // Allow Capacitor Android APK origins to call /api/* when hosted remotely
   app.use('/api', (req, res, next) => {
     const origin = req.headers.origin;
     if (
@@ -197,6 +197,106 @@ async function startServer() {
       return;
     }
     next();
+  });
+
+  // Persistent One-Trial-Per-Device Registry
+  const TRIAL_DURATION_MS = 3 * 60 * 60 * 1000;
+  const trialLocksPath = path.resolve(__dirname, '.aviator-trial-locks.json');
+  const trialLocks = new Map<string, { startedAtMs: number; expiresAtMs: number }>();
+
+  try {
+    if (fs.existsSync(trialLocksPath)) {
+      const raw = JSON.parse(fs.readFileSync(trialLocksPath, 'utf8')) as Record<
+        string,
+        { startedAtMs?: unknown; expiresAtMs?: unknown }
+      >;
+      if (raw && typeof raw === 'object') {
+        for (const [k, v] of Object.entries(raw)) {
+          if (
+            typeof v?.startedAtMs === 'number' &&
+            typeof v?.expiresAtMs === 'number' &&
+            Number.isFinite(v.startedAtMs) &&
+            Number.isFinite(v.expiresAtMs)
+          ) {
+            trialLocks.set(k, {
+              startedAtMs: v.startedAtMs,
+              expiresAtMs: v.expiresAtMs,
+            });
+          }
+        }
+      }
+    }
+  } catch {
+    // Non-fatal if lock file is unreadable
+  }
+
+  const flushTrialLocks = () => {
+    try {
+      const serialized = JSON.stringify(Object.fromEntries(trialLocks.entries()));
+      fs.writeFileSync(trialLocksPath, serialized, 'utf8');
+    } catch {
+      // Non-fatal in read-only containers
+    }
+  };
+
+  const normalizeValidatedDeviceId = (raw: unknown): string | null => {
+    if (typeof raw !== 'string') return null;
+    const trimmed = raw.trim();
+    if (!/^[a-zA-Z0-9_-]{8,128}$/.test(trimmed)) return null;
+    return trimmed;
+  };
+
+  app.post('/api/trial/status', (req, res) => {
+    const deviceId = normalizeValidatedDeviceId((req.body as { deviceId?: unknown })?.deviceId);
+    const serverNowMs = Date.now();
+    if (!deviceId) {
+      res.status(400).json({ error: 'Invalid device identifier.' });
+      return;
+    }
+    const existing = trialLocks.get(deviceId);
+    if (!existing) {
+      res.json({ claimed: false, serverNowMs });
+      return;
+    }
+    res.json({
+      claimed: true,
+      startedAtMs: existing.startedAtMs,
+      expiresAtMs: existing.expiresAtMs,
+      serverNowMs,
+    });
+  });
+
+  app.post('/api/trial/claim', (req, res) => {
+    const deviceId = normalizeValidatedDeviceId((req.body as { deviceId?: unknown })?.deviceId);
+    const serverNowMs = Date.now();
+    if (!deviceId) {
+      res.status(400).json({ error: 'Invalid device identifier.' });
+      return;
+    }
+    const existing = trialLocks.get(deviceId);
+    if (existing) {
+      res.json({
+        claimed: true,
+        alreadyClaimed: true,
+        startedAtMs: existing.startedAtMs,
+        expiresAtMs: existing.expiresAtMs,
+        serverNowMs,
+      });
+      return;
+    }
+    const record = {
+      startedAtMs: serverNowMs,
+      expiresAtMs: serverNowMs + TRIAL_DURATION_MS,
+    };
+    trialLocks.set(deviceId, record);
+    flushTrialLocks();
+    res.json({
+      claimed: true,
+      alreadyClaimed: false,
+      startedAtMs: record.startedAtMs,
+      expiresAtMs: record.expiresAtMs,
+      serverNowMs,
+    });
   });
 
   app.post('/api/extract-numbers', async (req, res) => {

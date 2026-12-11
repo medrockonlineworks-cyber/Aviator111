@@ -15,7 +15,8 @@ import {
   formatRemainingDuration,
   getTrialStatus,
   loadAdminTelegramLink,
-  startOrResumeFreeTrial,
+  startOrResumeFreeTrialAsync,
+  syncAccessVaultFromIndexedDb,
   verifyLoginCredentials,
 } from '../lib/accessControl';
 
@@ -34,14 +35,22 @@ export const LoginGateView: React.FC<LoginGateViewProps> = ({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [logoBroken, setLogoBroken] = useState(false);
   const [trialTick, setTrialTick] = useState(() => getTrialStatus());
+  const [trialChecking, setTrialChecking] = useState(false);
 
   const telegram = loadAdminTelegramLink();
 
   useEffect(() => {
+    let active = true;
+    void syncAccessVaultFromIndexedDb().then(() => {
+      if (active) setTrialTick(getTrialStatus());
+    });
     const timer = window.setInterval(() => {
       setTrialTick(getTrialStatus());
     }, 1000);
-    return () => window.clearInterval(timer);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+    };
   }, []);
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -55,15 +64,23 @@ export const LoginGateView: React.FC<LoginGateViewProps> = ({
     onAuthenticated(res.session);
   };
 
-  const handleStartTrial = () => {
+  const handleStartTrial = async () => {
+    if (trialChecking) return;
     setErrorMsg(null);
-    const res = startOrResumeFreeTrial();
-    if (!res.ok || !res.session) {
-      setErrorMsg(res.error || '3-hour free trial is no longer available on this device.');
+    setTrialChecking(true);
+    try {
+      const res = await startOrResumeFreeTrialAsync();
       setTrialTick(getTrialStatus());
-      return;
+      if (!res.ok || !res.session) {
+        setErrorMsg(
+          res.error || 'Free trial can only be used once per device.'
+        );
+        return;
+      }
+      onAuthenticated(res.session);
+    } finally {
+      setTrialChecking(false);
     }
-    onAuthenticated(res.session);
   };
 
   const activeError = errorMsg || expiredNotice;
@@ -259,14 +276,19 @@ export const LoginGateView: React.FC<LoginGateViewProps> = ({
                 ) : (
                   <button
                     type="button"
-                    onClick={handleStartTrial}
-                    className="w-full min-h-[48px] px-5 py-2.5 rounded-xl bg-black/60 hover:bg-white/10 active:scale-[0.99] border border-white/25 text-white text-sm font-semibold transition-all duration-150 cursor-pointer flex items-center justify-center gap-2 whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60"
+                    disabled={trialChecking}
+                    onClick={() => {
+                      void handleStartTrial();
+                    }}
+                    className="w-full min-h-[48px] px-5 py-2.5 rounded-xl bg-black/60 hover:bg-white/10 active:scale-[0.99] disabled:opacity-60 border border-white/25 text-white text-sm font-semibold transition-all duration-150 cursor-pointer flex items-center justify-center gap-2 whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60"
                   >
                     <Clock className="w-4 h-4 shrink-0 text-red-400" />
                     <span>
-                      {trialTick.state === 'active'
-                        ? `Resume Free Trial (${formatRemainingDuration(trialTick.remainingMs)})`
-                        : 'Start 3-Hour Free Trial'}
+                      {trialChecking
+                        ? 'Checking device eligibility...'
+                        : trialTick.state === 'active'
+                          ? `Resume Free Trial (${formatRemainingDuration(trialTick.remainingMs)})`
+                          : 'Start 3-Hour Free Trial'}
                     </span>
                   </button>
                 )}

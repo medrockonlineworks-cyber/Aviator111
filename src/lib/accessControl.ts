@@ -36,14 +36,25 @@ const MS_PER_HOUR = 60 * 60 * 1000;
 // Derived offline signing material for deterministic cross-device APK phone-bound codes
 const SIGNING_SEED_PARTS = ['AVP', 'ET', 'LIC', '2026', 'PRED', 'MAC', 'V1'];
 
+import {
+  getNativeDeviceTrialVault,
+  saveNativeDeviceTrialVault,
+} from './floatingOverlay';
+
 const LS_SESSION_KEY = 'aviator_access_session_v1';
 const LS_TRIAL_KEY = 'aviator_access_trial_v1';
+const LS_DEVICE_ID_KEY = 'aviator_device_id_v1';
 const LS_CLOCK_HWM_KEY = 'aviator_access_hwm_v1';
 const LS_TELEGRAM_KEY = 'aviator_admin_telegram_v2';
 const LS_ISSUED_KEY = 'aviator_admin_issued_licenses_v1';
 
 const IDB_NAME = 'aviator_access_vault_db';
 const IDB_STORE = 'kv';
+const CACHE_VAULT_NAME = 'aviator-device-vault-v1';
+const COOKIE_TRIAL_NAME = 'avp_trial_v1';
+const COOKIE_DEVICE_NAME = 'avp_dev_v1';
+
+const API_BASE = ((import.meta as { env?: { VITE_API_BASE_URL?: string } }).env?.VITE_API_BASE_URL ?? '').replace(/\/$/, '');
 
 export interface AccessSession {
   role: AccessRole;
@@ -60,6 +71,7 @@ export interface AccessSession {
 export interface TrialRecord {
   startedAtMs: number;
   expiresAtMs: number;
+  deviceId?: string;
   mac: string;
 }
 
@@ -430,6 +442,189 @@ async function idbDelete(key: string): Promise<void> {
   });
 }
 
+async function cacheVaultGet(key: string): Promise<string | null> {
+  if (typeof caches === 'undefined') return null;
+  try {
+    const cache = await caches.open(CACHE_VAULT_NAME);
+    const res = await cache.match(`https://aviator.local/${key}`);
+    if (!res) return null;
+    const text = await res.text();
+    return text || null;
+  } catch {
+    return null;
+  }
+}
+
+async function cacheVaultSet(key: string, value: string): Promise<void> {
+  if (typeof caches === 'undefined') return;
+  try {
+    const cache = await caches.open(CACHE_VAULT_NAME);
+    await cache.put(
+      `https://aviator.local/${key}`,
+      new Response(value, { headers: { 'Content-Type': 'text/plain; charset=utf-8' } })
+    );
+  } catch {
+    // ignore
+  }
+}
+
+function cookieGet(name: string): string | null {
+  if (typeof document === 'undefined') return null;
+  try {
+    const prefix = `${encodeURIComponent(name)}=`;
+    const parts = document.cookie ? document.cookie.split('; ') : [];
+    for (const part of parts) {
+      if (part.startsWith(prefix)) {
+        return decodeURIComponent(part.slice(prefix.length));
+      }
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+function cookieSet(name: string, value: string): void {
+  if (typeof document === 'undefined') return;
+  try {
+    document.cookie = `${encodeURIComponent(name)}=${encodeURIComponent(value)}; max-age=315360000; path=/; SameSite=Lax`;
+  } catch {
+    // ignore
+  }
+}
+
+function computeBrowserDeviceFingerprint(): string {
+  if (typeof window === 'undefined' || typeof navigator === 'undefined') {
+    return 'AVP_WEB_SERVER';
+  }
+  const parts = [
+    navigator.userAgent || '',
+    navigator.platform || '',
+    navigator.language || '',
+    String(navigator.hardwareConcurrency || ''),
+    String((navigator as { deviceMemory?: number }).deviceMemory || ''),
+    String(navigator.maxTouchPoints || ''),
+    typeof screen !== 'undefined' ? `${screen.width}x${screen.height}x${screen.colorDepth}` : '',
+    Intl.DateTimeFormat().resolvedOptions().timeZone || '',
+  ];
+  try {
+    const canvas = document.createElement('canvas');
+    const gl = canvas.getContext('webgl') || canvas.getContext('experimental-webgl');
+    if (gl && 'getParameter' in gl) {
+      const ext = (gl as WebGLRenderingContext).getExtension('WEBGL_debug_renderer_info');
+      if (ext) {
+        parts.push(
+          String((gl as WebGLRenderingContext).getParameter(ext.UNMASKED_VENDOR_WEBGL) || ''),
+          String((gl as WebGLRenderingContext).getParameter(ext.UNMASKED_RENDERER_WEBGL) || '')
+        );
+      }
+    }
+  } catch {
+    // ignore
+  }
+  return `AVP_WEB_${sha256Hex(parts.join('|')).slice(0, 32)}`;
+}
+
+async function resolveDeviceIdentity(): Promise<{
+  deviceId: string;
+  nativeVault: { deviceId: string; trialJson: string | null; clockHwmMs: number } | null;
+}> {
+  const nativeVault = await getNativeDeviceTrialVault();
+  if (nativeVault?.deviceId) {
+    try {
+      localStorage.setItem(LS_DEVICE_ID_KEY, nativeVault.deviceId);
+    } catch {
+      // ignore
+    }
+    cookieSet(COOKIE_DEVICE_NAME, nativeVault.deviceId);
+    void idbSet(LS_DEVICE_ID_KEY, nativeVault.deviceId);
+    void cacheVaultSet(LS_DEVICE_ID_KEY, nativeVault.deviceId);
+    return { deviceId: nativeVault.deviceId, nativeVault };
+  }
+
+  let storedId: string | null = null;
+  try {
+    storedId = localStorage.getItem(LS_DEVICE_ID_KEY);
+  } catch {
+    storedId = null;
+  }
+  if (!storedId) {
+    storedId = cookieGet(COOKIE_DEVICE_NAME);
+  }
+  if (!storedId) {
+    const [idbId, cacheId] = await Promise.all([
+      idbGet(LS_DEVICE_ID_KEY),
+      cacheVaultGet(LS_DEVICE_ID_KEY),
+    ]);
+    storedId = idbId || cacheId;
+  }
+
+  const deviceId = storedId || computeBrowserDeviceFingerprint();
+  try {
+    localStorage.setItem(LS_DEVICE_ID_KEY, deviceId);
+  } catch {
+    // ignore
+  }
+  cookieSet(COOKIE_DEVICE_NAME, deviceId);
+  void idbSet(LS_DEVICE_ID_KEY, deviceId);
+  void cacheVaultSet(LS_DEVICE_ID_KEY, deviceId);
+  return { deviceId, nativeVault: null };
+}
+
+function getApiUrl(endpoint: string): string | null {
+  if (API_BASE) return `${API_BASE}${endpoint}`;
+  if (typeof window !== 'undefined' && /^https?:/i.test(window.location.origin)) {
+    const host = window.location.hostname;
+    if (host !== 'localhost' || window.location.port !== '') {
+      return endpoint;
+    }
+  }
+  return null;
+}
+
+async function fetchServerTrialApi(
+  endpoint: '/api/trial/status' | '/api/trial/claim',
+  deviceId: string
+): Promise<{
+  claimed: boolean;
+  alreadyClaimed?: boolean;
+  startedAtMs?: number;
+  expiresAtMs?: number;
+  serverNowMs?: number;
+} | null> {
+  const url = getApiUrl(endpoint);
+  if (!url) return null;
+  const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  const timer = controller ? window.setTimeout(() => controller.abort(), 2200) : null;
+  try {
+    const resp = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ deviceId }),
+      signal: controller?.signal,
+    });
+    if (!resp.ok) return null;
+    const data = (await resp.json()) as {
+      claimed?: unknown;
+      alreadyClaimed?: unknown;
+      startedAtMs?: unknown;
+      expiresAtMs?: unknown;
+      serverNowMs?: unknown;
+    };
+    return {
+      claimed: Boolean(data?.claimed),
+      alreadyClaimed: Boolean(data?.alreadyClaimed),
+      startedAtMs: typeof data?.startedAtMs === 'number' ? data.startedAtMs : undefined,
+      expiresAtMs: typeof data?.expiresAtMs === 'number' ? data.expiresAtMs : undefined,
+      serverNowMs: typeof data?.serverNowMs === 'number' ? data.serverNowMs : undefined,
+    };
+  } catch {
+    return null;
+  } finally {
+    if (timer !== null) window.clearTimeout(timer);
+  }
+}
+
 // ============================================================================
 // Customer Phone-Bound, Time-Limited Password Generator & Verifier
 // Format: AVP-<PLAN>-<EXP4><N2>-<SIG8>  (e.g. AVP-1M-06M8K2-9F4A2C8E)
@@ -584,11 +779,15 @@ function signSessionFields(
   ).slice(0, 16);
 }
 
-function signTrialRecord(startedAtMs: number, expiresAtMs: number): string {
-  return hmacSha256Hex(
-    getSigningKey(),
-    `AVP_TRIAL_V1|${startedAtMs}|${expiresAtMs}`
-  ).slice(0, 16);
+function signTrialRecord(
+  startedAtMs: number,
+  expiresAtMs: number,
+  deviceId?: string
+): string {
+  const payload = deviceId
+    ? `AVP_TRIAL_V2|${startedAtMs}|${expiresAtMs}|${deviceId}`
+    : `AVP_TRIAL_V1|${startedAtMs}|${expiresAtMs}`;
+  return hmacSha256Hex(getSigningKey(), payload).slice(0, 16);
 }
 
 export function isVerifiedAdminSession(session: AccessSession | null): boolean {
@@ -660,14 +859,50 @@ function parseAndVerifyTrial(raw: string | null): TrialRecord | null {
     ) {
       return null;
     }
-    const expectedMac = signTrialRecord(parsed.startedAtMs, parsed.expiresAtMs);
-    if (!constantTimeEqual(String(parsed.mac || ''), expectedMac)) {
-      return null;
+    const expectedV2 = parsed.deviceId
+      ? signTrialRecord(parsed.startedAtMs, parsed.expiresAtMs, parsed.deviceId)
+      : null;
+    const expectedV1 = signTrialRecord(parsed.startedAtMs, parsed.expiresAtMs);
+    const mac = String(parsed.mac || '');
+    if (
+      (expectedV2 && constantTimeEqual(mac, expectedV2)) ||
+      constantTimeEqual(mac, expectedV1)
+    ) {
+      return parsed;
     }
-    return parsed;
+    return null;
   } catch {
     return null;
   }
+}
+
+function pickCanonicalTrial(candidates: Array<TrialRecord | null>): TrialRecord | null {
+  let earliest: TrialRecord | null = null;
+  for (const item of candidates) {
+    if (!item) continue;
+    if (!earliest || item.startedAtMs < earliest.startedAtMs) {
+      earliest = item;
+    }
+  }
+  return earliest;
+}
+
+async function persistTrialToAllVaults(rec: TrialRecord): Promise<void> {
+  const serialized = JSON.stringify(rec);
+  const hwm = Math.max(getEffectiveNowMs(), rec.startedAtMs);
+  try {
+    localStorage.setItem(LS_TRIAL_KEY, serialized);
+  } catch {
+    // ignore
+  }
+  cookieSet(COOKIE_TRIAL_NAME, serialized);
+  await Promise.all([
+    idbSet(LS_TRIAL_KEY, serialized),
+    cacheVaultSet(LS_TRIAL_KEY, serialized),
+    idbSet(LS_CLOCK_HWM_KEY, String(hwm)),
+    cacheVaultSet(LS_CLOCK_HWM_KEY, String(hwm)),
+    saveNativeDeviceTrialVault(serialized, hwm),
+  ]);
 }
 
 export function saveActiveSession(session: AccessSession): void {
@@ -703,14 +938,23 @@ export function getTrialStatus(): {
   remainingMs: number;
   record: TrialRecord | null;
 } {
-  let rec: TrialRecord | null = null;
+  let lsTrial: TrialRecord | null = null;
   try {
-    rec = parseAndVerifyTrial(localStorage.getItem(LS_TRIAL_KEY));
+    lsTrial = parseAndVerifyTrial(localStorage.getItem(LS_TRIAL_KEY));
   } catch {
-    rec = null;
+    lsTrial = null;
   }
+  const cookieTrial = parseAndVerifyTrial(cookieGet(COOKIE_TRIAL_NAME));
+  const rec = pickCanonicalTrial([lsTrial, cookieTrial]);
   if (!rec) {
     return { state: 'unused', remainingMs: TRIAL_DURATION_MS, record: null };
+  }
+  if (!lsTrial || rec.startedAtMs < lsTrial.startedAtMs) {
+    try {
+      localStorage.setItem(LS_TRIAL_KEY, JSON.stringify(rec));
+    } catch {
+      // ignore
+    }
   }
   const now = getEffectiveNowMs();
   const remaining = rec.expiresAtMs - now;
@@ -720,32 +964,126 @@ export function getTrialStatus(): {
   return { state: 'active', remainingMs: remaining, record: rec };
 }
 
-export function startOrResumeFreeTrial(): LoginVerificationResult {
-  const status = getTrialStatus();
-  if (status.state === 'expired') {
-    return {
-      ok: false,
-      error:
-        'Your 3-hour free trial has ended on this device. Message Admin on Telegram to unlock full access.',
+async function hydrateCanonicalTrialAcrossAllSources(): Promise<{
+  deviceId: string;
+  canonicalTrial: TrialRecord | null;
+}> {
+  const [{ deviceId, nativeVault }, idbTrialRaw, cacheTrialRaw, idbHwmRaw, cacheHwmRaw] =
+    await Promise.all([
+      resolveDeviceIdentity(),
+      idbGet(LS_TRIAL_KEY),
+      cacheVaultGet(LS_TRIAL_KEY),
+      idbGet(LS_CLOCK_HWM_KEY),
+      cacheVaultGet(LS_CLOCK_HWM_KEY),
+    ]);
+
+  // Sync monotonic clock high-water mark from all local/native vaults
+  for (const hwmVal of [Number(idbHwmRaw || '0'), Number(cacheHwmRaw || '0'), nativeVault?.clockHwmMs || 0]) {
+    if (Number.isFinite(hwmVal) && hwmVal > 0) {
+      updateClockHighWaterMark(hwmVal);
+    }
+  }
+
+  let lsTrial: TrialRecord | null = null;
+  try {
+    lsTrial = parseAndVerifyTrial(localStorage.getItem(LS_TRIAL_KEY));
+  } catch {
+    lsTrial = null;
+  }
+  const cookieTrial = parseAndVerifyTrial(cookieGet(COOKIE_TRIAL_NAME));
+  const idbTrial = parseAndVerifyTrial(idbTrialRaw);
+  const cacheTrial = parseAndVerifyTrial(cacheTrialRaw);
+  const nativeTrial = parseAndVerifyTrial(nativeVault?.trialJson ?? null);
+
+  let serverTrial: TrialRecord | null = null;
+  const serverStatus = await fetchServerTrialApi('/api/trial/status', deviceId);
+  if (serverStatus?.serverNowMs && Number.isFinite(serverStatus.serverNowMs)) {
+    updateClockHighWaterMark(serverStatus.serverNowMs);
+  }
+  if (
+    serverStatus?.claimed &&
+    typeof serverStatus.startedAtMs === 'number' &&
+    typeof serverStatus.expiresAtMs === 'number'
+  ) {
+    serverTrial = {
+      startedAtMs: serverStatus.startedAtMs,
+      expiresAtMs: serverStatus.expiresAtMs,
+      deviceId,
+      mac: signTrialRecord(serverStatus.startedAtMs, serverStatus.expiresAtMs, deviceId),
     };
   }
 
-  let rec = status.record;
-  if (!rec) {
-    const now = getEffectiveNowMs();
-    const expiresAtMs = now + TRIAL_DURATION_MS;
-    rec = {
-      startedAtMs: now,
-      expiresAtMs,
-      mac: signTrialRecord(now, expiresAtMs),
-    };
-    const serialized = JSON.stringify(rec);
-    try {
-      localStorage.setItem(LS_TRIAL_KEY, serialized);
-    } catch {
-      // ignore
+  const canonical = pickCanonicalTrial([
+    lsTrial,
+    cookieTrial,
+    idbTrial,
+    cacheTrial,
+    nativeTrial,
+    serverTrial,
+  ]);
+
+  if (canonical) {
+    await persistTrialToAllVaults(canonical);
+  } else {
+    const hwm = getEffectiveNowMs();
+    void idbSet(LS_CLOCK_HWM_KEY, String(hwm));
+    void cacheVaultSet(LS_CLOCK_HWM_KEY, String(hwm));
+    void saveNativeDeviceTrialVault(null, hwm);
+  }
+
+  return { deviceId, canonicalTrial: canonical };
+}
+
+export async function startOrResumeFreeTrialAsync(): Promise<LoginVerificationResult> {
+  const { deviceId, canonicalTrial } = await hydrateCanonicalTrialAcrossAllSources();
+  let rec = canonicalTrial;
+
+  if (rec) {
+    const effectiveNow = getEffectiveNowMs();
+    if (effectiveNow >= rec.expiresAtMs) {
+      return {
+        ok: false,
+        error:
+          'Free trial can only be used once per device. Message Admin on Telegram to unlock full access.',
+      };
     }
-    void idbSet(LS_TRIAL_KEY, serialized);
+  } else {
+    const claimRes = await fetchServerTrialApi('/api/trial/claim', deviceId);
+    if (claimRes?.serverNowMs && Number.isFinite(claimRes.serverNowMs)) {
+      updateClockHighWaterMark(claimRes.serverNowMs);
+    }
+
+    if (
+      claimRes?.claimed &&
+      typeof claimRes.startedAtMs === 'number' &&
+      typeof claimRes.expiresAtMs === 'number'
+    ) {
+      rec = {
+        startedAtMs: claimRes.startedAtMs,
+        expiresAtMs: claimRes.expiresAtMs,
+        deviceId,
+        mac: signTrialRecord(claimRes.startedAtMs, claimRes.expiresAtMs, deviceId),
+      };
+      await persistTrialToAllVaults(rec);
+
+      if (getEffectiveNowMs() >= rec.expiresAtMs) {
+        return {
+          ok: false,
+          error:
+            'Free trial can only be used once per device. Message Admin on Telegram to unlock full access.',
+        };
+      }
+    } else {
+      const now = getEffectiveNowMs();
+      const expiresAtMs = now + TRIAL_DURATION_MS;
+      rec = {
+        startedAtMs: now,
+        expiresAtMs,
+        deviceId,
+        mac: signTrialRecord(now, expiresAtMs, deviceId),
+      };
+      await persistTrialToAllVaults(rec);
+    }
   }
 
   const session: AccessSession = {
@@ -765,37 +1103,14 @@ export async function syncAccessVaultFromIndexedDb(): Promise<{
   restoredSession: AccessSession | null;
   trialExpiredNow: boolean;
 }> {
-  const [idbSessRaw, idbTrialRaw, idbHwmRaw] = await Promise.all([
+  const [{ canonicalTrial }, idbSessRaw] = await Promise.all([
+    hydrateCanonicalTrialAcrossAllSources(),
     idbGet(LS_SESSION_KEY),
-    idbGet(LS_TRIAL_KEY),
-    idbGet(LS_CLOCK_HWM_KEY),
   ]);
 
-  if (idbHwmRaw) {
-    const hwmNum = Number(idbHwmRaw);
-    if (Number.isFinite(hwmNum) && hwmNum > 0) {
-      updateClockHighWaterMark(hwmNum);
-    }
-  } else {
-    void idbSet(LS_CLOCK_HWM_KEY, String(getEffectiveNowMs()));
-  }
-
-  // Restore trial record from IndexedDB if localStorage was cleared
-  let trialExpiredNow = false;
-  const idbTrial = parseAndVerifyTrial(idbTrialRaw);
-  const lsTrial = getTrialStatus().record;
-  if (idbTrial && (!lsTrial || idbTrial.startedAtMs < lsTrial.startedAtMs)) {
-    try {
-      localStorage.setItem(LS_TRIAL_KEY, JSON.stringify(idbTrial));
-    } catch {
-      // ignore
-    }
-    if (getEffectiveNowMs() >= idbTrial.expiresAtMs) {
-      trialExpiredNow = true;
-    }
-  } else if (lsTrial && !idbTrial) {
-    void idbSet(LS_TRIAL_KEY, JSON.stringify(lsTrial));
-  }
+  const trialExpiredNow = Boolean(
+    canonicalTrial && getEffectiveNowMs() >= canonicalTrial.expiresAtMs
+  );
 
   // Restore saved one-time login session from IndexedDB if localStorage was cleared
   const currentLocal = restoreSavedSession();
@@ -809,6 +1124,10 @@ export async function syncAccessVaultFromIndexedDb(): Promise<{
 
   const idbSess = parseAndVerifySession(idbSessRaw);
   if (idbSess) {
+    if (idbSess.role === 'trial' && trialExpiredNow) {
+      clearActiveSession();
+      return { restoredSession: null, trialExpiredNow: true };
+    }
     try {
       localStorage.setItem(LS_SESSION_KEY, JSON.stringify(idbSess));
     } catch {
@@ -817,7 +1136,7 @@ export async function syncAccessVaultFromIndexedDb(): Promise<{
     return { restoredSession: idbSess, trialExpiredNow: false };
   }
 
-  return { restoredSession: null, trialExpiredNow: false };
+  return { restoredSession: null, trialExpiredNow };
 }
 
 export function verifyLoginCredentials(

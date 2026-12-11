@@ -68,6 +68,20 @@ interface CapacitorOverlayPlugin {
     trackedPinks?: TrackedPinkEvent[];
   }>;
   ackPendingOdds?(opts: { upToId: number }): Promise<{ ok: boolean }>;
+  getDeviceTrialVault?(): Promise<{
+    deviceId?: string;
+    trialJson?: string;
+    clockHwmMs?: number;
+  }>;
+  saveDeviceTrialVault?(opts: {
+    trialJson?: string;
+    clockHwmMs?: number;
+  }): Promise<{
+    saved: boolean;
+    deviceId?: string;
+    trialJson?: string;
+    clockHwmMs?: number;
+  }>;
   addListener?(
     eventName: OverlayEventName,
     listener: (data: OverlayEventPayload) => void
@@ -99,6 +113,62 @@ export function isNativeAndroidOverlaySupported(): boolean {
       ? cap.getPlatform() === 'android'
       : Boolean(cap?.isNativePlatform?.());
   return Boolean(isAndroid && cap?.Plugins?.FloatingOverlay);
+}
+
+export async function getNativeDeviceTrialVault(): Promise<{
+  deviceId: string;
+  trialJson: string | null;
+  clockHwmMs: number;
+} | null> {
+  const plugin = getOverlayPlugin();
+  if (!plugin?.getDeviceTrialVault) return null;
+  try {
+    const res = await plugin.getDeviceTrialVault();
+    return {
+      deviceId: typeof res?.deviceId === 'string' ? res.deviceId : '',
+      trialJson:
+        typeof res?.trialJson === 'string' && res.trialJson.trim().length > 0
+          ? res.trialJson
+          : null,
+      clockHwmMs:
+        typeof res?.clockHwmMs === 'number' && Number.isFinite(res.clockHwmMs)
+          ? res.clockHwmMs
+          : 0,
+    };
+  } catch {
+    return null;
+  }
+}
+
+export async function saveNativeDeviceTrialVault(
+  trialJson: string | null,
+  clockHwmMs: number
+): Promise<{
+  deviceId: string;
+  trialJson: string | null;
+  clockHwmMs: number;
+} | null> {
+  const plugin = getOverlayPlugin();
+  if (!plugin?.saveDeviceTrialVault) return null;
+  try {
+    const res = await plugin.saveDeviceTrialVault({
+      trialJson: trialJson ?? '',
+      clockHwmMs,
+    });
+    return {
+      deviceId: typeof res?.deviceId === 'string' ? res.deviceId : '',
+      trialJson:
+        typeof res?.trialJson === 'string' && res.trialJson.trim().length > 0
+          ? res.trialJson
+          : null,
+      clockHwmMs:
+        typeof res?.clockHwmMs === 'number' && Number.isFinite(res.clockHwmMs)
+          ? res.clockHwmMs
+          : 0,
+    };
+  } catch {
+    return null;
+  }
 }
 
 export function buildOverlayPayload(
