@@ -200,7 +200,7 @@ async function startServer() {
   });
 
   // Persistent One-Trial-Per-Device Registry
-  const TRIAL_DURATION_MS = 3 * 60 * 60 * 1000;
+  const TRIAL_DURATION_MS = 12 * 60 * 60 * 1000;
   const trialLocksPath = path.resolve(__dirname, '.aviator-trial-locks.json');
   const trialLocks = new Map<string, { startedAtMs: number; expiresAtMs: number }>();
 

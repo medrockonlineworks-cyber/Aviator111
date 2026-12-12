@@ -23,9 +23,9 @@ const GUIDE_STEPS: GuideStep[] = [
     step: 1,
     title: 'First, Log In Using the Free Trial',
     caption:
-      'Open Aviator Predict and tap "Start 3-Hour Free Trial" on the login screen (or unlock with your Admin password) to enter the app.',
+      'Open Aviator Predict and tap "Start 12-Hour Free Trial" on the login screen (or unlock with your Admin password) to enter the app.',
     imageSrc: '/assets/aistudio/IMG_20261211_152646_031_6fba2299.jpg',
-    imageAlt: 'Step 1: Tap Start 3-Hour Free Trial on the login screen',
+    imageAlt: 'Step 1: Tap Start 12-Hour Free Trial on the login screen',
   },
   {
     step: 2,

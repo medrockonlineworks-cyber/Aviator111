@@ -334,25 +334,27 @@ class OfflineSqliteService {
         stmt.free();
       }
       this.db.run('COMMIT');
-      // Also preserve every Pink crash + timestamp into the permanent pink_events vault
-      const pinksToSave: Array<{
-        odd: number;
-        crashTimeMs: number;
-        exactLive: boolean;
-        source: string;
-      }> = [];
-      for (let i = 0; i < valid.length; i++) {
-        if (valid[i] >= 10.0) {
-          pinksToSave.push({
-            odd: valid[i],
-            crashTimeMs: resolvedTs[i],
-            exactLive: source === 'live' && hasProvided,
-            source,
-          });
+      // Only auto-track genuinely new live Pink crashes (never historical bar syncs, screenshots, or bulk imports)
+      if (source === 'live' && hasProvided) {
+        const pinksToSave: Array<{
+          odd: number;
+          crashTimeMs: number;
+          exactLive: boolean;
+          source: string;
+        }> = [];
+        for (let i = 0; i < valid.length; i++) {
+          if (valid[i] >= 10.0) {
+            pinksToSave.push({
+              odd: valid[i],
+              crashTimeMs: resolvedTs[i],
+              exactLive: true,
+              source: 'live',
+            });
+          }
         }
-      }
-      if (pinksToSave.length > 0) {
-        this.recordPinkEvents(pinksToSave);
+        if (pinksToSave.length > 0) {
+          this.recordPinkEvents(pinksToSave);
+        }
       }
       this.schedulePersist();
       return valid.length;
@@ -491,6 +493,7 @@ class OfflineSqliteService {
       odd: number;
       crashTimeMs: number;
       exactLive: boolean;
+      fromPopup?: boolean;
       source?: string;
     }>
   ): number {
@@ -503,15 +506,22 @@ class OfflineSqliteService {
       for (const ev of events) {
         if (!Number.isFinite(ev.odd) || ev.odd < 10.0 || ev.odd > 1000000) continue;
         if (!Number.isFinite(ev.crashTimeMs) || ev.crashTimeMs <= 0) continue;
+        if (!ev.exactLive) continue;
         const crashMs = Math.round(ev.crashTimeMs);
-        const src = ev.source || 'live';
+        const src = ev.fromPopup ? 'popup' : ev.source || 'live';
 
         let match = existing.find((ex) => {
           const dt = Math.abs(ex.crashTimeMs - crashMs);
+          if (ev.fromPopup) {
+            return (
+              dt <= 15000 ||
+              (Math.abs(ex.multiplier - ev.odd) < 0.006 && dt <= 10 * 60 * 1000)
+            );
+          }
           return dt <= 15000 || (Math.abs(ex.multiplier - ev.odd) < 0.006 && dt <= 90000);
         });
 
-        if (!match && ev.exactLive) {
+        if (!match && ev.fromPopup) {
           let bestDt = 25 * 60 * 1000;
           for (const ex of existing) {
             if (!ex.exactLive && Math.abs(ex.multiplier - ev.odd) < 0.006) {
@@ -525,7 +535,11 @@ class OfflineSqliteService {
         }
 
         if (match) {
-          if (!match.exactLive && ev.exactLive) {
+          const sameSec = Math.floor(match.crashTimeMs / 1000) === Math.floor(crashMs / 1000);
+          const shouldOverwriteFromPopup =
+            Boolean(ev.fromPopup) && (!sameSec || !match.exactLive || match.source !== 'popup');
+          const shouldUpgradeEst = !match.exactLive && ev.exactLive;
+          if (shouldOverwriteFromPopup || shouldUpgradeEst) {
             this.db.run(
               'UPDATE pink_events SET multiplier = ?, crash_time_ms = ?, exact_live = 1, source = ? WHERE id = ?',
               [ev.odd, crashMs, src, match.id]
@@ -533,6 +547,7 @@ class OfflineSqliteService {
             match.multiplier = ev.odd;
             match.crashTimeMs = crashMs;
             match.exactLive = true;
+            match.source = src;
             changed += 1;
           }
           continue;

@@ -42,7 +42,7 @@ export const CUSTOM_DURATION_UNITS: Array<{
   { unit: 'Y', label: 'Years', singular: 'Year', plural: 'Years', msPerUnit: 365 * 24 * 60 * 60 * 1000 },
 ];
 
-export const TRIAL_DURATION_MS = 3 * 60 * 60 * 1000; // 3 hours
+export const TRIAL_DURATION_MS = 12 * 60 * 60 * 1000; // 12 hours
 export const DEFAULT_ADMIN_TELEGRAM_URL = 'https://t.me/AviatorProSupport24';
 export const DEFAULT_ADMIN_TELEGRAM_LABEL = '@AviatorProSupport24';
 
@@ -1224,7 +1224,7 @@ export async function startOrResumeFreeTrialAsync(): Promise<LoginVerificationRe
     role: 'trial',
     phone: 'Free Trial',
     planId: 'TRIAL',
-    planLabel: '3-Hour Free Trial',
+    planLabel: '12-Hour Free Trial',
     issuedAtMs: rec.startedAtMs,
     expiresAtMs: rec.expiresAtMs,
     mac: signSessionFields('trial', 'Free Trial', 'TRIAL', rec.startedAtMs, rec.expiresAtMs),

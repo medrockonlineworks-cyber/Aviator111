@@ -25,6 +25,7 @@ export interface TrackedPinkEvent {
   odd: number;
   crashTimeMs: number;
   exactLive: boolean;
+  fromPopup?: boolean;
 }
 
 interface OverlayEventPayload {
@@ -35,6 +36,7 @@ interface OverlayEventPayload {
   odd?: number;
   crashTimeMs?: number;
   exactLive?: boolean;
+  fromPopup?: boolean;
   active?: boolean;
   status?: string;
 }
@@ -201,7 +203,7 @@ export function buildOverlayPayload(
       : '';
   const slicedPinks =
     trackedPinks && trackedPinks.length > 0
-      ? trackedPinks.slice(-150)
+      ? trackedPinks.filter((p) => p.exactLive).slice(-150)
       : [];
   const trackedPinksCsv =
     slicedPinks.length > 0
@@ -210,7 +212,7 @@ export function buildOverlayPayload(
             (p) =>
               `${p.odd.toFixed(2)}@${Math.round(p.crashTimeMs)}@${
                 p.exactLive ? 1 : 0
-              }`
+              }@${p.fromPopup ? 1 : 0}`
           )
           .join(',')
       : '';
@@ -400,6 +402,7 @@ export async function drainPendingOverlayOdds(): Promise<{
             odd: Number(item?.odd),
             crashTimeMs: Number(item?.crashTimeMs),
             exactLive: Boolean(item?.exactLive),
+            fromPopup: Boolean(item?.fromPopup),
           }))
           .filter(
             (p) =>
@@ -508,6 +511,7 @@ export function subscribeFloatingOverlayEvents(handlers: {
         odd,
         crashTimeMs,
         exactLive: data?.exactLive !== false,
+        fromPopup: Boolean(data?.fromPopup),
       });
     }
   });

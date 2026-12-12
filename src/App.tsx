@@ -672,9 +672,10 @@ export default function App() {
       !isSampleData && allSqliteRows.length === analysis.values.length
         ? allSqliteRows.map((r) => r.recordedAt)
         : undefined;
+    const exactPinks = savedPinkEvents.filter((p) => p.exactLive);
     const pinkTimestamps =
-      !isSampleData && savedPinkEvents.length > 0
-        ? savedPinkEvents.map((p) => p.crashTimeMs)
+      !isSampleData && exactPinks.length > 0
+        ? exactPinks.map((p) => p.crashTimeMs)
         : undefined;
     return computeAdaptivePrediction(
       analysis.values,
@@ -768,6 +769,7 @@ export default function App() {
       const freshPinks = sqliteDb.isReady()
         ? sqliteDb.getAllPinkEventsChronological()
         : [];
+      const freshExactPinks = freshPinks.filter((p) => p.exactLive);
       const freshAdaptive = computeAdaptivePrediction(
         chronologicalValues,
         thresholds,
@@ -778,8 +780,8 @@ export default function App() {
               ? freshRows.map((r) => r.recordedAt)
               : undefined,
           pinkTimestamps:
-            freshPinks.length > 0
-              ? freshPinks.map((p) => p.crashTimeMs)
+            freshExactPinks.length > 0
+              ? freshExactPinks.map((p) => p.crashTimeMs)
               : undefined,
         }
       );
@@ -1368,11 +1370,14 @@ export default function App() {
   }, [activeSection, isAdminSession]);
 
   const getOverlayHistorySnapshot = useCallback(() => {
-    const pinks = savedPinkEvents.map((p) => ({
-      odd: p.multiplier,
-      crashTimeMs: p.crashTimeMs,
-      exactLive: p.exactLive,
-    }));
+    const pinks = savedPinkEvents
+      .filter((p) => p.exactLive)
+      .map((p) => ({
+        odd: p.multiplier,
+        crashTimeMs: p.crashTimeMs,
+        exactLive: p.exactLive,
+        fromPopup: p.source === 'popup',
+      }));
     if (isSampleData || analysis.values.length === 0) {
       return {
         values: [] as number[],
@@ -1410,7 +1415,12 @@ export default function App() {
   };
 
   const overlayPinkTrackedRef = useRef<
-    (pink: { odd: number; crashTimeMs: number; exactLive: boolean }) => void
+    (pink: {
+      odd: number;
+      crashTimeMs: number;
+      exactLive: boolean;
+      fromPopup?: boolean;
+    }) => void
   >(() => {});
   overlayPinkTrackedRef.current = (pink) => {
     if (!sqliteDb.isReady()) return;
@@ -1419,7 +1429,8 @@ export default function App() {
         odd: pink.odd,
         crashTimeMs: pink.crashTimeMs,
         exactLive: pink.exactLive,
-        source: 'live',
+        fromPopup: pink.fromPopup,
+        source: pink.fromPopup ? 'popup' : 'live',
       },
     ]);
     if (changed > 0) {
@@ -1540,7 +1551,8 @@ export default function App() {
             odd: p.odd,
             crashTimeMs: p.crashTimeMs,
             exactLive: p.exactLive,
-            source: 'live',
+            fromPopup: p.fromPopup,
+            source: p.fromPopup ? 'popup' : 'live',
           }))
         );
         if (changed > 0) {
@@ -1611,7 +1623,7 @@ export default function App() {
           setAccessSession(null);
           setActiveSection('dashboard');
           setExpiredNotice(
-            'Your 3-hour free trial has ended. Contact Admin on Telegram to unlock full access.'
+            'Your 12-hour free trial has ended. Contact Admin on Telegram to unlock full access.'
           );
           return;
         }
@@ -1640,7 +1652,7 @@ export default function App() {
         setActiveSection('dashboard');
         setExpiredNotice(
           wasTrial
-            ? 'Your 3-hour free trial has ended. Contact Admin on Telegram to get your access password.'
+            ? 'Your 12-hour free trial has ended. Contact Admin on Telegram to get your access password.'
             : 'Your access password has expired. Message Admin on Telegram to renew your access.'
         );
         setAccessSession(null);
@@ -1905,7 +1917,7 @@ export default function App() {
               {isAdminSession
                 ? 'Admin Access'
                 : accessSession.role === 'trial'
-                  ? '3-Hour Free Trial'
+                  ? '12-Hour Free Trial'
                   : accessSession.phone}
             </span>
             <span

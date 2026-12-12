@@ -84,7 +84,7 @@ export const LoginGateView: React.FC<LoginGateViewProps> = ({
   };
 
   const activeError = errorMsg || expiredNotice;
-  const planTiers = ['1 Month', '3 Months', '6 Months', '1 Year', '3h Free Test'];
+  const planTiers = ['1 Month', '3 Months', '6 Months', '1 Year', '12h Free Test'];
 
   return (
     <div className="relative min-h-[100dvh] bg-black text-white overflow-x-hidden safe-top safe-bottom safe-x flex flex-col justify-center">
@@ -270,7 +270,7 @@ export const LoginGateView: React.FC<LoginGateViewProps> = ({
                   <div className="w-full min-h-[48px] px-4 py-3 rounded-xl bg-black/60 border border-white/15 text-xs text-white/80 flex items-center justify-center gap-2 text-center">
                     <Clock className="w-4 h-4 text-amber-400 shrink-0" />
                     <span>
-                      3-Hour Free Trial finished. Message Admin on Telegram to unlock.
+                      12-Hour Free Trial finished. Message Admin on Telegram to unlock.
                     </span>
                   </div>
                 ) : (
@@ -288,12 +288,12 @@ export const LoginGateView: React.FC<LoginGateViewProps> = ({
                         ? 'Checking device eligibility...'
                         : trialTick.state === 'active'
                           ? `Resume Free Trial (${formatRemainingDuration(trialTick.remainingMs)})`
-                          : 'Start 3-Hour Free Trial'}
+                          : 'Start 12-Hour Free Trial'}
                     </span>
                   </button>
                 )}
                 <p className="text-xs text-white/85 text-center leading-relaxed">
-                  Test how closely the analysis estimates upcoming rounds for 3 hours before
+                  Test how closely the analysis estimates upcoming rounds for 12 hours before
                   automatic logout.
                 </p>
               </div>

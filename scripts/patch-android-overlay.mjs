@@ -182,12 +182,17 @@ public class FloatingOverlayPlugin extends Plugin {
     }
 
     public static void emitPinkTracked(double odd, long crashTimeMs, boolean exactLive) {
+        emitPinkTracked(odd, crashTimeMs, exactLive, false);
+    }
+
+    public static void emitPinkTracked(double odd, long crashTimeMs, boolean exactLive, boolean fromPopup) {
         if (activeInstance == null || odd < 10.0 || crashTimeMs <= 0L) return;
         wakeWebViewIfNeeded();
         JSObject data = new JSObject();
         data.put("odd", odd);
         data.put("crashTimeMs", crashTimeMs);
         data.put("exactLive", exactLive);
+        data.put("fromPopup", fromPopup);
         activeInstance.notifyListeners("overlayPinkTracked", data, true);
     }
 
@@ -363,6 +368,7 @@ public class FloatingOverlayPlugin extends Plugin {
                 pObj.put("odd", p.odd);
                 pObj.put("crashTimeMs", p.crashTimeMs);
                 pObj.put("exactLive", p.exactLive);
+                pObj.put("fromPopup", p.popupVerified);
                 pinksArr.put(pObj);
             }
         }
@@ -747,11 +753,32 @@ public class FloatingOverlayService extends Service {
         public final double odd;
         public final long crashTimeMs;
         public final boolean exactLive;
+        public final boolean popupVerified;
 
         public TrackedPink(double odd, long crashTimeMs, boolean exactLive) {
+            this(odd, crashTimeMs, exactLive, false);
+        }
+
+        public TrackedPink(double odd, long crashTimeMs, boolean exactLive, boolean popupVerified) {
             this.odd = odd;
             this.crashTimeMs = crashTimeMs;
             this.exactLive = exactLive;
+            this.popupVerified = popupVerified;
+        }
+    }
+
+    private static final int PINK_TRACK_UNCHANGED = 0;
+    private static final int PINK_TRACK_NEW = 1;
+    private static final int PINK_TRACK_VERIFIED_SAME = 2;
+    private static final int PINK_TRACK_UPDATED_FROM_POPUP = 3;
+
+    private static class PinkTrackOutcome {
+        final int status;
+        final long previousCrashTimeMs;
+
+        PinkTrackOutcome(int status, long previousCrashTimeMs) {
+            this.status = status;
+            this.previousCrashTimeMs = previousCrashTimeMs;
         }
     }
 
@@ -963,7 +990,9 @@ public class FloatingOverlayService extends Service {
                     .append('@')
                     .append(p.crashTimeMs)
                     .append('@')
-                    .append(p.exactLive ? '1' : '0');
+                    .append(p.exactLive ? '1' : '0')
+                    .append('@')
+                    .append(p.popupVerified ? '1' : '0');
             }
 
             StringBuilder purSb = new StringBuilder();
@@ -1009,8 +1038,9 @@ public class FloatingOverlayService extends Service {
                 double odd = Double.parseDouble(parts[0].trim());
                 long ts = Long.parseLong(parts[1].trim());
                 boolean exact = parts.length < 3 || !"0".equals(parts[2].trim());
-                if (Double.isFinite(odd) && odd >= 10.0 && odd <= 1000000.0 && ts > 0L) {
-                    recordTrackedPinkLocked(odd, ts, exact);
+                boolean verified = parts.length >= 4 && "1".equals(parts[3].trim());
+                if (exact && Double.isFinite(odd) && odd >= 10.0 && odd <= 1000000.0 && ts > 0L) {
+                    recordTrackedPinkInternalLocked(odd, ts, true, verified);
                 }
             } catch (NumberFormatException ignored) {
             }
@@ -1699,9 +1729,6 @@ public class FloatingOverlayService extends Service {
                 bestCand = cand;
             }
         }
-        if (bestCand > nowMs) {
-            bestCand = nowMs;
-        }
         return bestCand;
     }
 
@@ -1878,7 +1905,7 @@ public class FloatingOverlayService extends Service {
             }
         }
 
-        final long nowMs = System.currentTimeMillis();
+        final long nowMs = currentTrueUtcMs();
 
         // 1) Find the round's crash timestamp (preferring HH:mm:ss near ROUND header / above Server Seed)
         long scannedCrashMs = -1L;
@@ -2006,26 +2033,27 @@ public class FloatingOverlayService extends Service {
         final long deviceCrashMs = scannedCrashMs;
         final boolean isPinkPopup = scannedOdd >= 10.0;
 
-        // Avoid repeating writes every 750ms while user leaves the same popup open
+        // Avoid repeating writes every 750ms while user leaves the exact same popup open
         if (approxEqual(scannedOdd, lastScannedPopupOdd)
-            && Math.abs(deviceCrashMs - lastScannedPopupTimeMs) <= 5_000L
-            && (nowMs - lastScannedPopupAtMs) < 30_000L) {
+            && Math.abs(deviceCrashMs - lastScannedPopupTimeMs) < 1_000L
+            && (nowMs - lastScannedPopupAtMs) < 20_000L) {
             return true;
         }
         lastScannedPopupOdd = scannedOdd;
         lastScannedPopupTimeMs = deviceCrashMs;
         lastScannedPopupAtMs = nowMs;
 
+        PinkTrackOutcome pinkOutcome = null;
         synchronized (HISTORY_LOCK) {
             if (isPinkPopup) {
-                recordTrackedPinkLocked(scannedOdd, deviceCrashMs, true);
+                pinkOutcome = recordTrackedPinkInternalLocked(scannedOdd, deviceCrashMs, true, true);
             } else {
-                // Track clicked Purple exact device crash time silently (no bottom banner)
+                // Track clicked Purple exact crash time silently (no bottom banner)
                 recordTrackedPurpleLocked(scannedOdd, deviceCrashMs, true);
             }
-            // Also refine timestamp of matching recent round in nativeHistory if present
+            // Refine timestamp of matching round in nativeHistory (supports older history Pinks too)
             int bestHistIdx = -1;
-            long bestHistDt = 25L * 60_000L;
+            long bestHistDt = 6L * 3600_000L;
             for (int i = nativeHistory.size() - 1; i >= 0; i--) {
                 if (approxEqual(nativeHistory.get(i), scannedOdd)) {
                     long dt = Math.abs(nativeTimestamps.get(i) - deviceCrashMs);
@@ -2042,8 +2070,8 @@ public class FloatingOverlayService extends Service {
             saveVaultToDiskLocked();
         }
         if (isPinkPopup) {
-            FloatingOverlayPlugin.emitPinkTracked(scannedOdd, deviceCrashMs, true);
-            showTrackedPinkConfirmation(scannedOdd, deviceCrashMs, true);
+            FloatingOverlayPlugin.emitPinkTracked(scannedOdd, deviceCrashMs, true, true);
+            showTrackedPinkPopupOutcome(scannedOdd, deviceCrashMs, pinkOutcome);
         } else {
             // Silently refresh Color/Odd/Range with the newly learned exact Purple crash time (never show a Purple timer)
             computeAndRenderNativePrediction();
@@ -2051,13 +2079,52 @@ public class FloatingOverlayService extends Service {
         return true;
     }
 
+    private static String formatUtcHms(long epochMs) {
+        SimpleDateFormat fmt = new SimpleDateFormat("HH:mm:ss", Locale.US);
+        fmt.setTimeZone(TimeZone.getTimeZone("UTC"));
+        return fmt.format(new Date(epochMs));
+    }
+
+    private void showTrackedPinkPopupOutcome(double pinkOdd, long deviceCrashMs, PinkTrackOutcome outcome) {
+        if (pinkOdd < 10.0 || deviceCrashMs <= 0L) return;
+        long nowMs = currentTrueUtcMs();
+        String pinkClock = formatUtcHms(deviceCrashMs);
+
+        int nextCycleMin = -1;
+        long nextTargetMs = -1L;
+        for (int m : PINK_CYCLE_MINUTES) {
+            long targetMs = deviceCrashMs + (m * 60_000L);
+            if (targetMs + 30_000L >= nowMs) {
+                nextCycleMin = m;
+                nextTargetMs = targetMs;
+                break;
+            }
+        }
+
+        int status = outcome != null ? outcome.status : PINK_TRACK_NEW;
+        if (status == PINK_TRACK_VERIFIED_SAME) {
+            lastPopupConfirmTitle = String.format(Locale.US, "✓ Verified %.2fx @ %s", pinkOdd, pinkClock);
+            lastPopupConfirmDetail = nextCycleMin > 0 && nextTargetMs > 0L
+                ? String.format(Locale.US, "Matches · Next Pink: %s", formatUtcHms(nextTargetMs))
+                : "Matches Pink crash time";
+        } else if (status == PINK_TRACK_UPDATED_FROM_POPUP && outcome != null && outcome.previousCrashTimeMs > 0L) {
+            String prevClock = formatUtcHms(outcome.previousCrashTimeMs);
+            lastPopupConfirmTitle = String.format(Locale.US, "✓ Updated %.2fx @ %s", pinkOdd, pinkClock);
+            lastPopupConfirmDetail = String.format(Locale.US, "From Pink (was %s)", prevClock);
+        } else {
+            lastPopupConfirmTitle = String.format(Locale.US, "✓ Tracked %.2fx @ %s", pinkOdd, pinkClock);
+            lastPopupConfirmDetail = nextCycleMin > 0 && nextTargetMs > 0L
+                ? String.format(Locale.US, "Next Pink Time: %s", formatUtcHms(nextTargetMs))
+                : "Saved from Pink screen";
+        }
+        lastPopupConfirmUntilMs = nowMs + 5_000L;
+        refreshPinkTimeAlertUi();
+    }
+
     private void showTrackedPinkConfirmation(double pinkOdd, long deviceCrashMs, boolean fromPopup) {
         if (pinkOdd < 10.0 || deviceCrashMs <= 0L) return;
-        long nowMs = System.currentTimeMillis();
-        boolean use24h = DateFormat.is24HourFormat(FloatingOverlayService.this);
-        SimpleDateFormat timeFmt = new SimpleDateFormat(use24h ? "HH:mm" : "h:mm", Locale.getDefault());
-        timeFmt.setTimeZone(TimeZone.getDefault());
-        String pinkClock = timeFmt.format(new Date(deviceCrashMs));
+        long nowMs = currentTrueUtcMs();
+        String pinkClock = formatUtcHms(deviceCrashMs);
 
         int nextCycleMin = -1;
         long nextTargetMs = -1L;
@@ -2077,14 +2144,14 @@ public class FloatingOverlayService extends Service {
             pinkClock
         );
         if (nextCycleMin > 0 && nextTargetMs > 0L) {
-            String nextClock = timeFmt.format(new Date(nextTargetMs));
+            String nextClock = formatUtcHms(nextTargetMs);
             lastPopupConfirmDetail = String.format(
                 Locale.US,
                 "Next Pink Time: %s",
                 nextClock
             );
         } else {
-            lastPopupConfirmDetail = "Saved to Pink history vault";
+            lastPopupConfirmDetail = "Click Pink to verify HH:mm:ss";
         }
         lastPopupConfirmUntilMs = nowMs + 4_500L;
         refreshPinkTimeAlertUi();
@@ -2402,9 +2469,9 @@ public class FloatingOverlayService extends Service {
             lastConfirmedBar = new ArrayList<>(bar);
             mismatchStreak = 0;
 
-            // If user also expanded ROUND HISTORY at the same time as a crash, backfill older rounds first
+            // If user also expanded ROUND HISTORY at the same time as a crash, backfill older rounds first (without auto-tracking older Pinks)
             if (bar.size() > prevSize + 3) {
-                long nowMs = System.currentTimeMillis();
+                long nowMs = currentTrueUtcMs();
                 double newestLivePinkOdd = -1.0;
                 long newestLivePinkTs = 0L;
                 List<double[]> livePinks = new ArrayList<>();
@@ -2414,7 +2481,7 @@ public class FloatingOverlayService extends Service {
                         double newOdd = bar.get(idx);
                         long tsMs = nowMs - (idx * 8000L);
                         if (newOdd >= 10.0) {
-                            recordTrackedPinkLocked(newOdd, tsMs, true);
+                            recordTrackedPinkInternalLocked(newOdd, tsMs, true, false);
                             livePinks.add(new double[] { newOdd, (double) tsMs });
                             newestLivePinkOdd = newOdd;
                             newestLivePinkTs = tsMs;
@@ -2429,7 +2496,7 @@ public class FloatingOverlayService extends Service {
                     }
                 }
                 for (double[] lp : livePinks) {
-                    FloatingOverlayPlugin.emitPinkTracked(lp[0], (long) lp[1], true);
+                    FloatingOverlayPlugin.emitPinkTracked(lp[0], (long) lp[1], true, false);
                 }
                 mergeScannedBarIntoNativeHistory(bar);
                 FloatingOverlayPlugin.emitHistorySynced(toDoubleArray(bar));
@@ -2437,8 +2504,8 @@ public class FloatingOverlayService extends Service {
                     showTrackedPinkConfirmation(newestLivePinkOdd, newestLivePinkTs, false);
                 }
             } else {
-                // Record newly crashed odd(s) chronologically, predict natively right away, and notify WebView
-                long nowMs = System.currentTimeMillis();
+                // Record newly crashed odd(s) chronologically using true UTC HH:mm:ss, predict natively right away, and notify WebView
+                long nowMs = currentTrueUtcMs();
                 for (int idx = detectedShift - 1; idx >= 0; idx--) {
                     final double newOdd = bar.get(idx);
                     final long tsMs = nowMs - (idx * 8000L);
@@ -2479,48 +2546,70 @@ public class FloatingOverlayService extends Service {
         return "Blue";
     }
 
-    private static void recordTrackedPinkLocked(double odd, long tsMs, boolean exactLive) {
-        if (odd < 10.0 || tsMs <= 0L) return;
+    private static PinkTrackOutcome recordTrackedPinkInternalLocked(
+        double odd,
+        long tsMs,
+        boolean exactLive,
+        boolean fromPopup
+    ) {
+        if (odd < 10.0 || tsMs <= 0L || !exactLive) {
+            return new PinkTrackOutcome(PINK_TRACK_UNCHANGED, 0L);
+        }
 
+        if (fromPopup) {
+            // Find matching Pink: same odd within 10m OR closest event within 15s (or unverified same odd within 25m)
+            int bestIdx = -1;
+            long bestDt = Long.MAX_VALUE;
+            for (int idx = 0; idx < trackedPinks.size(); idx++) {
+                TrackedPink existing = trackedPinks.get(idx);
+                long dt = Math.abs(existing.crashTimeMs - tsMs);
+                boolean exactOddClose = approxEqual(existing.odd, odd) && dt <= 10L * 60_000L;
+                boolean sameInstant = dt <= 15_000L;
+                boolean unverifiedEst = !existing.popupVerified && approxEqual(existing.odd, odd) && dt <= 25L * 60_000L;
+                if ((exactOddClose || sameInstant || unverifiedEst) && dt < bestDt) {
+                    bestDt = dt;
+                    bestIdx = idx;
+                }
+            }
+            if (bestIdx >= 0) {
+                TrackedPink existing = trackedPinks.get(bestIdx);
+                long prevMs = existing.crashTimeMs;
+                long existingSec = prevMs / 1000L;
+                long popupSec = tsMs / 1000L;
+                if (existingSec == popupSec) {
+                    trackedPinks.set(bestIdx, new TrackedPink(odd, tsMs, true, true));
+                    Collections.sort(trackedPinks, (a, b) -> Long.compare(a.crashTimeMs, b.crashTimeMs));
+                    return new PinkTrackOutcome(PINK_TRACK_VERIFIED_SAME, prevMs);
+                }
+                // Crash time differs from live estimate — always use the exact time from the Pink click screen
+                trackedPinks.set(bestIdx, new TrackedPink(odd, tsMs, true, true));
+                Collections.sort(trackedPinks, (a, b) -> Long.compare(a.crashTimeMs, b.crashTimeMs));
+                return new PinkTrackOutcome(PINK_TRACK_UPDATED_FROM_POPUP, prevMs);
+            }
+            trackedPinks.add(new TrackedPink(odd, tsMs, true, true));
+            Collections.sort(trackedPinks, (a, b) -> Long.compare(a.crashTimeMs, b.crashTimeMs));
+            while (trackedPinks.size() > MAX_TRACKED_PINKS) {
+                trackedPinks.remove(0);
+            }
+            return new PinkTrackOutcome(PINK_TRACK_NEW, 0L);
+        }
+
+        // Live auto-tracking for newly crashed Pinks (never overwrite a popup-verified timestamp)
         for (int idx = 0; idx < trackedPinks.size(); idx++) {
             TrackedPink existing = trackedPinks.get(idx);
             long dt = Math.abs(existing.crashTimeMs - tsMs);
             boolean sameEvent = dt <= 15_000L || (approxEqual(existing.odd, odd) && dt <= 90_000L);
             if (sameEvent) {
-                if (!existing.exactLive && exactLive) {
-                    trackedPinks.set(idx, new TrackedPink(odd, tsMs, true));
-                    Collections.sort(trackedPinks, (a, b) -> Long.compare(a.crashTimeMs, b.crashTimeMs));
-                }
-                return;
+                return new PinkTrackOutcome(PINK_TRACK_UNCHANGED, existing.crashTimeMs);
             }
         }
 
-        // If user clicked a Pink from expanded history, replace its earlier rough backfilled estimate (within 25m)
-        if (exactLive) {
-            int bestEstIdx = -1;
-            long bestEstDt = 25L * 60_000L;
-            for (int idx = 0; idx < trackedPinks.size(); idx++) {
-                TrackedPink existing = trackedPinks.get(idx);
-                if (!existing.exactLive && approxEqual(existing.odd, odd)) {
-                    long dt = Math.abs(existing.crashTimeMs - tsMs);
-                    if (dt <= bestEstDt) {
-                        bestEstDt = dt;
-                        bestEstIdx = idx;
-                    }
-                }
-            }
-            if (bestEstIdx >= 0) {
-                trackedPinks.set(bestEstIdx, new TrackedPink(odd, tsMs, true));
-                Collections.sort(trackedPinks, (a, b) -> Long.compare(a.crashTimeMs, b.crashTimeMs));
-                return;
-            }
-        }
-
-        trackedPinks.add(new TrackedPink(odd, tsMs, exactLive));
+        trackedPinks.add(new TrackedPink(odd, tsMs, true, false));
         Collections.sort(trackedPinks, (a, b) -> Long.compare(a.crashTimeMs, b.crashTimeMs));
         while (trackedPinks.size() > MAX_TRACKED_PINKS) {
             trackedPinks.remove(0);
         }
+        return new PinkTrackOutcome(PINK_TRACK_NEW, 0L);
     }
 
     private static void recordTrackedPurpleLocked(double odd, long tsMs, boolean exactLive) {
@@ -2578,7 +2667,7 @@ public class FloatingOverlayService extends Service {
                 nativeTimestamps.remove(0);
             }
             if (isPink) {
-                recordTrackedPinkLocked(odd, tsMs, true);
+                recordTrackedPinkInternalLocked(odd, tsMs, true, false);
             } else if (isPurple) {
                 // Silently record exact live Purple crash timestamp for background time-cycle prediction
                 recordTrackedPurpleLocked(odd, tsMs, true);
@@ -2588,12 +2677,12 @@ public class FloatingOverlayService extends Service {
             while (pendingOddsQueue.size() > 200) {
                 pendingOddsQueue.remove(0);
             }
-            lastNativeMutationMs = System.currentTimeMillis();
+            lastNativeMutationMs = currentTrueUtcMs();
             saveVaultToDiskLocked();
         }
         FloatingOverlayPlugin.emitOddAdded(queued.id, queued.value, queued.timestamp);
         if (isPink) {
-            FloatingOverlayPlugin.emitPinkTracked(odd, tsMs, true);
+            FloatingOverlayPlugin.emitPinkTracked(odd, tsMs, true, false);
             showTrackedPinkConfirmation(odd, tsMs, false);
         } else {
             refreshPinkTimeAlertUi();
@@ -2636,9 +2725,8 @@ public class FloatingOverlayService extends Service {
                     double v = chronoBar.get(i);
                     nativeHistory.add(v);
                     nativeTimestamps.add(estTs[i]);
-                    if (v >= 10.0) {
-                        recordTrackedPinkLocked(v, estTs[i], false);
-                    } else if (v >= 2.0) {
+                    // Do NOT auto-track historical Pinks from game history; user must click them to capture exact HH:mm:ss crash time
+                    if (v >= 2.0 && v < 10.0) {
                         recordTrackedPurpleLocked(v, estTs[i], false);
                     }
                 }
@@ -2675,15 +2763,14 @@ public class FloatingOverlayService extends Service {
                         double v = chronoBar.get(i);
                         nativeHistory.add(i, v);
                         nativeTimestamps.add(i, olderTs[i]);
-                        if (v >= 10.0) {
-                            recordTrackedPinkLocked(v, olderTs[i], false);
-                        } else if (v >= 2.0) {
+                        // Historical Pinks are never auto-tracked — click them in game to capture exact crash time
+                        if (v >= 2.0 && v < 10.0) {
                             recordTrackedPurpleLocked(v, olderTs[i], false);
                         }
                     }
                 }
                 if (newerCount > 0) {
-                    long now = System.currentTimeMillis();
+                    long now = currentTrueUtcMs();
                     long[] newerTs = new long[newerCount];
                     long cursor = now;
                     for (int i = newerCount - 1; i >= 0; i--) {
@@ -2694,9 +2781,7 @@ public class FloatingOverlayService extends Service {
                         double v = chronoBar.get(newerStart + i);
                         nativeHistory.add(v);
                         nativeTimestamps.add(newerTs[i]);
-                        if (v >= 10.0) {
-                            recordTrackedPinkLocked(v, newerTs[i], i == newerCount - 1);
-                        } else if (v >= 2.0) {
+                        if (v >= 2.0 && v < 10.0) {
                             recordTrackedPurpleLocked(v, newerTs[i], i == newerCount - 1);
                         }
                     }
@@ -2758,9 +2843,8 @@ public class FloatingOverlayService extends Service {
                     double v = chronoBar.get(i);
                     nativeHistory.add(i, v);
                     nativeTimestamps.add(i, olderTs[i]);
-                    if (v >= 10.0) {
-                        recordTrackedPinkLocked(v, olderTs[i], false);
-                    } else if (v >= 2.0) {
+                    // Historical Pinks are never auto-tracked — click them in game to capture exact crash time
+                    if (v >= 2.0 && v < 10.0) {
                         recordTrackedPurpleLocked(v, olderTs[i], false);
                     }
                 }
@@ -2769,14 +2853,14 @@ public class FloatingOverlayService extends Service {
                     nativeTimestamps.remove(0);
                 }
                 pendingSyncedBarNewestFirst = new ArrayList<>(newestFirstBar);
-                lastNativeMutationMs = System.currentTimeMillis();
+                lastNativeMutationMs = currentTrueUtcMs();
                 saveVaultToDiskLocked();
                 return true;
             }
 
             int added = chronoBar.size() - suffixOverlap;
             if (added > 0) {
-                long now = System.currentTimeMillis();
+                long now = currentTrueUtcMs();
                 long cursor = now;
                 long[] estTs = new long[added];
                 for (int i = added - 1; i >= 0; i--) {
@@ -2787,9 +2871,7 @@ public class FloatingOverlayService extends Service {
                     double v = chronoBar.get(suffixOverlap + i);
                     nativeHistory.add(v);
                     nativeTimestamps.add(estTs[i]);
-                    if (v >= 10.0) {
-                        recordTrackedPinkLocked(v, estTs[i], i == added - 1 && added <= 2);
-                    } else if (v >= 2.0) {
+                    if (v >= 2.0 && v < 10.0) {
                         recordTrackedPurpleLocked(v, estTs[i], i == added - 1 && added <= 2);
                     }
                 }
@@ -2923,7 +3005,7 @@ public class FloatingOverlayService extends Service {
         double[] pTime = { pBase[0], pBase[1], pBase[2] };
         double timeWeight = 0.0;
         double[] canonicalMins = { 5.0, 10.0, 15.0, 20.0, 25.0, 30.0, 35.0, 40.0, 45.0, 50.0, 55.0, 60.0 };
-        final long evalNowMs = Math.max(System.currentTimeMillis(), ts[n - 1]);
+        final long evalNowMs = Math.max(currentTrueUtcMs(), ts[n - 1]);
         final long evalMinuteIdx = evalNowMs / 60_000L;
 
         List<TrackedPink> pinkSnap;
@@ -2934,26 +3016,21 @@ public class FloatingOverlayService extends Service {
         }
 
         int lastPinkIdx = -1;
-        List<Double> pinkGapsMin = new ArrayList<>();
-        int prevPink = -1;
         for (int i = 0; i < n; i++) {
             if (colors[i] == 2) {
-                if (prevPink >= 0) {
-                    double g = (ts[i] - ts[prevPink]) / 60000.0;
-                    if (g >= 0.8 && g <= 65.0) pinkGapsMin.add(g);
-                }
-                prevPink = i;
                 lastPinkIdx = i;
             }
         }
+        List<Double> pinkGapsMin = new ArrayList<>();
         for (int pi = 1; pi < pinkSnap.size(); pi++) {
             double g = (pinkSnap.get(pi).crashTimeMs - pinkSnap.get(pi - 1).crashTimeMs) / 60000.0;
             if (g >= 0.8 && g <= 65.0) {
                 pinkGapsMin.add(g);
             }
         }
-        if (lastPinkIdx >= 0 && (n - 1 - lastPinkIdx) >= 3) {
-            double elapsedPinkMin = (evalNowMs - ts[lastPinkIdx]) / 60000.0;
+        if (!pinkSnap.isEmpty() && lastPinkIdx >= 0 && (n - 1 - lastPinkIdx) >= 3) {
+            long lastTrackedPinkMs = pinkSnap.get(pinkSnap.size() - 1).crashTimeMs;
+            double elapsedPinkMin = (evalNowMs - lastTrackedPinkMs) / 60000.0;
             boolean inCanonical = false;
             boolean confirmedRepeat = false;
             for (double cm : canonicalMins) {
@@ -3210,7 +3287,7 @@ public class FloatingOverlayService extends Service {
             }
         }
 
-        final long nowMs = System.currentTimeMillis();
+        final long nowMs = currentTrueUtcMs();
         final long nowMinuteIdx = nowMs / 60_000L;
         TrackedPink bestPink = null;
         int bestCycleMin = 0;
@@ -3314,14 +3391,11 @@ public class FloatingOverlayService extends Service {
                 return;
             }
 
-            // Use the device's own clock format (12-hour e.g. 8:12 -> 8:17, or 24-hour e.g. 20:12 -> 20:17) & local timezone
-            boolean use24h = DateFormat.is24HourFormat(FloatingOverlayService.this);
-            SimpleDateFormat timeFmt = new SimpleDateFormat(use24h ? "HH:mm" : "h:mm", Locale.getDefault());
-            timeFmt.setTimeZone(TimeZone.getDefault());
-            String pinkClock = timeFmt.format(new Date(activePink.crashTimeMs));
-            String targetClock = timeFmt.format(new Date(activeTargetMs));
+            // Format tracked Pink crash time and Pink Time in true Universal Time HH:mm:ss
+            String pinkClock = formatUtcHms(activePink.crashTimeMs);
+            String targetClock = formatUtcHms(activeTargetMs);
             String multiTag = activeAligned >= 2 ? (" · x" + activeAligned) : "";
-            String srcPrefix = activePink.exactLive ? "" : "~";
+            String srcPrefix = "";
             String titleStr;
             String detailStr;
 
@@ -3958,14 +4032,12 @@ public class FloatingOverlayService extends Service {
                                 long t = parsedTs.get(i);
                                 nativeHistory.add(v);
                                 nativeTimestamps.add(t);
-                                if (v >= 10.0) {
-                                    recordTrackedPinkLocked(v, t, true);
-                                } else if (v >= 2.0) {
+                                if (v >= 2.0 && v < 10.0) {
                                     recordTrackedPurpleLocked(v, t, true);
                                 }
                             }
                         } else {
-                            long now = System.currentTimeMillis();
+                            long now = currentTrueUtcMs();
                             long[] est = new long[parsedVals.size()];
                             long cursor = now;
                             for (int i = parsedVals.size() - 1; i >= 0; i--) {
@@ -3976,9 +4048,7 @@ public class FloatingOverlayService extends Service {
                                 double v = parsedVals.get(i);
                                 nativeHistory.add(v);
                                 nativeTimestamps.add(est[i]);
-                                if (v >= 10.0) {
-                                    recordTrackedPinkLocked(v, est[i], false);
-                                } else if (v >= 2.0) {
+                                if (v >= 2.0 && v < 10.0) {
                                     recordTrackedPurpleLocked(v, est[i], false);
                                 }
                             }
