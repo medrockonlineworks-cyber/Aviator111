@@ -641,6 +641,7 @@ import android.os.Handler;
 import android.os.HandlerThread;
 import android.os.IBinder;
 import android.os.Looper;
+import android.os.SystemClock;
 import android.provider.Settings;
 import android.text.InputType;
 import android.text.format.DateFormat;
@@ -661,6 +662,8 @@ import com.google.mlkit.vision.text.Text;
 import com.google.mlkit.vision.text.TextRecognition;
 import com.google.mlkit.vision.text.TextRecognizer;
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions;
+import java.net.HttpURLConnection;
+import java.net.URL;
 import java.nio.ByteBuffer;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
@@ -802,6 +805,8 @@ public class FloatingOverlayService extends Service {
     private boolean isFocusable = false;
     private boolean pinkTickerActive = false;
     private long lastPredictionMinuteIdx = -1L;
+    private volatile long syncedUtcBaseMs = 0L;
+    private volatile long syncedElapsedBaseMs = 0L;
 
     // Overlay screen bounds (in screen px) so OCR masks out our own widget
     private volatile int overlayLeft = 0;
@@ -1092,7 +1097,8 @@ public class FloatingOverlayService extends Service {
                     computeAndRenderNativePrediction();
                 }
             }
-            long delayMs = 1000L - (System.currentTimeMillis() % 1000L);
+            long nowUtcMs = currentTrueUtcMs();
+            long delayMs = 1000L - (nowUtcMs % 1000L);
             if (delayMs < 150L) delayMs += 1000L;
             mainHandler.postDelayed(this, delayMs);
         }
@@ -1127,6 +1133,7 @@ public class FloatingOverlayService extends Service {
         startAsForeground(false);
         createOverlayView();
         running = true;
+        syncTrueUniversalTimeAsync();
         startPinkWatchTicker();
     }
 
@@ -3793,15 +3800,62 @@ public class FloatingOverlayService extends Service {
         refreshPinkTimeAlertUi();
     }
 
+    private long currentTrueUtcMs() {
+        long baseUtc = syncedUtcBaseMs;
+        long baseElapsed = syncedElapsedBaseMs;
+        if (baseUtc > 0L && baseElapsed > 0L) {
+            return baseUtc + Math.max(0L, SystemClock.elapsedRealtime() - baseElapsed);
+        }
+        return System.currentTimeMillis();
+    }
+
+    private void syncTrueUniversalTimeAsync() {
+        new Thread(() -> {
+            String[] endpoints = new String[] {
+                "https://www.google.com/generate_204",
+                "https://cloudflare.com/cdn-cgi/trace"
+            };
+            for (String endpoint : endpoints) {
+                HttpURLConnection conn = null;
+                try {
+                    long t0 = SystemClock.elapsedRealtime();
+                    URL url = new URL(endpoint);
+                    conn = (HttpURLConnection) url.openConnection();
+                    conn.setRequestMethod("HEAD");
+                    conn.setConnectTimeout(2500);
+                    conn.setReadTimeout(2500);
+                    conn.setUseCaches(false);
+                    conn.connect();
+                    long t1 = SystemClock.elapsedRealtime();
+                    long serverDateMs = conn.getDate();
+                    if (serverDateMs > 1_700_000_000_000L) {
+                        long tMid = t0 + ((t1 - t0) / 2L);
+                        long serverMidMs = serverDateMs + 500L;
+                        long deviceNowMs = System.currentTimeMillis();
+                        if (Math.abs(serverMidMs - deviceNowMs) <= 1500L) {
+                            syncedUtcBaseMs = deviceNowMs;
+                        } else {
+                            syncedUtcBaseMs = serverMidMs;
+                        }
+                        syncedElapsedBaseMs = tMid;
+                        updateHeaderClockUi();
+                        return;
+                    }
+                } catch (Exception ignored) {
+                } finally {
+                    if (conn != null) {
+                        conn.disconnect();
+                    }
+                }
+            }
+        }, "UtcTimeSync").start();
+    }
+
     private void updateHeaderClockUi() {
         if (headerClockView == null) return;
-        boolean use24h = DateFormat.is24HourFormat(FloatingOverlayService.this);
-        SimpleDateFormat clockFmt = new SimpleDateFormat(
-            use24h ? "HH:mm:ss" : "h:mm:ss",
-            Locale.US
-        );
-        clockFmt.setTimeZone(TimeZone.getDefault());
-        String formatted = clockFmt.format(new Date());
+        SimpleDateFormat clockFmt = new SimpleDateFormat("HH:mm:ss", Locale.US);
+        clockFmt.setTimeZone(TimeZone.getTimeZone("UTC"));
+        String formatted = clockFmt.format(new Date(currentTrueUtcMs()));
         if (Looper.myLooper() == Looper.getMainLooper()) {
             headerClockView.setText(formatted);
         } else {
