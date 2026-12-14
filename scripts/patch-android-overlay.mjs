@@ -661,6 +661,7 @@ import android.view.inputmethod.InputMethodManager;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.LinearLayout;
+import android.widget.ScrollView;
 import android.widget.TextView;
 import androidx.core.app.NotificationCompat;
 import com.google.mlkit.vision.common.InputImage;
@@ -704,6 +705,11 @@ public class FloatingOverlayService extends Service {
     private static final String KEY_PINKS_CSV = "tracked_pinks_csv";
     private static final String KEY_PURPLES_CSV = "tracked_purples_csv";
     private static final String KEY_PENDING_BAR_CSV = "pending_synced_bar_csv";
+    private static final String KEY_OVERLAY_WIDTH_DP = "overlay_width_dp";
+    private static final String KEY_OVERLAY_HEIGHT_DP = "overlay_height_dp";
+    private static final int DEFAULT_OVERLAY_WIDTH_DP = 260;
+    private static final int MIN_OVERLAY_WIDTH_DP = 204;
+    private static final int MIN_OVERLAY_HEIGHT_DP = 132;
 
     private static final Pattern MULTIPLIER_X_PATTERN =
         Pattern.compile("^([0-9OoIl]{1,5}[.,][0-9OoIl]{1,2})[xX×]$");
@@ -814,20 +820,39 @@ public class FloatingOverlayService extends Service {
     private WindowManager windowManager;
     private WindowManager.LayoutParams layoutParams;
     private LinearLayout rootContainer;
+    private LinearLayout headerBar;
+    private LinearLayout middleRow;
+    private ScrollView bodyScrollView;
     private LinearLayout bodyContainer;
+    private LinearLayout bottomResizeRow;
+    private LinearLayout inputRow;
+    private LinearLayout predCard;
+    private LinearLayout colorOddRow;
+    private LinearLayout rangeRow;
     private TextView headerTitle;
     private TextView headerClockView;
     private TextView autoBtn;
+    private TextView openBtn;
     private TextView toggleBtn;
+    private TextView closeBtn;
+    private Button addBtn;
+    private TextView colorLbl;
+    private TextView oddLbl;
+    private TextView rangeLabel;
     private TextView lastOddTextView;
     private TextView colorTextView;
     private TextView pointTextView;
     private TextView rangeTextView;
+    private View topDivider;
+    private View midDivider;
     private View pinkAlertDivider;
     private LinearLayout pinkAlertContainer;
     private TextView pinkAlertTitleView;
     private TextView pinkAlertDetailView;
     private EditText oddInput;
+    private int expandedWidthDp = DEFAULT_OVERLAY_WIDTH_DP;
+    private int expandedHeightDp = 0; // 0 = WRAP_CONTENT
+    private long lastResizeTapMs = 0L;
     private boolean isCollapsed = false;
     private boolean isFocusable = false;
     private boolean pinkTickerActive = false;
@@ -3484,17 +3509,310 @@ public class FloatingOverlayService extends Service {
         }
     }
 
+    private void loadSavedOverlaySize() {
+        try {
+            SharedPreferences prefs = getSharedPreferences(PREFS_VAULT, Context.MODE_PRIVATE);
+            int savedW = prefs.getInt(KEY_OVERLAY_WIDTH_DP, DEFAULT_OVERLAY_WIDTH_DP);
+            int savedH = prefs.getInt(KEY_OVERLAY_HEIGHT_DP, 0);
+            DisplayMetrics dm = getResources().getDisplayMetrics();
+            float density = dm.density > 0f ? dm.density : 1f;
+            int maxW = Math.max(DEFAULT_OVERLAY_WIDTH_DP, Math.round(dm.widthPixels / density) - 12);
+            int maxH = Math.max(240, Math.round(dm.heightPixels / density) - 56);
+            expandedWidthDp = Math.max(MIN_OVERLAY_WIDTH_DP, Math.min(maxW, savedW));
+            expandedHeightDp = savedH > 0 ? Math.max(MIN_OVERLAY_HEIGHT_DP, Math.min(maxH, savedH)) : 0;
+        } catch (Exception ignored) {
+            expandedWidthDp = DEFAULT_OVERLAY_WIDTH_DP;
+            expandedHeightDp = 0;
+        }
+    }
+
+    private void saveOverlaySize() {
+        try {
+            SharedPreferences prefs = getSharedPreferences(PREFS_VAULT, Context.MODE_PRIVATE);
+            prefs.edit()
+                .putInt(KEY_OVERLAY_WIDTH_DP, expandedWidthDp)
+                .putInt(KEY_OVERLAY_HEIGHT_DP, expandedHeightDp)
+                .apply();
+        } catch (Exception ignored) {
+        }
+    }
+
+    private int scaledDp(float baseDp, float scale, int minDp) {
+        return Math.max(dp(minDp), dp(Math.round(baseDp * scale)));
+    }
+
+    private void applyResponsiveOverlaySizing(int widthPx, int heightPx) {
+        if (rootContainer == null || headerBar == null || bodyContainer == null) return;
+        DisplayMetrics dm = getResources().getDisplayMetrics();
+        float density = dm.density > 0f ? dm.density : 1f;
+        float wDp = widthPx > 0 ? (widthPx / density) : expandedWidthDp;
+        float hDp = heightPx > 0
+            ? (heightPx / density)
+            : (expandedHeightDp > 0 ? expandedHeightDp : 235f);
+
+        float wScale = Math.max(0.76f, Math.min(1.55f, wDp / 260f));
+        float hScale = Math.max(0.56f, Math.min(1.75f, hDp / 235f));
+        float fontScale = Math.max(0.72f, Math.min(1.50f, Math.min(wScale * 1.05f, hScale * 1.12f)));
+        float headerScale = Math.max(0.84f, Math.min(1.22f, wScale));
+
+        // Header elements adapt smoothly so compressed widths never clip buttons
+        headerBar.setPadding(
+            scaledDp(9f, headerScale, 6),
+            scaledDp(7f, Math.min(headerScale, Math.max(0.78f, hScale)), 4),
+            scaledDp(6f, headerScale, 4),
+            scaledDp(7f, Math.min(headerScale, Math.max(0.78f, hScale)), 4)
+        );
+        if (headerTitle != null) {
+            headerTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f * headerScale);
+        }
+        if (headerClockView != null) {
+            headerClockView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10f * headerScale);
+            headerClockView.setPadding(
+                scaledDp(5f, headerScale, 3),
+                scaledDp(2f, headerScale, 1),
+                scaledDp(5f, headerScale, 3),
+                scaledDp(2f, headerScale, 1)
+            );
+        }
+        if (autoBtn != null) {
+            autoBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10f * headerScale);
+            autoBtn.setPadding(
+                scaledDp(6f, headerScale, 4),
+                scaledDp(3f, headerScale, 2),
+                scaledDp(6f, headerScale, 4),
+                scaledDp(3f, headerScale, 2)
+            );
+        }
+        int btnPadH = scaledDp(5f, headerScale, 3);
+        int btnPadV = scaledDp(3f, headerScale, 2);
+        for (TextView btn : new TextView[] { openBtn, toggleBtn, closeBtn }) {
+            if (btn != null) {
+                btn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f * headerScale);
+                btn.setPadding(btnPadH, btnPadV, btnPadH, btnPadV);
+            }
+        }
+
+        // Body & Card elements scale cleanly for both compressed and stretched sizes
+        int bodyPadH = scaledDp(10f, wScale, 5);
+        int bodyPadTop = scaledDp(9f, hScale, 4);
+        int bodyPadBottom = scaledDp(6f, hScale, 3);
+        bodyContainer.setPadding(bodyPadH, bodyPadTop, scaledDp(4f, wScale, 2), bodyPadBottom);
+
+        float inputHScale = Math.max(0.68f, Math.min(1.28f, hScale));
+        int inputHeightPx = scaledDp(36f, inputHScale, 24);
+        if (oddInput != null) {
+            oddInput.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f * fontScale);
+            oddInput.setPadding(
+                scaledDp(9f, wScale, 6),
+                scaledDp(5f, inputHScale, 2),
+                scaledDp(9f, wScale, 6),
+                scaledDp(5f, inputHScale, 2)
+            );
+            if (oddInput.getLayoutParams() instanceof LinearLayout.LayoutParams) {
+                LinearLayout.LayoutParams ilp = (LinearLayout.LayoutParams) oddInput.getLayoutParams();
+                ilp.height = inputHeightPx;
+                ilp.setMargins(0, 0, scaledDp(6f, wScale, 4), 0);
+                oddInput.setLayoutParams(ilp);
+            }
+        }
+        if (addBtn != null) {
+            addBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f * Math.min(1.30f, fontScale));
+            if (addBtn.getLayoutParams() instanceof LinearLayout.LayoutParams) {
+                LinearLayout.LayoutParams blp = (LinearLayout.LayoutParams) addBtn.getLayoutParams();
+                blp.width = scaledDp(54f, Math.max(0.80f, Math.min(1.25f, wScale)), 42);
+                blp.height = inputHeightPx;
+                addBtn.setLayoutParams(blp);
+            }
+        }
+
+        if (predCard != null) {
+            predCard.setPadding(
+                scaledDp(10f, wScale, 6),
+                scaledDp(8f, hScale, 4),
+                scaledDp(10f, wScale, 6),
+                scaledDp(9f, hScale, 4)
+            );
+            if (predCard.getLayoutParams() instanceof LinearLayout.LayoutParams) {
+                LinearLayout.LayoutParams clp = (LinearLayout.LayoutParams) predCard.getLayoutParams();
+                clp.setMargins(0, scaledDp(8f, hScale, 4), 0, 0);
+                predCard.setLayoutParams(clp);
+            }
+        }
+
+        if (lastOddTextView != null) {
+            lastOddTextView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f * fontScale);
+            lastOddTextView.setPadding(0, 0, 0, scaledDp(6f, hScale, 2));
+        }
+        if (colorOddRow != null) {
+            colorOddRow.setPadding(0, scaledDp(7f, hScale, 3), 0, scaledDp(7f, hScale, 3));
+        }
+        float lblSize = 10f * Math.min(1.30f, fontScale);
+        if (colorLbl != null) colorLbl.setTextSize(TypedValue.COMPLEX_UNIT_SP, lblSize);
+        if (oddLbl != null) oddLbl.setTextSize(TypedValue.COMPLEX_UNIT_SP, lblSize);
+        if (rangeLabel != null) rangeLabel.setTextSize(TypedValue.COMPLEX_UNIT_SP, lblSize);
+
+        if (colorTextView != null) colorTextView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f * fontScale);
+        if (pointTextView != null) pointTextView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f * fontScale);
+        if (rangeRow != null) {
+            rangeRow.setPadding(0, scaledDp(7f, hScale, 3), 0, 0);
+        }
+        if (rangeTextView != null) rangeTextView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f * fontScale);
+        if (pinkAlertTitleView != null) {
+            pinkAlertTitleView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f * Math.min(1.35f, fontScale));
+        }
+        if (pinkAlertDetailView != null) {
+            pinkAlertDetailView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10f * Math.min(1.30f, fontScale));
+        }
+    }
+
+    private void resetOverlaySizeToDefault() {
+        expandedWidthDp = DEFAULT_OVERLAY_WIDTH_DP;
+        expandedHeightDp = 0;
+        saveOverlaySize();
+        if (layoutParams == null || rootContainer == null || windowManager == null) return;
+        if (!isCollapsed) {
+            layoutParams.width = dp(DEFAULT_OVERLAY_WIDTH_DP);
+            layoutParams.height = WindowManager.LayoutParams.WRAP_CONTENT;
+            if (middleRow != null && middleRow.getLayoutParams() instanceof LinearLayout.LayoutParams) {
+                LinearLayout.LayoutParams mlp = (LinearLayout.LayoutParams) middleRow.getLayoutParams();
+                mlp.height = LinearLayout.LayoutParams.WRAP_CONTENT;
+                mlp.weight = 0f;
+                middleRow.setLayoutParams(mlp);
+            }
+            applyResponsiveOverlaySizing(layoutParams.width, 0);
+            try {
+                windowManager.updateViewLayout(rootContainer, layoutParams);
+                syncOverlayBounds();
+            } catch (Exception ignored) {
+            }
+        }
+    }
+
+    private View.OnTouchListener createResizeTouchListener(final boolean resizeHorizontal, final boolean resizeVertical) {
+        return new View.OnTouchListener() {
+            private int startWidthPx;
+            private int startHeightPx;
+            private float startRawX;
+            private float startRawY;
+            private int maxWidthPx;
+            private int maxHeightPx;
+            private boolean moved;
+
+            @Override
+            public boolean onTouch(View v, MotionEvent event) {
+                if (isCollapsed || layoutParams == null || rootContainer == null || windowManager == null) {
+                    return false;
+                }
+                switch (event.getAction()) {
+                    case MotionEvent.ACTION_DOWN:
+                        hideKeyboardAndReleaseFocus();
+                        DisplayMetrics dm = getResources().getDisplayMetrics();
+                        maxWidthPx = Math.max(dp(DEFAULT_OVERLAY_WIDTH_DP), dm.widthPixels - dp(12));
+                        maxHeightPx = Math.max(dp(240), dm.heightPixels - dp(56));
+                        startWidthPx = rootContainer.getWidth() > 0 ? rootContainer.getWidth() : layoutParams.width;
+                        startHeightPx = rootContainer.getHeight() > 0 ? rootContainer.getHeight() : dp(235);
+                        startRawX = event.getRawX();
+                        startRawY = event.getRawY();
+                        moved = false;
+                        return true;
+                    case MotionEvent.ACTION_MOVE: {
+                        float dx = event.getRawX() - startRawX;
+                        float dy = event.getRawY() - startRawY;
+                        if (Math.abs(dx) > 4f || Math.abs(dy) > 4f) {
+                            moved = true;
+                        }
+                        if (resizeHorizontal) {
+                            int nextW = Math.max(dp(MIN_OVERLAY_WIDTH_DP), Math.min(maxWidthPx, startWidthPx + Math.round(dx)));
+                            layoutParams.width = nextW;
+                            float density = getResources().getDisplayMetrics().density;
+                            expandedWidthDp = Math.round(nextW / (density > 0f ? density : 1f));
+                        }
+                        if (resizeVertical) {
+                            int nextH = Math.max(dp(MIN_OVERLAY_HEIGHT_DP), Math.min(maxHeightPx, startHeightPx + Math.round(dy)));
+                            layoutParams.height = nextH;
+                            if (middleRow != null && middleRow.getLayoutParams() instanceof LinearLayout.LayoutParams) {
+                                LinearLayout.LayoutParams mlp = (LinearLayout.LayoutParams) middleRow.getLayoutParams();
+                                if (mlp.height != 0 || mlp.weight != 1f) {
+                                    mlp.height = 0;
+                                    mlp.weight = 1f;
+                                    middleRow.setLayoutParams(mlp);
+                                }
+                            }
+                            float density = getResources().getDisplayMetrics().density;
+                            expandedHeightDp = Math.round(nextH / (density > 0f ? density : 1f));
+                        }
+                        int effW = layoutParams.width > 0 ? layoutParams.width : startWidthPx;
+                        int effH = layoutParams.height > 0 ? layoutParams.height : 0;
+                        applyResponsiveOverlaySizing(effW, effH);
+                        try {
+                            windowManager.updateViewLayout(rootContainer, layoutParams);
+                            syncOverlayBounds();
+                        } catch (Exception ignored) {
+                        }
+                        return true;
+                    }
+                    case MotionEvent.ACTION_UP:
+                    case MotionEvent.ACTION_CANCEL:
+                        if (!moved && event.getAction() == MotionEvent.ACTION_UP) {
+                            long nowTap = SystemClock.uptimeMillis();
+                            if (nowTap - lastResizeTapMs <= 340L) {
+                                lastResizeTapMs = 0L;
+                                resetOverlaySizeToDefault();
+                                return true;
+                            }
+                            lastResizeTapMs = nowTap;
+                        } else if (moved) {
+                            saveOverlaySize();
+                        }
+                        return true;
+                }
+                return false;
+            }
+        };
+    }
+
+    private View makeResizeCornerGripView() {
+        return new View(this) {
+            private final Paint gripPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+            {
+                gripPaint.setColor(Color.parseColor("#64748B"));
+                gripPaint.setStrokeWidth(Math.max(
+                    2f,
+                    TypedValue.applyDimension(
+                        TypedValue.COMPLEX_UNIT_DIP,
+                        1.5f,
+                        getResources().getDisplayMetrics()
+                    )
+                ));
+                gripPaint.setStrokeCap(Paint.Cap.ROUND);
+            }
+
+            @Override
+            protected void onDraw(Canvas canvas) {
+                super.onDraw(canvas);
+                int w = getWidth();
+                int h = getHeight();
+                if (w <= 0 || h <= 0) return;
+                float padR = dp(6);
+                float padB = dp(4);
+                canvas.drawLine(w - padR - dp(8), h - padB, w - padR, h - padB - dp(8), gripPaint);
+                canvas.drawLine(w - padR - dp(4), h - padB, w - padR, h - padB - dp(4), gripPaint);
+            }
+        };
+    }
+
     private void createOverlayView() {
         windowManager = (WindowManager) getSystemService(WINDOW_SERVICE);
         if (windowManager == null) return;
+        loadSavedOverlaySize();
 
         int overlayType = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
             ? WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
             : WindowManager.LayoutParams.TYPE_PHONE;
 
         layoutParams = new WindowManager.LayoutParams(
-            dp(260),
-            WindowManager.LayoutParams.WRAP_CONTENT,
+            dp(expandedWidthDp),
+            expandedHeightDp > 0 ? dp(expandedHeightDp) : WindowManager.LayoutParams.WRAP_CONTENT,
             overlayType,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
                 | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
@@ -3519,7 +3837,7 @@ public class FloatingOverlayService extends Service {
         });
 
         // Header Bar (Aviator + Live Clock + Auto Toggle + App + Collapse + Close)
-        LinearLayout headerBar = new LinearLayout(this);
+        headerBar = new LinearLayout(this);
         headerBar.setOrientation(LinearLayout.HORIZONTAL);
         headerBar.setGravity(Gravity.CENTER_VERTICAL);
         headerBar.setPadding(dp(9), dp(7), dp(6), dp(7));
@@ -3589,7 +3907,7 @@ public class FloatingOverlayService extends Service {
         });
         headerBar.addView(autoBtn, autoLp);
 
-        TextView openBtn = makeHeaderIconButton("App", "#38BDF8");
+        openBtn = makeHeaderIconButton("App", "#38BDF8");
         openBtn.setOnClickListener(v -> {
             hideKeyboardAndReleaseFocus();
             Intent openIntent = new Intent(this, MainActivity.class);
@@ -3601,12 +3919,19 @@ public class FloatingOverlayService extends Service {
         toggleBtn = makeHeaderIconButton("–", "#94A3B8");
         toggleBtn.setOnClickListener(v -> {
             isCollapsed = !isCollapsed;
-            bodyContainer.setVisibility(isCollapsed ? View.GONE : View.VISIBLE);
+            middleRow.setVisibility(isCollapsed ? View.GONE : View.VISIBLE);
+            bottomResizeRow.setVisibility(isCollapsed ? View.GONE : View.VISIBLE);
             toggleBtn.setText(isCollapsed ? "+" : "–");
-            layoutParams.width = isCollapsed ? dp(248) : dp(260);
             if (isCollapsed) {
+                layoutParams.width = dp(Math.max(240, Math.min(expandedWidthDp, 280)));
+                layoutParams.height = WindowManager.LayoutParams.WRAP_CONTENT;
                 hideKeyboardAndReleaseFocus();
             } else {
+                layoutParams.width = dp(expandedWidthDp);
+                layoutParams.height = expandedHeightDp > 0
+                    ? dp(expandedHeightDp)
+                    : WindowManager.LayoutParams.WRAP_CONTENT;
+                applyResponsiveOverlaySizing(layoutParams.width, layoutParams.height > 0 ? layoutParams.height : 0);
                 refreshPinkTimeAlertUi();
             }
             try {
@@ -3617,7 +3942,7 @@ public class FloatingOverlayService extends Service {
         });
         headerBar.addView(toggleBtn);
 
-        TextView closeBtn = makeHeaderIconButton("✕", "#F87171");
+        closeBtn = makeHeaderIconButton("✕", "#F87171");
         closeBtn.setOnClickListener(v -> stopSelf());
         headerBar.addView(closeBtn);
 
@@ -3653,13 +3978,21 @@ public class FloatingOverlayService extends Service {
 
         rootContainer.addView(headerBar);
 
+        // Middle Row: Scrollable Body + Right-Edge Horizontal Resize Strip
+        middleRow = new LinearLayout(this);
+        middleRow.setOrientation(LinearLayout.HORIZONTAL);
+
+        bodyScrollView = new ScrollView(this);
+        bodyScrollView.setVerticalScrollBarEnabled(false);
+        bodyScrollView.setFillViewport(true);
+
         // Expandable Body (Matches APK: Add Odd -> After Odd -> Color, Odd & Range)
         bodyContainer = new LinearLayout(this);
         bodyContainer.setOrientation(LinearLayout.VERTICAL);
-        bodyContainer.setPadding(dp(10), dp(9), dp(10), dp(10));
+        bodyContainer.setPadding(dp(10), dp(9), dp(4), dp(6));
 
         // 1. Add Odd Input Row
-        LinearLayout inputRow = new LinearLayout(this);
+        inputRow = new LinearLayout(this);
         inputRow.setOrientation(LinearLayout.HORIZONTAL);
         inputRow.setGravity(Gravity.CENTER_VERTICAL);
 
@@ -3671,7 +4004,7 @@ public class FloatingOverlayService extends Service {
         oddInput.setTypeface(Typeface.MONOSPACE);
         oddInput.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL);
         oddInput.setSingleLine(true);
-        oddInput.setPadding(dp(9), dp(6), dp(9), dp(6));
+        oddInput.setPadding(dp(9), dp(5), dp(9), dp(5));
         oddInput.setBackground(roundedBg("#0F172A", "#334155", 8));
         oddInput.setOnTouchListener((v, event) -> {
             if (event.getAction() == MotionEvent.ACTION_UP) {
@@ -3693,13 +4026,13 @@ public class FloatingOverlayService extends Service {
         inputLp.setMargins(0, 0, dp(6), 0);
         inputRow.addView(oddInput, inputLp);
 
-        Button addBtn = new Button(this);
+        addBtn = new Button(this);
         addBtn.setText("Add");
         addBtn.setAllCaps(false);
         addBtn.setTextColor(Color.parseColor("#022C22"));
         addBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
         addBtn.setTypeface(Typeface.DEFAULT_BOLD);
-        addBtn.setPadding(dp(10), 0, dp(10), 0);
+        addBtn.setPadding(dp(8), 0, dp(8), 0);
         addBtn.setMinWidth(0);
         addBtn.setMinimumWidth(0);
         addBtn.setBackground(roundedBg("#34D399", "#10B981", 8));
@@ -3709,7 +4042,7 @@ public class FloatingOverlayService extends Service {
                 double val = Double.parseDouble(raw);
                 if (val >= 1.0 && val <= 1000000.0) {
                     oddInput.setText("");
-                    recordNativeOddAndEmit(val, System.currentTimeMillis());
+                    recordNativeOddAndEmit(val, currentTrueUtcMs());
                     computeAndRenderNativePrediction();
                     hideKeyboardAndReleaseFocus();
                 }
@@ -3723,7 +4056,7 @@ public class FloatingOverlayService extends Service {
         bodyContainer.addView(inputRow);
 
         // 2. Prediction Card (After Odd -> Color & Odd -> Range)
-        LinearLayout predCard = new LinearLayout(this);
+        predCard = new LinearLayout(this);
         predCard.setOrientation(LinearLayout.VERTICAL);
         predCard.setBackground(roundedBg("#0B1120", "#1E293B", 10));
         predCard.setPadding(dp(10), dp(8), dp(10), dp(9));
@@ -3742,21 +4075,21 @@ public class FloatingOverlayService extends Service {
         lastOddTextView.setPadding(0, 0, 0, dp(6));
         predCard.addView(lastOddTextView);
 
-        View topDivider = new View(this);
+        topDivider = new View(this);
         topDivider.setBackgroundColor(Color.parseColor("#1E293B"));
         predCard.addView(topDivider, new LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, dp(1)
         ));
 
         // Color + Odd Row
-        LinearLayout colorOddRow = new LinearLayout(this);
+        colorOddRow = new LinearLayout(this);
         colorOddRow.setOrientation(LinearLayout.HORIZONTAL);
         colorOddRow.setGravity(Gravity.BOTTOM);
         colorOddRow.setPadding(0, dp(7), 0, dp(7));
 
         LinearLayout colorCol = new LinearLayout(this);
         colorCol.setOrientation(LinearLayout.VERTICAL);
-        TextView colorLbl = new TextView(this);
+        colorLbl = new TextView(this);
         colorLbl.setText("Color");
         colorLbl.setTextColor(Color.parseColor("#94A3B8"));
         colorLbl.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10);
@@ -3775,7 +4108,7 @@ public class FloatingOverlayService extends Service {
         LinearLayout oddCol = new LinearLayout(this);
         oddCol.setOrientation(LinearLayout.VERTICAL);
         oddCol.setGravity(Gravity.END);
-        TextView oddLbl = new TextView(this);
+        oddLbl = new TextView(this);
         oddLbl.setText("Odd");
         oddLbl.setTextColor(Color.parseColor("#94A3B8"));
         oddLbl.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10);
@@ -3795,19 +4128,19 @@ public class FloatingOverlayService extends Service {
 
         predCard.addView(colorOddRow);
 
-        View midDivider = new View(this);
+        midDivider = new View(this);
         midDivider.setBackgroundColor(Color.parseColor("#1E293B"));
         predCard.addView(midDivider, new LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, dp(1)
         ));
 
         // Range Row
-        LinearLayout rangeRow = new LinearLayout(this);
+        rangeRow = new LinearLayout(this);
         rangeRow.setOrientation(LinearLayout.HORIZONTAL);
         rangeRow.setGravity(Gravity.CENTER_VERTICAL);
         rangeRow.setPadding(0, dp(7), 0, 0);
 
-        TextView rangeLabel = new TextView(this);
+        rangeLabel = new TextView(this);
         rangeLabel.setText("Range");
         rangeLabel.setTextColor(Color.parseColor("#94A3B8"));
         rangeLabel.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10);
@@ -3867,7 +4200,66 @@ public class FloatingOverlayService extends Service {
         predCard.addView(pinkAlertContainer, pinkBoxLp);
 
         bodyContainer.addView(predCard, predCardLp);
-        rootContainer.addView(bodyContainer);
+        bodyScrollView.addView(bodyContainer, new ScrollView.LayoutParams(
+            ScrollView.LayoutParams.MATCH_PARENT,
+            ScrollView.LayoutParams.WRAP_CONTENT
+        ));
+        middleRow.addView(bodyScrollView, new LinearLayout.LayoutParams(
+            0, LinearLayout.LayoutParams.MATCH_PARENT, 1f
+        ));
+
+        // Right-edge Horizontal Resize Handle (stretch or compress width)
+        LinearLayout rightEdgeHandle = new LinearLayout(this);
+        rightEdgeHandle.setOrientation(LinearLayout.VERTICAL);
+        rightEdgeHandle.setGravity(Gravity.CENTER);
+        View rightPill = new View(this);
+        GradientDrawable rightPillBg = new GradientDrawable();
+        rightPillBg.setColor(Color.parseColor("#475569"));
+        rightPillBg.setCornerRadius(dp(2));
+        rightPill.setBackground(rightPillBg);
+        rightEdgeHandle.addView(rightPill, new LinearLayout.LayoutParams(dp(3), dp(24)));
+        rightEdgeHandle.setOnTouchListener(createResizeTouchListener(true, false));
+        middleRow.addView(rightEdgeHandle, new LinearLayout.LayoutParams(
+            dp(11), LinearLayout.LayoutParams.MATCH_PARENT
+        ));
+
+        LinearLayout.LayoutParams middleLp = expandedHeightDp > 0
+            ? new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f)
+            : new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        rootContainer.addView(middleRow, middleLp);
+
+        // Bottom Resize Bar: Vertical Edge Handle + Bottom-Right Diagonal Corner Handle
+        bottomResizeRow = new LinearLayout(this);
+        bottomResizeRow.setOrientation(LinearLayout.HORIZONTAL);
+        bottomResizeRow.setGravity(Gravity.CENTER_VERTICAL);
+
+        LinearLayout bottomVerticalHandle = new LinearLayout(this);
+        bottomVerticalHandle.setOrientation(LinearLayout.HORIZONTAL);
+        bottomVerticalHandle.setGravity(Gravity.CENTER);
+        bottomVerticalHandle.setPadding(dp(24), 0, 0, 0);
+        View bottomPill = new View(this);
+        GradientDrawable bottomPillBg = new GradientDrawable();
+        bottomPillBg.setColor(Color.parseColor("#475569"));
+        bottomPillBg.setCornerRadius(dp(2));
+        bottomPill.setBackground(bottomPillBg);
+        bottomVerticalHandle.addView(bottomPill, new LinearLayout.LayoutParams(dp(30), dp(3)));
+        bottomVerticalHandle.setOnTouchListener(createResizeTouchListener(false, true));
+        bottomResizeRow.addView(bottomVerticalHandle, new LinearLayout.LayoutParams(
+            0, dp(16), 1f
+        ));
+
+        View cornerGrip = makeResizeCornerGripView();
+        cornerGrip.setOnTouchListener(createResizeTouchListener(true, true));
+        bottomResizeRow.addView(cornerGrip, new LinearLayout.LayoutParams(dp(26), dp(16)));
+
+        rootContainer.addView(bottomResizeRow, new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, dp(16)
+        ));
+
+        applyResponsiveOverlaySizing(
+            dp(expandedWidthDp),
+            expandedHeightDp > 0 ? dp(expandedHeightDp) : 0
+        );
 
         windowManager.addView(rootContainer, layoutParams);
         syncOverlayBounds();
